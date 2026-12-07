@@ -17,6 +17,12 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -157,10 +163,13 @@ fun BackupAndRestore(
         }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.backup_restore), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(
@@ -171,10 +180,7 @@ fun BackupAndRestore(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
@@ -184,12 +190,12 @@ fun BackupAndRestore(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
+                .hazeTopBarSource(topBarHazeState)
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInsets + 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = innerPadding.calculateTopPadding() + 8.dp, bottom = bottomInsets + 40.dp),
         ) {
             item {
                 Card(

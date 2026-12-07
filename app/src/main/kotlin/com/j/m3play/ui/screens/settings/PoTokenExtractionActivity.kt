@@ -1,5 +1,11 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -218,9 +224,12 @@ class PoTokenExtractionActivity : ComponentActivity() {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            val topBarHazeState = rememberHazeState()
+
             AndroidView(
                 modifier = Modifier
                     .fillMaxSize()
+                    .hazeTopBarSource(topBarHazeState)
                     .windowInsetsPadding(WindowInsets.systemBars),
                 factory = { ctx ->
                     WebView(ctx).apply {
@@ -276,6 +285,7 @@ class PoTokenExtractionActivity : ComponentActivity() {
             )
 
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { 
                     Text(
                         stringResource(R.string.extracting_from_url),
@@ -293,9 +303,7 @@ class PoTokenExtractionActivity : ComponentActivity() {
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                )
+                colors = hazeGlassTopBarColors()
             )
 
             ExtendedFloatingActionButton(

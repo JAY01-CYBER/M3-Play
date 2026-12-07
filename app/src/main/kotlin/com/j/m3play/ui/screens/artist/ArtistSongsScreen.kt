@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens.artist
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -103,7 +109,10 @@ fun ArtistSongsScreen(
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
+    val topBarHazeState = rememberHazeState()
+
         LazyColumn(
+        modifier = Modifier.hazeTopBarSource(topBarHazeState),
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
@@ -200,6 +209,7 @@ fun ArtistSongsScreen(
         }
 
         TopAppBar(
+            modifier = Modifier.hazeTopBarGlass(topBarHazeState),
             title = { Text(artist?.artist?.name.orEmpty()) },
             navigationIcon = {
                 IconButton(
@@ -212,6 +222,7 @@ fun ArtistSongsScreen(
                     )
                 }
             },
+            colors = hazeGlassTopBarColors()
         )
 
         HideOnScrollFAB(

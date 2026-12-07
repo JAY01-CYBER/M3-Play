@@ -1,5 +1,11 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -204,11 +210,14 @@ fun DiscordSettings(
         )
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.discord_integration), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
@@ -227,6 +236,8 @@ fun DiscordSettings(
                     }
                 },
                 scrollBehavior = scrollBehavior
+            ,
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
@@ -234,7 +245,7 @@ fun DiscordSettings(
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .hazeTopBarSource(topBarHazeState)
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             contentPadding = PaddingValues(bottom = 40.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)

@@ -1,5 +1,11 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.content.Intent
 import android.text.format.DateFormat
 import android.util.Log
@@ -71,10 +77,13 @@ fun DebugSettings(navController: NavController) {
 
     val playerConnection = LocalPlayerConnection.current
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(text = stringResource(R.string.experiment_settings), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
@@ -82,10 +91,7 @@ fun DebugSettings(navController: NavController) {
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
@@ -93,11 +99,12 @@ fun DebugSettings(navController: NavController) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
+                .hazeTopBarSource(topBarHazeState)
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding()))
             
             Material3SettingsGroup(
                 title = stringResource(R.string.experimental_features),

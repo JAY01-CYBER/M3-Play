@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
@@ -99,8 +105,11 @@ fun LoginScreen(
         }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     AndroidView(
         modifier = Modifier
+            .hazeTopBarSource(topBarHazeState)
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
             .fillMaxSize(),
         factory = { context ->
@@ -164,6 +173,7 @@ fun LoginScreen(
     )
 
     TopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = { Text(stringResource(R.string.login)) },
         navigationIcon = {
             IconButton(
@@ -176,6 +186,8 @@ fun LoginScreen(
                 )
             }
         }
+    ,
+        colors = hazeGlassTopBarColors()
     )
 
     BackHandler(enabled = webView?.canGoBack() == true) {

@@ -15,6 +15,10 @@
 
 package com.j.m3play.ui.menu
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+
 import android.content.Intent
 import android.content.res.Configuration
 import android.media.audiofx.AudioEffect
@@ -1671,6 +1675,7 @@ fun EqualizerDialog(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 TopAppBar(
+                    modifier = Modifier.hazeTopBarGlass(null),
                     title = { Text(text = stringResource(R.string.equalizer)) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
@@ -1697,11 +1702,7 @@ fun EqualizerDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                     },
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                        ),
+                    colors = hazeGlassTopBarColors()
                 )
 
                 Column(

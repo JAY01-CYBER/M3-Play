@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -222,12 +228,14 @@ fun StatsScreen(
             )
         }
         
+        val topBarHazeState = rememberHazeState()
+
         LazyColumn(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                 .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState).windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
             )
         ) {
@@ -546,6 +554,7 @@ fun StatsScreen(
 
         // Top App Bar
         CenterAlignedTopAppBar(
+            modifier = Modifier.hazeTopBarGlass(topBarHazeState),
             title = {
                 Text(
                     text = stringResource(R.string.stats),
@@ -587,10 +596,7 @@ fun StatsScreen(
                     )
                 }
             },
-            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                containerColor = Color.Transparent, 
-                scrolledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.9f)
-            )
+            colors = hazeGlassCenterTopBarColors()
         )
     }
 }

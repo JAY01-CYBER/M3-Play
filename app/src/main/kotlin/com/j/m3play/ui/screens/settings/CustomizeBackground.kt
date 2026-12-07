@@ -1,5 +1,11 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.net.Uri
 import android.content.Intent
 import android.widget.Toast
@@ -63,10 +69,13 @@ fun CustomizeBackground(
         }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.customize_background_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -74,10 +83,7 @@ fun CustomizeBackground(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
@@ -87,12 +93,13 @@ fun CustomizeBackground(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
+                .hazeTopBarSource(topBarHazeState)
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            Spacer(modifier = Modifier.height(innerPadding.calculateTopPadding()))
             val heightScale = 1.4f
             val playerPreviewHeight = (screenHeightDp * (1518f / 2400f) * heightScale).dp
             val lyricsPreviewHeight = (screenHeightDp * (1386f / 2400f) * heightScale).dp

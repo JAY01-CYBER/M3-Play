@@ -1,5 +1,11 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -205,10 +211,13 @@ fun MusicTogetherScreen(
         )
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text("Music Together", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
@@ -216,7 +225,7 @@ fun MusicTogetherScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface, scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer)
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
@@ -226,9 +235,9 @@ fun MusicTogetherScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = paddingValues.calculateTopPadding())
+                .hazeTopBarSource(topBarHazeState)
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
-            contentPadding = PaddingValues(top = 8.dp, bottom = bottomInsets + 80.dp),
+            contentPadding = PaddingValues(top = paddingValues.calculateTopPadding() + 8.dp, bottom = bottomInsets + 80.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {

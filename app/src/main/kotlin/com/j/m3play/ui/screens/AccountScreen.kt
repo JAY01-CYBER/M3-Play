@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.asPaddingValues
@@ -75,7 +81,10 @@ fun AccountScreen(
     val artists by viewModel.artists.collectAsState()
     val selectedContentType by viewModel.selectedContentType.collectAsState()
 
+    val topBarHazeState = rememberHazeState()
+
     LazyVerticalGrid(
+        modifier = Modifier.hazeTopBarSource(topBarHazeState),
         columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
     ) {
@@ -202,6 +211,7 @@ fun AccountScreen(
     }
 
     TopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = { Text(stringResource(R.string.account)) },
         navigationIcon = {
             IconButton(
@@ -214,5 +224,6 @@ fun AccountScreen(
                 )
             }
         },
+        colors = hazeGlassTopBarColors()
     )
 }

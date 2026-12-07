@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -90,9 +96,12 @@ fun ChartsScreen(
         }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.charts)) },
                 navigationIcon = {
                     IconButton(
@@ -105,12 +114,14 @@ fun ChartsScreen(
                         )
                     }
                 },
+                colors = hazeGlassTopBarColors()
             )
         }
     ) { paddingValues ->
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .hazeTopBarSource(topBarHazeState)
                 .padding(paddingValues),
         ) {
             if (isLoading || chartsPage == null) {

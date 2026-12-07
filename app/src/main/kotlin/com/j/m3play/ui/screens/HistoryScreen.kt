@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -218,12 +224,14 @@ fun HistoryScreen(
     val playerInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val dynamicBottomPadding = playerInsets.calculateBottomPadding() + 16.dp
 
+    val topBarHazeState = rememberHazeState()
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
                 .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState).windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
             )
         ) {
@@ -484,6 +492,7 @@ fun HistoryScreen(
     }
 
     CenterAlignedTopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = {
             if (selection) {
                 val count = allWrappedItems.count { it.isSelected }
@@ -619,5 +628,7 @@ fun HistoryScreen(
                 }
             }
         }
+    ,
+        colors = hazeGlassCenterTopBarColors()
     )
 }

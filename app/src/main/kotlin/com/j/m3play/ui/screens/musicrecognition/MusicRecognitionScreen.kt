@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens.musicrecognition
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -190,9 +196,12 @@ fun MusicRecognitionScreen(
         onDispose { recognitionJob?.cancel() }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.music_recognition)) },
                 navigationIcon = {
                     Surface(
@@ -212,11 +221,7 @@ fun MusicRecognitionScreen(
                         }
                     }
                 },
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = Color.Transparent,
@@ -260,6 +265,7 @@ fun MusicRecognitionScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .hazeTopBarSource(topBarHazeState)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

@@ -8,6 +8,12 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -146,9 +152,12 @@ fun SettingsScreen(
         onUpdateClick = { navController.navigate("settings/update") },
     )
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = {
                     if (showCompactTitle) {
                         Text(text = stringResource(R.string.settings), fontWeight = FontWeight.Bold)
@@ -166,12 +175,7 @@ fun SettingsScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -185,7 +189,7 @@ fun SettingsScreen(
                 onQueryChange = { query = it },
                 listState = listState,
                 topPadding = innerPadding.calculateTopPadding(),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().hazeTopBarSource(topBarHazeState),
             )
         }
     }

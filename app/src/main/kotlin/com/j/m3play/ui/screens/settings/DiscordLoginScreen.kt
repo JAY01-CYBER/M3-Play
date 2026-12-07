@@ -17,6 +17,12 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.annotation.SuppressLint
 import android.view.View
 import android.view.ViewGroup
@@ -81,10 +87,13 @@ fun DiscordLoginScreen(navController: NavController) {
         navController.navigateUp()
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.action_login), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(
@@ -94,17 +103,14 @@ fun DiscordLoginScreen(navController: NavController) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface, // Clean solid surface
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
-                )
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         AndroidView(
             modifier = Modifier
+                .hazeTopBarSource(topBarHazeState)
                 .padding(padding)
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
                 .fillMaxSize(),

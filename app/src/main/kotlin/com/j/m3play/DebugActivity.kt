@@ -15,6 +15,11 @@
 
 package com.j.m3play
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -153,10 +158,12 @@ private fun CrashReportScaffold(
     onClose: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
+    val topBarHazeState = rememberHazeState()
 
     Scaffold(
         topBar = {
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = {
                     Text(
                         text = "Crash Report",
@@ -185,10 +192,7 @@ private fun CrashReportScaffold(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                ),
+                colors = hazeGlassTopBarColors()
             )
         },
     ) { padding ->

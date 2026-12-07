@@ -8,6 +8,12 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -72,6 +78,8 @@ fun BasePlaylistScreen(
     val showTopBarTitle by remember { derivedStateOf { lazyListState.firstVisibleItemIndex > 0 } }
     val transparentAppBar by remember { derivedStateOf { !disableBlur && !isSelectionMode && !showTopBarTitle } }
 
+    val topBarHazeState = rememberHazeState()
+
     Box(modifier = Modifier.fillMaxSize().background(surfaceColor)) {
         if (!disableBlur && gradientColors.isNotEmpty() && gradientAlpha > 0f) {
             Box(
@@ -116,6 +124,7 @@ fun BasePlaylistScreen(
         }
 
         LazyColumn(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState),
             state = lazyListState,
             contentPadding = WindowInsets.systemBars.union(WindowInsets.ime).asPaddingValues()
         ) {
@@ -124,10 +133,8 @@ fun BasePlaylistScreen(
         }
 
         TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = if (transparentAppBar) Color.Transparent else MaterialTheme.colorScheme.surface,
-                scrolledContainerColor = MaterialTheme.colorScheme.surface
-            ),
+            modifier = Modifier.hazeTopBarGlass(hazeState = topBarHazeState, containerColor = surfaceColor, enabled = !transparentAppBar),
+            colors = hazeGlassTopBarColors(),
             title = {
                 Crossfade(targetState = Triple(isSelectionMode, isSearching, showTopBarTitle), label = "AppBarTitle") { (selection, searching, showTitle) ->
                     when {
@@ -160,6 +167,7 @@ fun BasePlaylistScreen(
                     }
                 }
             }
+        
         )
     }
 }

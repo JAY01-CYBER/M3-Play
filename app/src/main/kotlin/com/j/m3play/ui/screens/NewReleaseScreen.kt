@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -96,7 +102,10 @@ fun NewReleaseScreen(
                 .fillMaxSize()
                 .nestedScroll(scrollBehavior.nestedScrollConnection),
     ) {
+    val topBarHazeState = rememberHazeState()
+
         LazyVerticalGrid(
+        modifier = Modifier.hazeTopBarSource(topBarHazeState),
             columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
@@ -202,7 +211,7 @@ fun NewReleaseScreen(
         }
 
         TopAppBar(
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = (Modifier.align(Alignment.TopCenter)).hazeTopBarGlass(topBarHazeState),
             title = { Text(stringResource(R.string.new_release_albums)) },
             navigationIcon = {
                 IconButton(
@@ -216,6 +225,7 @@ fun NewReleaseScreen(
                 }
             },
             scrollBehavior = scrollBehavior,
+            colors = hazeGlassTopBarColors()
         )
     }
 }

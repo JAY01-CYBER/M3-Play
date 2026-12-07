@@ -20,6 +20,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -94,6 +100,8 @@ fun YouTubeBrowseScreen(
     navController: NavController,
     viewModel: YouTubeBrowseViewModel = hiltViewModel(),
 ) {
+    val topBarHazeState = rememberHazeState()
+
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -118,6 +126,7 @@ fun YouTubeBrowseScreen(
             )
         }
         LazyColumn(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState),
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
             if (browseResult == null) {
@@ -279,6 +288,7 @@ fun YouTubeBrowseScreen(
     }
 
     TopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = { Text(browseResult?.title.orEmpty()) },
         navigationIcon = {
             IconButton(
@@ -291,5 +301,7 @@ fun YouTubeBrowseScreen(
                 )
             }
         }
+    ,
+        colors = hazeGlassTopBarColors()
     )
 }

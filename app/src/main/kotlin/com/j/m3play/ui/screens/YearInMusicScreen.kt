@@ -18,6 +18,10 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+
 import android.content.Intent
 import android.view.View
 import android.view.ViewTreeObserver
@@ -331,6 +335,7 @@ fun YearInMusicScreen(
                     )
             ) {
                 TopAppBar(
+                    modifier = Modifier.hazeTopBarGlass(null),
                     title = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -363,10 +368,7 @@ fun YearInMusicScreen(
                             onClick = { isYearPickerOpen = true }
                         )
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent
-                    )
+                    colors = hazeGlassTopBarColors(navigationIconContentColor = SoftWhite, titleContentColor = SoftWhite, actionIconContentColor = SoftWhite)
                 )
             }
         }
