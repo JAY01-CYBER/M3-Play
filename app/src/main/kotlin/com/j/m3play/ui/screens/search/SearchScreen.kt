@@ -21,7 +21,10 @@ package com.j.m3play.ui.screens.search
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -31,6 +34,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -49,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -87,6 +94,16 @@ import com.j.m3play.utils.rememberEnumPreference
 import com.j.m3play.utils.rememberPreference
 import com.j.m3play.viewmodels.ExploreViewModel
 import com.j.m3play.viewmodels.MoodAndGenresViewModel
+import com.j.m3play.ui.component.layerBackdrop
+import com.j.m3play.ui.component.rememberBackdrop
+import com.j.m3play.ui.theme.LocalBlurEnabled
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -143,7 +160,11 @@ fun SearchScreen(
     val currentQuote = remember { dynamicQuotesList.random() }
     val searchHazeState = rememberHazeState()
     val screenBackground = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
-    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+    val pillBackdrop = rememberBackdrop(screenBackground)
+    val liquidBlurEnabled = LocalBlurEnabled.current
+    val isDarkTheme = pureBlack || isSystemInDarkTheme()
+    val primaryAccent = MaterialTheme.colorScheme.primary
+    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f)
 
     LaunchedEffect(searchActive) {
         if (searchActive) {
@@ -351,19 +372,6 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = searchBarHorizontalPadding)
-                        .then(
-                            if (!searchActive) {
-                                Modifier
-                                    .clip(RoundedCornerShape(searchBarCornerRadius))
-                                    .border(
-                                        width = 1.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
-                                        shape = RoundedCornerShape(searchBarCornerRadius)
-                                    )
-                            } else {
-                                Modifier
-                            }
-                        )
                 ) {
                     if (showSearchContent) {
                         when (searchSource) {
@@ -410,23 +418,33 @@ fun SearchScreen(
                         items(tabs.size) { index ->
                             val isSelected = selectedTabIndex == index
                             val item = tabs[index]
-
-                            val pillBg by animateColorAsState(
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val isPressed by interactionSource.collectIsPressedAsState()
+                            val pillScale by animateFloatAsState(
+                                targetValue = if (isPressed) 0.92f else 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                ),
+                                label = "search_tab_scale"
+                            )
+                            val fallbackBg by animateColorAsState(
                                 targetValue = if (isSelected) {
                                     MaterialTheme.colorScheme.secondaryContainer
                                 } else if (pureBlack) {
-                                    Color(0xFF181A20).copy(alpha = 0.72f)
+                                    Color(0xFF181A20).copy(alpha = 0.78f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.58f)
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.68f)
                                 },
                                 animationSpec = tween(200),
                                 label = "tab_pill_bg"
                             )
                             val pillContentColor by animateColorAsState(
-                                targetValue = if (isSelected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                targetValue = when {
+                                    isSelected && isDarkTheme -> Color.White
+                                    isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    isDarkTheme -> Color.White.copy(alpha = 0.86f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                                 animationSpec = tween(200),
                                 label = "tab_pill_fg"
@@ -434,18 +452,65 @@ fun SearchScreen(
 
                             Row(
                                 modifier = Modifier
+                                    .scale(pillScale)
                                     .clip(CircleShape)
-                                    .background(pillBg)
-                                    .border(
-                                        width = if (isSelected) 0.dp else 0.8.dp,
-                                        color = if (isSelected) {
-                                            Color.Transparent
+                                    .then(
+                                        if (liquidBlurEnabled) {
+                                            Modifier.drawBackdrop(
+                                                backdrop = pillBackdrop,
+                                                shape = { CircleShape },
+                                                effects = {
+                                                    vibrancy()
+                                                    blur(if (isSelected) 16.dp.toPx() else 12.dp.toPx())
+                                                    lens(
+                                                        if (isSelected) 9.dp.toPx() else 6.dp.toPx(),
+                                                        if (isSelected) 13.dp.toPx() else 10.dp.toPx(),
+                                                        chromaticAberration = false
+                                                    )
+                                                },
+                                                highlight = {
+                                                    Highlight.Default.copy(
+                                                        alpha = if (isSelected) 0.58f else 0.42f
+                                                    )
+                                                },
+                                                shadow = {
+                                                    Shadow(alpha = if (isSelected) 0.16f else 0.08f)
+                                                },
+                                                innerShadow = {
+                                                    InnerShadow(
+                                                        radius = 5.dp,
+                                                        alpha = if (isSelected) 0.14f else 0.09f
+                                                    )
+                                                },
+                                                onDrawSurface = {
+                                                    if (isSelected) {
+                                                        drawRect(
+                                                            primaryAccent.copy(
+                                                                alpha = if (isDarkTheme) 0.34f else 0.22f
+                                                            )
+                                                        )
+                                                        drawRect(
+                                                            Color.White.copy(
+                                                                alpha = if (isDarkTheme) 0.08f else 0.26f
+                                                            )
+                                                        )
+                                                    } else {
+                                                        drawRect(
+                                                            if (isDarkTheme) Color.Black.copy(alpha = 0.28f)
+                                                            else Color.White.copy(alpha = 0.46f)
+                                                        )
+                                                        drawRect(Color.White.copy(alpha = 0.05f))
+                                                    }
+                                                }
+                                            )
                                         } else {
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
-                                        },
-                                        shape = CircleShape
+                                            Modifier.background(fallbackBg)
+                                        }
                                     )
-                                    .clickable { selectedTabIndex = index }
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null
+                                    ) { selectedTabIndex = index }
                                     .padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -474,6 +539,7 @@ fun SearchScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(pillBackdrop)
                 .hazeTopBarSource(searchHazeState)
         ) {
             if (!searchActive) {

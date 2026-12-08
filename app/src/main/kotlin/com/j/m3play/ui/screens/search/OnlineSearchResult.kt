@@ -18,7 +18,15 @@
 
 package com.j.m3play.ui.screens.search
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +47,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -78,6 +87,16 @@ import com.j.m3play.ui.component.LocalMenuState
 import com.j.m3play.ui.component.YouTubeListItem
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeTopBarSource
+import com.j.m3play.ui.component.layerBackdrop
+import com.j.m3play.ui.component.rememberBackdrop
+import com.j.m3play.ui.theme.LocalBlurEnabled
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
 import dev.chrisbanes.haze.rememberHazeState
 import com.j.m3play.ui.component.shimmer.ListItemPlaceHolder
 import com.j.m3play.ui.component.shimmer.ShimmerHost
@@ -163,6 +182,10 @@ fun OnlineSearchResult(
 
     val topBarHazeState = rememberHazeState()
     val screenBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+    val pillBackdrop = rememberBackdrop(screenBg)
+    val liquidBlurEnabled = LocalBlurEnabled.current
+    val isDarkTheme = pureBlack || isSystemInDarkTheme()
+    val primaryAccent = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = Modifier.fillMaxSize().background(screenBg)
@@ -171,6 +194,7 @@ fun OnlineSearchResult(
             state = lazyListState,
             modifier = Modifier
                 .fillMaxSize()
+                .layerBackdrop(pillBackdrop)
                 .hazeTopBarSource(topBarHazeState),
             contentPadding = PaddingValues(
                 // FIX: Removed extra 20.dp to fix the large gap, keeping accurate spacing.
@@ -375,12 +399,91 @@ fun OnlineSearchResult(
                 items(filters.size) { index ->
                     val filterItem = filters[index]
                     val isSelected = searchFilter == filterItem.first
-                    
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val pillScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.92f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "search_filter_scale"
+                    )
+                    val pillContentColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected && isDarkTheme -> Color.White
+                            isSelected -> MaterialTheme.colorScheme.onSecondaryContainer
+                            isDarkTheme -> Color.White.copy(alpha = 0.86f)
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        animationSpec = tween(200),
+                        label = "search_filter_fg"
+                    )
+
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable {
+                            .scale(pillScale)
+                            .clip(CircleShape)
+                            .then(
+                                if (liquidBlurEnabled) {
+                                    Modifier.drawBackdrop(
+                                        backdrop = pillBackdrop,
+                                        shape = { CircleShape },
+                                        effects = {
+                                            vibrancy()
+                                            blur(if (isSelected) 16.dp.toPx() else 12.dp.toPx())
+                                            lens(
+                                                if (isSelected) 9.dp.toPx() else 6.dp.toPx(),
+                                                if (isSelected) 13.dp.toPx() else 10.dp.toPx(),
+                                                chromaticAberration = false
+                                            )
+                                        },
+                                        highlight = {
+                                            Highlight.Default.copy(
+                                                alpha = if (isSelected) 0.58f else 0.42f
+                                            )
+                                        },
+                                        shadow = {
+                                            Shadow(alpha = if (isSelected) 0.16f else 0.08f)
+                                        },
+                                        innerShadow = {
+                                            InnerShadow(
+                                                radius = 5.dp,
+                                                alpha = if (isSelected) 0.14f else 0.09f
+                                            )
+                                        },
+                                        onDrawSurface = {
+                                            if (isSelected) {
+                                                drawRect(
+                                                    primaryAccent.copy(
+                                                        alpha = if (isDarkTheme) 0.34f else 0.22f
+                                                    )
+                                                )
+                                                drawRect(
+                                                    Color.White.copy(
+                                                        alpha = if (isDarkTheme) 0.08f else 0.26f
+                                                    )
+                                                )
+                                            } else {
+                                                drawRect(
+                                                    if (isDarkTheme) Color.Black.copy(alpha = 0.28f)
+                                                    else Color.White.copy(alpha = 0.46f)
+                                                )
+                                                drawRect(Color.White.copy(alpha = 0.05f))
+                                            }
+                                        }
+                                    )
+                                } else {
+                                    Modifier.background(
+                                        if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                }
+                            )
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) {
                                 if (viewModel.filter.value != filterItem.first) {
                                     viewModel.filter.value = filterItem.first
                                 }
@@ -391,8 +494,10 @@ fun OnlineSearchResult(
                     ) {
                         Text(
                             text = filterItem.second,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelLarge
+                            color = pillContentColor,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            )
                         )
                     }
                 }
