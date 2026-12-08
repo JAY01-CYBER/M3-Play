@@ -27,6 +27,9 @@ object ZemerPoTokenProvider {
     @Volatile
     private var initialized = false
 
+    val isInitialized: Boolean
+        get() = initialized
+
     private val generator: PoTokenGenerator by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         PoTokenGenerator()
     }

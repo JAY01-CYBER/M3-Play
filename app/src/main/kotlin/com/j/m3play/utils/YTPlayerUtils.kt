@@ -117,8 +117,28 @@ object YTPlayerUtils {
         val expiresAtMs: Long,
     )
 
+    data class ZemerStreamDiagnostics(
+        val clientName: String,
+        val decipherMethod: String,
+        val playerHash: String?,
+        val signatureTimestamp: Int?,
+        val poTokenStatus: String,
+        val configEpoch: Int,
+    )
+
+    private data class UrlResolutionTrace(
+        val usedZemerSignature: Boolean,
+        val usedNewPipeFallback: Boolean,
+        val nTransformed: Boolean,
+    )
+
     private val streamUrlCache = ConcurrentHashMap<String, CachedStreamUrl>()
     private val failedStreamClientsUntil = ConcurrentHashMap<String, Long>()
+    private val urlResolutionTraces = ConcurrentHashMap<String, UrlResolutionTrace>()
+    private val streamDiagnosticsCache = ConcurrentHashMap<String, ZemerStreamDiagnostics>()
+
+    fun getStreamDiagnostics(videoId: String): ZemerStreamDiagnostics? =
+        streamDiagnosticsCache[videoId]
 
     fun invalidateCachedStreamUrls(videoId: String) {
         val prefix = "$videoId:"
@@ -491,7 +511,37 @@ object YTPlayerUtils {
 
         Timber.tag(logTag).i("Successfully obtained playback data with format: ${format.mimeType}, bitrate: ${format.bitrate}")
 
-        streamUrlCache[buildCacheKey(videoId, format.itag, streamClientUsed?.clientName ?: "unknown")] =
+        val resolvedClientName = streamClientUsed?.clientName ?: "UNKNOWN"
+        val trace = urlResolutionTraces["$videoId:${format.itag}"]
+        val decipherMethod = when {
+            trace?.usedZemerSignature == true && trace.nTransformed -> "Zemer Cipher (sig + n)"
+            trace?.usedZemerSignature == true -> "Zemer Cipher (sig)"
+            trace?.usedNewPipeFallback == true && trace.nTransformed -> "NewPipe + Zemer n-param"
+            trace?.usedNewPipeFallback == true -> "NewPipe Fallback"
+            trace?.nTransformed == true -> "Direct URL + Zemer n-param"
+            format.url != null -> "Direct Stream URL"
+            else -> "Zemer Cipher"
+        }
+        val poTokenStatus = when {
+            streamClientUsed != null && requiresWebPoToken(streamClientUsed) -> {
+                if (!zemerTokens?.streamingDataPoToken.isNullOrBlank() || !zemerTokens?.playerRequestPoToken.isNullOrBlank()) {
+                    "Attached (Web PoToken)"
+                } else {
+                    "Unavailable (Fallback)"
+                }
+            }
+            else -> "Not required (Native Client)"
+        }
+        streamDiagnosticsCache[videoId] = ZemerStreamDiagnostics(
+            clientName = resolvedClientName,
+            decipherMethod = decipherMethod,
+            playerHash = CipherDeobfuscator.lastUsedPlayerHash,
+            signatureTimestamp = zemerSignatureTimestamp,
+            poTokenStatus = poTokenStatus,
+            configEpoch = com.zemer.cipher.PlayerConfigStore.configEpoch,
+        )
+
+        streamUrlCache[buildCacheKey(videoId, format.itag, resolvedClientName)] =
             CachedStreamUrl(
                 url = removePoToken(streamUrl),
                 expiresAtMs = System.currentTimeMillis() + (streamExpiresInSeconds * 1000L),
@@ -749,6 +799,8 @@ object YTPlayerUtils {
         // Direct URLs need no signature decipher, but still pass through the n-parameter
         // transformer just like Glossy's playback path.
         var url = format.url?.takeIf { it.isNotBlank() }
+        var usedZemerSignature = false
+        var usedNewPipeFallback = false
 
         // Match Glossy's order: use Zemer for signatureCipher first, then NewPipe as a
         // compatibility fallback. This avoids NewPipe's parser masking a working Zemer path.
@@ -766,6 +818,9 @@ object YTPlayerUtils {
                     Timber.tag(logTag).w(error, "Zemer cipher failed for ${client.clientName}")
                     null
                 }
+                if (url != null) {
+                    usedZemerSignature = true
+                }
             }
         }
 
@@ -775,20 +830,34 @@ object YTPlayerUtils {
                 .onSuccess { Timber.tag(logTag).d("NewPipe URL fallback succeeded") }
                 .onFailure { Timber.tag(logTag).w(it, "NewPipe URL fallback failed") }
                 .getOrNull()
+            if (url != null) {
+                usedNewPipeFallback = true
+            }
         }
 
         val resolvedUrl = url ?: return null
 
         // Apply n-transform consistently, regardless of whether the URL was direct,
         // produced by Zemer, or produced by NewPipe.
+        var nTransformed = false
         var finalUrl = try {
-            withContext(Dispatchers.IO) { CipherDeobfuscator.transformNParamInUrl(resolvedUrl) }
+            withContext(Dispatchers.IO) {
+                CipherDeobfuscator.transformNParamInUrl(resolvedUrl).also { transformed ->
+                    nTransformed = transformed != resolvedUrl
+                }
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             Timber.tag(logTag).w(error, "Zemer n-parameter transform failed; keeping resolved URL")
             resolvedUrl
         }
+
+        urlResolutionTraces["$videoId:${format.itag}"] = UrlResolutionTrace(
+            usedZemerSignature = usedZemerSignature,
+            usedNewPipeFallback = usedNewPipeFallback,
+            nTransformed = nTransformed,
+        )
 
         // Keep the URL's client version aligned with the client that produced the response.
         if (client != null) {
