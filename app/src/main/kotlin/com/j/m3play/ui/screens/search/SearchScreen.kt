@@ -19,6 +19,7 @@
 package com.j.m3play.ui.screens.search
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -31,11 +32,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
@@ -47,6 +48,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
@@ -75,6 +79,8 @@ import com.j.m3play.constants.*
 import com.j.m3play.db.entities.SearchHistory
 import com.j.m3play.ui.component.LocalMenuState
 import com.j.m3play.ui.component.YouTubeGridItem
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeTopBarSource
 import com.j.m3play.ui.menu.YouTubeAlbumMenu
 import com.j.m3play.ui.screens.search.suggestions.SuggestionsTabContent
 import com.j.m3play.utils.rememberEnumPreference
@@ -82,10 +88,6 @@ import com.j.m3play.utils.rememberPreference
 import com.j.m3play.viewmodels.ExploreViewModel
 import com.j.m3play.viewmodels.MoodAndGenresViewModel
 import dev.chrisbanes.haze.rememberHazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.blur.hazeBlur
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.HazeInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
@@ -102,19 +104,19 @@ fun LottieLoadingAnimation(modifier: Modifier = Modifier) {
 }
 
 val dynamicQuotesList = listOf(
-    "What do you want to play?", "What are you in the mood for?", "Find your next favorite song.", 
-    "Start listening.", "Play something amazing.", "Pick your vibe.", "Let's find your soundtrack.", 
+    "What do you want to play?", "What are you in the mood for?", "Find your next favorite song.",
+    "Start listening.", "Play something amazing.", "Pick your vibe.", "Let's find your soundtrack.",
     "Ready for some music?", "What's on repeat today?", "Your next song is waiting.",
-    "Search songs, artists, albums...", "Search your favorites.", "Discover something new.", 
-    "Find your perfect vibe.", "Music for every mood.", "Press play.", "Hit play.", 
+    "Search songs, artists, albums...", "Search your favorites.", "Discover something new.",
+    "Find your perfect vibe.", "Music for every mood.", "Press play.", "Hit play.",
     "Listen your way.", "Explore new sounds.", "Endless music awaits.",
-    "Feeling chill?", "Need some energy?", "Late-night vibes?", "What's today's mood?", 
-    "Calm or chaotic?", "Happy, sad, or hyped?", "Find music for every moment.", 
+    "Feeling chill?", "Need some energy?", "Late-night vibes?", "What's today's mood?",
+    "Calm or chaotic?", "Happy, sad, or hyped?", "Find music for every moment.",
     "Let the music speak.", "Your mood, your music.", "Soundtrack your day.",
-    "Welcome back 👋", "What's the vibe today?", "Ready to play?", "What are we listening to today?", 
-    "Your music, your way.", "Let's make today sound better.", "Find your favorite tracks.", 
+    "Welcome back 👋", "What's the vibe today?", "Ready to play?", "What are we listening to today?",
+    "Your music, your way.", "Let's make today sound better.", "Find your favorite tracks.",
     "Play what you love.", "Start your musical journey.", "Discover. Play. Repeat.",
-    "Play a song that reminds you of her ✨", "Tune out the world.", "Vibe check! What's playing?", 
+    "Play a song that reminds you of her ✨", "Tune out the world.", "Vibe check! What's playing?",
     "Let the beat drop."
 )
 
@@ -129,43 +131,23 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val playerConnection = LocalPlayerConnection.current
 
     var searchSource by rememberEnumPreference(SearchSourceKey, SearchSource.ONLINE)
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
-    
-    var selectedTabIndex by rememberSaveable { mutableStateOf(1) } 
+
+    var selectedTabIndex by rememberSaveable { mutableStateOf(1) }
     var searchActive by rememberSaveable { mutableStateOf(false) }
     var showSearchContent by remember { mutableStateOf(false) }
 
     val currentQuote = remember { dynamicQuotesList.random() }
-
-    // One shared Haze state: scrolling search content is captured and sampled by the
-    // fixed header, search field, and category pills.
     val searchHazeState = rememberHazeState()
-    val searchGlassStyle = remember(pureBlack) {
-        HazeBlurStyle {
-            blurRadius(30.dp)
-            noiseFactor(0.035f)
-            backgroundColor(
-                if (pureBlack) Color(0x6613161D) else Color(0x66F7F8FF)
-            )
-        }
-    }
-    val selectedGlassStyle = remember(pureBlack) {
-        HazeBlurStyle {
-            blurRadius(34.dp)
-            noiseFactor(0.045f)
-            backgroundColor(
-                if (pureBlack) Color(0x883B4E73) else Color(0x887F9BCB)
-            )
-        }
-    }
+    val screenBackground = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
 
     LaunchedEffect(searchActive) {
         if (searchActive) {
-            kotlinx.coroutines.delay(100)
+            kotlinx.coroutines.delay(90)
             showSearchContent = true
         } else {
             showSearchContent = false
@@ -174,8 +156,16 @@ fun SearchScreen(
         }
     }
 
-    val searchBarHorizontalPadding by animateDpAsState(targetValue = if (searchActive) 0.dp else 16.dp, animationSpec = tween(durationMillis = 245, easing = FastOutSlowInEasing), label = "")
-    val searchBarTopPadding by animateDpAsState(targetValue = if (searchActive) 0.dp else 8.dp, animationSpec = tween(durationMillis = 245, easing = FastOutSlowInEasing), label = "")
+    val searchBarHorizontalPadding by animateDpAsState(
+        targetValue = if (searchActive) 0.dp else 16.dp,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "search_bar_h_pad"
+    )
+    val searchBarCornerRadius by animateDpAsState(
+        targetValue = if (searchActive) 0.dp else 28.dp,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "search_bar_corner"
+    )
 
     val onSearch: (String) -> Unit = remember {
         { searchQuery ->
@@ -183,152 +173,294 @@ fun SearchScreen(
                 focusManager.clearFocus()
                 navController.navigate("search/${URLEncoder.encode(searchQuery, "UTF-8")}")
                 if (!pauseSearchHistory) {
-                    coroutineScope.launch(Dispatchers.IO) { database.query { insert(SearchHistory(query = searchQuery)) } }
+                    coroutineScope.launch(Dispatchers.IO) {
+                        database.query { insert(SearchHistory(query = searchQuery)) }
+                    }
                 }
             }
         }
     }
 
     Scaffold(
-        modifier = Modifier.statusBarsPadding(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .hazeBlur(
-                        input = HazeInput.Sources(searchHazeState),
-                        style = searchGlassStyle
-                    )
-                    .background(
-                        if (pureBlack) Color(0x3310141B) else Color(0x33F8F8FF)
-                    )
-                    .border(
-                        width = 0.6.dp,
-                        color = if (pureBlack) Color.White.copy(alpha = 0.10f)
-                        else Color.White.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)
+                    .then(
+                        if (!searchActive) {
+                            Modifier
+                                .hazeTopBarGlass(
+                                    hazeState = searchHazeState,
+                                    containerColor = screenBackground,
+                                    blurRadius = 30.dp
+                                )
+                                .drawBehind {
+                                    val y = size.height - 0.5.dp.toPx()
+                                    drawLine(
+                                        color = hairlineColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = 0.5.dp.toPx()
+                                    )
+                                }
+                                .statusBarsPadding()
+                        } else {
+                            Modifier.background(screenBackground)
+                        }
                     )
             ) {
-                
-                // Dynamic Header - NO BELL ICON NOW!
-                AnimatedVisibility(visible = !searchActive) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
+                // Clean Editorial Greeting Header
+                AnimatedVisibility(
+                    visible = !searchActive,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp)
+                    ) {
                         Text(
-                            text = currentQuote, 
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), 
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth()
+                            text = "DISCOVER",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.4.sp
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = currentQuote,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.3).sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+
+                // Sleek Pill SearchBar
+                val pillSurface = if (searchActive) {
+                    screenBackground
+                } else if (pureBlack) {
+                    Color(0xFF16181F).copy(alpha = 0.82f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
                 }
 
                 SearchBar(
                     query = query.text,
                     onQueryChange = { query = TextFieldValue(it) },
-                    onSearch = { onSearch(it); searchActive = false },
+                    onSearch = {
+                        onSearch(it)
+                        searchActive = false
+                    },
                     active = searchActive,
                     onActiveChange = { searchActive = it },
                     placeholder = {
                         Text(
-                            text = "Search YouTube Music...",
-                            style = TextStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
+                            text = if (searchSource == SearchSource.ONLINE) {
+                                "Search songs, artists, albums..."
+                            } else {
+                                "Search downloaded & local music..."
+                            },
+                            style = TextStyle(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 15.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
                         IconButton(onClick = {
-                            if (searchActive) { searchActive = false; query = TextFieldValue("") } else { searchActive = true }
+                            if (searchActive) {
+                                searchActive = false
+                                query = TextFieldValue("")
+                            } else {
+                                searchActive = true
+                            }
                         }) {
-                            Icon(painter = painterResource(if (searchActive) R.drawable.arrow_back else R.drawable.search), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(
+                                painter = painterResource(
+                                    if (searchActive) R.drawable.arrow_back else R.drawable.search
+                                ),
+                                contentDescription = null,
+                                tint = if (searchActive) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            )
                         }
                     },
                     trailingIcon = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            if (searchActive) {
+                                Surface(
+                                    onClick = {
+                                        searchSource = if (searchSource == SearchSource.ONLINE) {
+                                            SearchSource.LOCAL
+                                        } else {
+                                            SearchSource.ONLINE
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(end = 4.dp)
+                                ) {
+                                    Text(
+                                        text = if (searchSource == SearchSource.ONLINE) "Online" else "Local",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
                             if (query.text.isNotEmpty()) {
-                                IconButton(onClick = { query = TextFieldValue("") }) { Icon(painter = painterResource(R.drawable.close), contentDescription = null, tint = MaterialTheme.colorScheme.onSurface) }
+                                IconButton(onClick = { query = TextFieldValue("") }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.close),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             } else if (!searchActive) {
-                                IconButton(onClick = { }) { Icon(painter = painterResource(R.drawable.mic), contentDescription = "Voice Search", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                IconButton(onClick = { searchActive = true }) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.mic),
+                                        contentDescription = "Voice Search",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     },
                     colors = SearchBarDefaults.colors(
-                        containerColor = Color.Transparent,
-                        dividerColor = Color.Transparent
+                        containerColor = pillSurface,
+                        dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = searchBarHorizontalPadding)
-                        .padding(top = searchBarTopPadding)
-                        .clip(RoundedCornerShape(34.dp))
-                        .hazeBlur(
-                            input = HazeInput.Sources(searchHazeState),
-                            style = searchGlassStyle
-                        )
-                        .border(
-                            width = 0.8.dp,
-                            color = if (pureBlack) Color.White.copy(alpha = 0.18f)
-                            else Color.White.copy(alpha = 0.82f),
-                            shape = RoundedCornerShape(34.dp)
+                        .then(
+                            if (!searchActive) {
+                                Modifier
+                                    .clip(RoundedCornerShape(searchBarCornerRadius))
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f),
+                                        shape = RoundedCornerShape(searchBarCornerRadius)
+                                    )
+                            } else {
+                                Modifier
+                            }
                         )
                 ) {
                     if (showSearchContent) {
                         when (searchSource) {
-                            SearchSource.LOCAL -> LocalSearchScreen(query = query.text, navController = navController, onDismiss = { searchActive = false }, pureBlack = pureBlack)
-                            SearchSource.ONLINE -> OnlineSearchScreen(query = query.text, onQueryChange = { query = it }, navController = navController, onSearch = { onSearch(it); searchActive = false }, onDismiss = { searchActive = false }, pureBlack = pureBlack)
+                            SearchSource.LOCAL -> LocalSearchScreen(
+                                query = query.text,
+                                navController = navController,
+                                onDismiss = { searchActive = false },
+                                pureBlack = pureBlack
+                            )
+                            SearchSource.ONLINE -> OnlineSearchScreen(
+                                query = query.text,
+                                onQueryChange = { query = it },
+                                navController = navController,
+                                onSearch = {
+                                    onSearch(it)
+                                    searchActive = false
+                                },
+                                onDismiss = { searchActive = false },
+                                pureBlack = pureBlack
+                            )
                         }
                     }
                 }
 
-                AnimatedVisibility(visible = !searchActive, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                // High-Contrast Category Pills
+                AnimatedVisibility(
+                    visible = !searchActive,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
                     LazyRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         val tabs = listOf(
                             Triple("Explore", Icons.Rounded.Explore, 0),
                             Triple("Suggestions", Icons.Rounded.Star, 1),
                             Triple("Albums", Icons.Rounded.Album, 2)
                         )
-                        
+
                         items(tabs.size) { index ->
                             val isSelected = selectedTabIndex == index
                             val item = tabs[index]
-                            
+
+                            val pillBg by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else if (pureBlack) {
+                                    Color(0xFF181A20).copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.58f)
+                                },
+                                animationSpec = tween(200),
+                                label = "tab_pill_bg"
+                            )
+                            val pillContentColor by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(200),
+                                label = "tab_pill_fg"
+                            )
+
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .hazeBlur(
-                                        input = HazeInput.Sources(searchHazeState),
-                                        style = if (isSelected) selectedGlassStyle else searchGlassStyle
-                                    )
-                                    .background(
-                                        if (isSelected) {
-                                            if (pureBlack) Color(0x663F5681) else Color(0x667F9BCB)
-                                        } else {
-                                            if (pureBlack) Color(0x331C2029) else Color(0x44FFFFFF)
-                                        }
-                                    )
+                                    .clip(CircleShape)
+                                    .background(pillBg)
                                     .border(
-                                        width = if (isSelected) 1.dp else 0.7.dp,
-                                        color = if (pureBlack) Color.White.copy(alpha = if (isSelected) 0.30f else 0.14f)
-                                        else Color.White.copy(alpha = if (isSelected) 0.90f else 0.72f),
-                                        shape = RoundedCornerShape(50)
+                                        width = if (isSelected) 0.dp else 0.8.dp,
+                                        color = if (isSelected) {
+                                            Color.Transparent
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+                                        },
+                                        shape = CircleShape
                                     )
                                     .clickable { selectedTabIndex = index }
-                                    .padding(horizontal = 18.dp, vertical = 11.dp),
+                                    .padding(horizontal = 16.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = item.second, 
-                                    contentDescription = null, 
-                                    tint = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, 
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = item.second,
+                                    contentDescription = null,
+                                    tint = pillContentColor,
+                                    modifier = Modifier.size(17.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(7.dp))
                                 Text(
-                                    text = item.first, 
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant, 
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                                    text = item.first,
+                                    color = pillContentColor,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                    )
                                 )
                             }
                         }
@@ -336,18 +468,20 @@ fun SearchScreen(
                 }
             }
         },
-        containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+        containerColor = screenBackground
     ) { paddingValues ->
         Box(
             modifier = Modifier
-                .padding(top = paddingValues.calculateTopPadding())
                 .fillMaxSize()
-                .hazeSource(searchHazeState)
+                .hazeTopBarSource(searchHazeState)
         ) {
             if (!searchActive) {
                 val bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
-                val tabPadding = PaddingValues(bottom = bottomPadding + 80.dp)
-                
+                val tabPadding = PaddingValues(
+                    top = paddingValues.calculateTopPadding() + 4.dp,
+                    bottom = bottomPadding + 84.dp
+                )
+
                 when (selectedTabIndex) {
                     0 -> ExploreTabContent(navController = navController, contentPadding = tabPadding)
                     1 -> SuggestionsTabContent(navController = navController, contentPadding = tabPadding)
@@ -370,28 +504,81 @@ fun SearchScreen(
 }
 
 @Composable
-fun ExploreTabContent(navController: NavController, viewModel: MoodAndGenresViewModel = hiltViewModel(), contentPadding: PaddingValues = PaddingValues(0.dp)) {
+fun ExploreTabContent(
+    navController: NavController,
+    viewModel: MoodAndGenresViewModel = hiltViewModel(),
+    contentPadding: PaddingValues = PaddingValues(0.dp)
+) {
     val moodAndGenresList by viewModel.moodAndGenres.collectAsState()
-    
-    if (moodAndGenresList == null) { 
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { 
-            LottieLoadingAnimation() 
-        } 
+
+    if (moodAndGenresList == null) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            LottieLoadingAnimation()
+        }
     } else {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 6.dp, top = 12.dp, end = 6.dp, bottom = 12.dp + contentPadding.calculateBottomPadding()),
+            contentPadding = PaddingValues(
+                start = 10.dp,
+                top = 8.dp + contentPadding.calculateTopPadding(),
+                end = 10.dp,
+                bottom = 12.dp + contentPadding.calculateBottomPadding()
+            ),
             modifier = Modifier.fillMaxSize()
         ) {
             items(items = moodAndGenresList!!) { item ->
-                Box(
-                    contentAlignment = Alignment.CenterStart, 
-                    modifier = Modifier.padding(6.dp).height(64.dp).clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .clickable { navController.navigate("youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}") }
-                        .padding(horizontal = 16.dp)
+                val accentColor = remember(item.title) {
+                    val palette = listOf(
+                        Color(0xFF6C63FF),
+                        Color(0xFF00BFA6),
+                        Color(0xFFFF6584),
+                        Color(0xFFFFB74D),
+                        Color(0xFF4FC3F7),
+                        Color(0xFFBA68C8)
+                    )
+                    palette[kotlin.math.abs(item.title.hashCode()) % palette.size]
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(6.dp)
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    accentColor.copy(alpha = 0.16f),
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+                                )
+                            )
+                        )
+                        .border(
+                            width = 0.8.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            navController.navigate(
+                                "youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}"
+                            )
+                        }
+                        .padding(end = 14.dp)
                 ) {
-                    Text(text = item.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Box(
+                        modifier = Modifier
+                            .width(4.dp)
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+                            .background(accentColor)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -399,33 +586,55 @@ fun ExploreTabContent(navController: NavController, viewModel: MoodAndGenresView
 }
 
 @Composable
-fun AlbumsTabContent(navController: NavController, viewModel: ExploreViewModel = hiltViewModel(), contentPadding: PaddingValues = PaddingValues(0.dp)) {
+fun AlbumsTabContent(
+    navController: NavController,
+    viewModel: ExploreViewModel = hiltViewModel(),
+    contentPadding: PaddingValues = PaddingValues(0.dp)
+) {
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by (playerConnection?.mediaMetadata?.collectAsState() ?: remember { mutableStateOf(null) })
     val isPlaying by (playerConnection?.isPlaying?.collectAsState() ?: remember { mutableStateOf(false) })
     val coroutineScope = rememberCoroutineScope()
-    
+
     val explorePage by viewModel.explorePage.collectAsState()
     val newReleaseAlbums = explorePage?.newReleaseAlbums
 
     if (newReleaseAlbums == null) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { 
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             LottieLoadingAnimation()
         }
     } else {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 160.dp),
-            contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 12.dp + contentPadding.calculateBottomPadding()),
+            contentPadding = PaddingValues(
+                start = 12.dp,
+                top = 8.dp + contentPadding.calculateTopPadding(),
+                end = 12.dp,
+                bottom = 12.dp + contentPadding.calculateBottomPadding()
+            ),
             modifier = Modifier.fillMaxSize()
         ) {
             items(items = newReleaseAlbums, key = { it.id }) { album ->
                 YouTubeGridItem(
-                    item = album, isActive = mediaMetadata?.album?.id == album.id, isPlaying = isPlaying, coroutineScope = coroutineScope, fillMaxWidth = true, 
+                    item = album,
+                    isActive = mediaMetadata?.album?.id == album.id,
+                    isPlaying = isPlaying,
+                    coroutineScope = coroutineScope,
+                    fillMaxWidth = true,
                     modifier = Modifier.combinedClickable(
-                        onClick = { navController.navigate("album/${album.id}") }, 
-                        onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { YouTubeAlbumMenu(albumItem = album, navController = navController, onDismiss = menuState::dismiss) } }
+                        onClick = { navController.navigate("album/${album.id}") },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuState.show {
+                                YouTubeAlbumMenu(
+                                    albumItem = album,
+                                    navController = navController,
+                                    onDismiss = menuState::dismiss
+                                )
+                            }
+                        }
                     )
                 )
             }
