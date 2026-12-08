@@ -76,6 +76,9 @@ import com.j.m3play.playback.queues.YouTubeQueue
 import com.j.m3play.ui.component.EmptyPlaceholder
 import com.j.m3play.ui.component.LocalMenuState
 import com.j.m3play.ui.component.YouTubeListItem
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.j.m3play.ui.component.shimmer.ListItemPlaceHolder
 import com.j.m3play.ui.component.shimmer.ShimmerHost
 import com.j.m3play.ui.menu.YouTubeAlbumMenu
@@ -158,12 +161,17 @@ fun OnlineSearchResult(
         )
     }
 
+    val topBarHazeState = rememberHazeState()
+    val screenBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+
     Box(
-        modifier = Modifier.fillMaxSize().background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+        modifier = Modifier.fillMaxSize().background(screenBg)
     ) {
         LazyColumn(
             state = lazyListState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeTopBarSource(topBarHazeState),
             contentPadding = PaddingValues(
                 // FIX: Removed extra 20.dp to fix the large gap, keeping accurate spacing.
                 top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + AppBarHeight + SearchFilterHeight + 8.dp,
@@ -251,66 +259,23 @@ fun OnlineSearchResult(
             }
         }
 
-        Box(
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = AppBarHeight)
                 .fillMaxWidth()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
-        ) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // FIX: Restored all tabs!
-                val filters = listOf(
-                    null to "All",
-                    FILTER_SONG to "Songs",
-                    FILTER_VIDEO to "Videos",
-                    FILTER_ALBUM to "Albums",
-                    FILTER_ARTIST to "Artists",
-                    FILTER_COMMUNITY_PLAYLIST to "Community playlists",
-                    FILTER_FEATURED_PLAYLIST to "Featured playlists"
+                .hazeTopBarGlass(
+                    hazeState = topBarHazeState,
+                    containerColor = screenBg,
+                    blurRadius = 30.dp
                 )
-                
-                items(filters.size) { index ->
-                    val filterItem = filters[index]
-                    val isSelected = searchFilter == filterItem.first
-                    
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable {
-                                if (viewModel.filter.value != filterItem.first) {
-                                    viewModel.filter.value = filterItem.first
-                                }
-                                coroutineScope.launch { lazyListState.animateScrollToItem(0) }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = filterItem.second,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
                 .statusBarsPadding()
-                .height(AppBarHeight),
-            verticalAlignment = Alignment.CenterVertically
         ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(AppBarHeight),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             IconButton(onClick = { navController.popBackStack() }) { 
                 Icon(
                     painter = painterResource(R.drawable.arrow_back), 
@@ -384,6 +349,50 @@ fun OnlineSearchResult(
                                 .clickable { 
                                     textFieldValue = androidx.compose.ui.text.input.TextFieldValue("") 
                                 }
+                        )
+                    }
+                }
+            }
+        }
+
+
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // FIX: Restored all tabs!
+                val filters = listOf(
+                    null to "All",
+                    FILTER_SONG to "Songs",
+                    FILTER_VIDEO to "Videos",
+                    FILTER_ALBUM to "Albums",
+                    FILTER_ARTIST to "Artists",
+                    FILTER_COMMUNITY_PLAYLIST to "Community playlists",
+                    FILTER_FEATURED_PLAYLIST to "Featured playlists"
+                )
+                
+                items(filters.size) { index ->
+                    val filterItem = filters[index]
+                    val isSelected = searchFilter == filterItem.first
+                    
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable {
+                                if (viewModel.filter.value != filterItem.first) {
+                                    viewModel.filter.value = filterItem.first
+                                }
+                                coroutineScope.launch { lazyListState.animateScrollToItem(0) }
+                            }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = filterItem.second,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 }

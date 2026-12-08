@@ -253,6 +253,7 @@ fun SearchScreen(
                 }
 
                 SearchBar(
+                    windowInsets = if (searchActive) WindowInsets.statusBars else WindowInsets(0, 0, 0, 0),
                     query = query.text,
                     onQueryChange = { query = TextFieldValue(it) },
                     onSearch = {
