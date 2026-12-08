@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -55,10 +56,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import com.j.m3play.ui.theme.LocalBlurEnabled
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.hazeBlur
 
 val LocalBottomSheetPageState = compositionLocalOf { BottomSheetPageState() }
 
@@ -84,15 +92,18 @@ class BottomSheetPageState(
 fun BottomSheetPage(
     modifier: Modifier = Modifier,
     state: BottomSheetPageState,
-    background: Color = MaterialTheme.colorScheme.surfaceContainerHigh, // Premium background
+    background: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    hazeState: HazeState? = null,
 ) {
     val focusManager = LocalFocusManager.current
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    val blurEnabled = LocalBlurEnabled.current && hazeState != null
+    val isDarkGlass = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     AnimatedVisibility(
         visible = state.isVisible,
-        enter = fadeIn(animationSpec = tween(300)),
-        exit = fadeOut(animationSpec = tween(300)),
+        enter = fadeIn(animationSpec = tween(260)),
+        exit = fadeOut(animationSpec = tween(240)),
     ) {
         BackHandler {
             state.dismiss()
@@ -105,7 +116,7 @@ fun BottomSheetPage(
                         state.dismiss()
                     }
                 }
-                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.5f))
+                .background(Color.Black.copy(alpha = if (isDarkGlass) 0.48f else 0.28f))
                 .fillMaxSize(),
         )
     }
@@ -118,18 +129,53 @@ fun BottomSheetPage(
         ),
         exit = slideOutVertically(
             targetOffsetY = { it },
-            animationSpec = tween(300)
+            animationSpec = tween(260)
         ),
         modifier = modifier,
     ) {
+        val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        val baseHazeStyle = HazeMaterials.thin(
+            containerColor = if (isDarkGlass) Color(0xFF16151B) else Color(0xFFFDFBFF)
+        )
+        val hazeStyle = remember(isDarkGlass) {
+            baseHazeStyle.then {
+                blurRadius(34.dp)
+                noiseFactor(0.022f)
+            }
+        }
+        val glassBorderBrush = remember(isDarkGlass) {
+            Brush.verticalGradient(
+                listOf(
+                    if (isDarkGlass) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.85f),
+                    if (isDarkGlass) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.28f),
+                    Color.Transparent
+                )
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                .padding(top = 100.dp) // Give enough space from top
-                .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) // 32dp corner
-                .background(background)
+                .padding(top = 100.dp)
+                .clip(sheetShape)
+                .then(
+                    if (blurEnabled && hazeState != null) {
+                        Modifier
+                            .hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = hazeStyle
+                            )
+                            .background(
+                                if (isDarkGlass) Color(0xFF141318).copy(alpha = 0.44f)
+                                else Color.White.copy(alpha = 0.46f)
+                            )
+                    } else {
+                        Modifier.background(background)
+                    }
+                )
+                .border(width = 1.dp, brush = glassBorderBrush, shape = sheetShape)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragEnd = {
@@ -143,23 +189,21 @@ fun BottomSheetPage(
                     }
                 }
         ) {
-            // Drag handle at the top center
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
                     .padding(vertical = 16.dp)
                     .size(width = 36.dp, height = 5.dp)
                     .background(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(2.5.dp)
                     )
             )
-            
-            // Content with proper spacing
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding() // Proper padding logic
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp)
             ) {
                 state.content(this)

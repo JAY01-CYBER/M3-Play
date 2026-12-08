@@ -1543,11 +1543,13 @@ class MainActivity : ComponentActivity() {
 
                         BottomSheetMenu(
                             state = LocalMenuState.current,
+                            hazeState = accountDialogHazeState,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
 
                         BottomSheetPage(
                             state = LocalBottomSheetPageState.current,
+                            hazeState = accountDialogHazeState,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
 
