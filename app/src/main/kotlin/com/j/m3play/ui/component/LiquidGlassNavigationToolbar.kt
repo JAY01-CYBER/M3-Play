@@ -2,9 +2,9 @@
  * M3Play — Music, thoughtfully crafted.
  * SPDX-License-Identifier: GPL-3.0-only
  *
- * Floating Liquid Glass navigation. The rendering pipeline follows Kyant0's
- * LiquidBottomTabs (Backdrop + combined tab backdrop + refractive selection),
- * with Glossy's damped drag/press interaction and Exterless-inspired rim glare.
+ * Floating Liquid Glass navigation. The rendering pipeline uses Backdrop's
+ * refractive frosted glass pill with damped drag/press physics and
+ * Exterless-inspired specular rim glare.
  */
 package com.j.m3play.ui.component
 
@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
@@ -80,9 +78,6 @@ import androidx.compose.ui.unit.dp
 import com.j.m3play.ui.screens.Screens
 import com.j.m3play.ui.theme.LocalBlurEnabled
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
@@ -123,8 +118,6 @@ fun LiquidGlassNavigationToolbar(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val tabsBackdrop = rememberLayerBackdrop()
-    val combinedBackdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop)
     val glassLayer = rememberGraphicsLayer()
     val barInteraction = rememberGlassInteraction()
     val barHeight = 64.dp
@@ -399,7 +392,6 @@ fun LiquidGlassNavigationToolbar(
                                 val usableWidth = (size.width.toFloat() - insetPx * 2f).coerceAtLeast(1f)
                                 val segment = usableWidth / items.size
                                 val rawNext = selection.value + amount.x / segment
-                                // Subtle rubber-band resistance at the edges
                                 val clampedNext = when {
                                     rawNext < 0f -> (rawNext * 0.25f).coerceAtLeast(-0.18f)
                                     rawNext > items.lastIndex.toFloat() ->
@@ -420,54 +412,56 @@ fun LiquidGlassNavigationToolbar(
                 val segmentWidth = (maxWidth - barInset * 2) / items.size
                 val segmentWidthPx = with(density) { segmentWidth.toPx() }
 
-                // Capture capsule as a layer, then combine with live page backdrop for the moving lens
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(0f)
-                        .layerBackdrop(tabsBackdrop)
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { capsule },
-                            effects = { vibrancy(); if (blurEnabled) blur(8.dp.toPx()) },
-                        )
-                        .padding(horizontal = barInset, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    items.forEach { screen ->
-                        LiquidNavigationTabContent(screen, false, labelColor, Modifier.weight(1f))
-                    }
-                }
-
-                // Refractive selected liquid glass lens
+                // Frosted Liquid Glass active selection pill (samples page backdrop directly without duplicating icons)
                 Box(
                     modifier = Modifier
                         .graphicsLayer {
                             translationX = selection.value * segmentWidthPx + with(density) { barInset.toPx() }
-                            scaleX = 1f + press.value * 0.18f
-                            scaleY = 1f + press.value * 0.12f
+                            scaleX = 1f + press.value * 0.14f
+                            scaleY = 1f + press.value * 0.10f
                         }
                         .width(segmentWidth)
-                        .height(56.dp)
+                        .height(52.dp)
+                        .clip(blobShape)
                         .drawBackdrop(
-                            backdrop = combinedBackdrop,
+                            backdrop = backdrop,
                             shape = { blobShape },
                             effects = {
                                 vibrancy()
-                                colorControls(brightness = 0.05f, contrast = 1f, saturation = 1.5f)
+                                colorControls(
+                                    brightness = if (dark) 0.04f else 0.06f,
+                                    contrast = 1.04f,
+                                    saturation = 1.35f,
+                                )
                                 if (blurEnabled) {
-                                    blur(8.dp.toPx())
-                                    lens(10.dp.toPx() * press.value, 14.dp.toPx() * press.value, chromaticAberration = true)
+                                    blur(22.dp.toPx())
+                                    lens(
+                                        refractionHeight = (8.dp + 6.dp * press.value).toPx(),
+                                        refractionAmount = (14.dp + 6.dp * press.value).toPx(),
+                                        chromaticAberration = true,
+                                    )
                                 }
                             },
-                            highlight = { Highlight.Default.copy(alpha = 0.6f) },
-                            shadow = { Shadow(radius = 4.dp, alpha = 0.4f) },
-                            innerShadow = { InnerShadow(radius = 8.dp * press.value, alpha = press.value) },
+                            highlight = { Highlight.Default.copy(alpha = 0.65f) },
+                            shadow = { Shadow(radius = 6.dp, alpha = 0.26f) },
+                            innerShadow = { InnerShadow(radius = 6.dp, alpha = 0.14f + 0.16f * press.value) },
                             onDrawSurface = {
-                                val darken = if (dark) 0.22f else 0.08f
-                                drawRect(Color.Black.copy(alpha = darken))
+                                if (blurEnabled) {
+                                    drawRect(
+                                        if (dark) Color(0xFF181B24).copy(alpha = 0.56f)
+                                        else Color.White.copy(alpha = 0.68f)
+                                    )
+                                    drawRect(accent.copy(alpha = if (dark) 0.14f else 0.10f))
+                                } else {
+                                    drawRect(
+                                        if (dark) Color(0xFF222632).copy(alpha = 0.90f)
+                                        else Color.White.copy(alpha = 0.92f)
+                                    )
+                                    drawRect(accent.copy(alpha = 0.14f))
+                                }
                             },
-                        ),
+                        )
+                        .exterlessGlassRim(dark = dark, radius = 26.dp, strength = 0.85f),
                 )
 
                 val visualActiveIndex = if (dragging) {
