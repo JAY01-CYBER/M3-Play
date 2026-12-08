@@ -1387,7 +1387,6 @@ class MainActivity : ComponentActivity() {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomCenter)
-                                                .height(navSlideDistance)
                                                 .offset {
                                                     if (bottomNavigationBarHeight == 0.dp) {
                                                         IntOffset(x = 0, y = navSlideDistance.roundToPx())
@@ -1411,8 +1410,7 @@ class MainActivity : ComponentActivity() {
                                                         start = FloatingToolbarHorizontalPadding,
                                                         end = FloatingToolbarHorizontalPadding,
                                                         bottom = bottomInset + floatingBarsBottomPadding,
-                                                    )
-                                                    .height(navVisibleHeight),
+                                                    ),
                                                 isSelected = { screen -> navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true },
                                                 onItemClick = { screen, isSelected ->
                                                     if (isSelected) {
