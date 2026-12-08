@@ -17,6 +17,7 @@ package com.j.m3play.ui.component
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -64,8 +65,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import com.j.m3play.ui.theme.LocalBlurEnabled
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeSourceSelection
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
 val LocalBottomSheetPageState = compositionLocalOf { BottomSheetPageState() }
@@ -102,8 +106,8 @@ fun BottomSheetPage(
 
     AnimatedVisibility(
         visible = state.isVisible,
-        enter = fadeIn(animationSpec = tween(260)),
-        exit = fadeOut(animationSpec = tween(240)),
+        enter = fadeIn(animationSpec = tween(200)),
+        exit = fadeOut(animationSpec = tween(160)),
     ) {
         BackHandler {
             state.dismiss()
@@ -116,7 +120,7 @@ fun BottomSheetPage(
                         state.dismiss()
                     }
                 }
-                .background(Color.Black.copy(alpha = if (isDarkGlass) 0.48f else 0.28f))
+                .background(Color.Black.copy(alpha = if (isDarkGlass) 0.36f else 0.14f))
                 .fillMaxSize(),
         )
     }
@@ -125,22 +129,28 @@ fun BottomSheetPage(
         visible = state.isVisible,
         enter = slideInVertically(
             initialOffsetY = { it },
-            animationSpec = tween(300)
+            animationSpec = tween(260, easing = FastOutSlowInEasing)
         ),
         exit = slideOutVertically(
             targetOffsetY = { it },
-            animationSpec = tween(260)
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
         ),
         modifier = modifier,
     ) {
         val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-        val baseHazeStyle = HazeMaterials.thin(
-            containerColor = if (isDarkGlass) Color(0xFF16151B) else Color(0xFFFDFBFF)
-        )
+        val glassTint = if (isDarkGlass) Color(0xFF17161D) else Color(0xFFFDFBFF)
         val hazeStyle = remember(isDarkGlass) {
-            baseHazeStyle.then {
+            HazeBlurStyle {
                 blurRadius(34.dp)
-                noiseFactor(0.022f)
+                noiseFactor(0.02f)
+                backgroundColor(glassTint)
+                colorEffects(
+                    listOf(
+                        HazeColorEffect.tint(
+                            glassTint.copy(alpha = if (isDarkGlass) 0.64f else 0.68f)
+                        )
+                    )
+                )
             }
         }
         val glassBorderBrush = remember(isDarkGlass) {
@@ -162,15 +172,14 @@ fun BottomSheetPage(
                 .clip(sheetShape)
                 .then(
                     if (blurEnabled && hazeState != null) {
-                        Modifier
-                            .hazeBlur(
-                                input = HazeInput.Sources(hazeState),
-                                style = hazeStyle
-                            )
-                            .background(
-                                if (isDarkGlass) Color(0xFF141318).copy(alpha = 0.44f)
-                                else Color.White.copy(alpha = 0.46f)
-                            )
+                        Modifier.hazeBlur(
+                            input = HazeInput.Sources(
+                                state = hazeState,
+                                selection = HazeSourceSelection.Behind,
+                            ),
+                            style = hazeStyle,
+                            performanceMode = HazePerformanceMode.Default,
+                        )
                     } else {
                         Modifier.background(background)
                     }

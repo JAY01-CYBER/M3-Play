@@ -37,7 +37,7 @@ val LocalBlurEnabled = staticCompositionLocalOf { false }
 @Composable
 internal fun rememberBlurEnabled(): Boolean {
     val context = LocalContext.current
-    val disabled by rememberPreference(DisableBlurKey, true)
+    val disabled by rememberPreference(DisableBlurKey, false)
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     val lowRam = remember(context) { context.getSystemService(ActivityManager::class.java).isLowRamDevice }
     var powerSave by remember { mutableStateOf(power.isPowerSaveMode) }

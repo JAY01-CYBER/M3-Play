@@ -1057,6 +1057,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .fillMaxSize()
                                 .hazeSource(state = accountDialogHazeState)
+                                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
                         ) {
                             AnimatedVisibility(useRail && shouldShowNavigationBar) {
                                 NavigationRail(

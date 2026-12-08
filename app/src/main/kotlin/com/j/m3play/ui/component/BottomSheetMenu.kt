@@ -76,8 +76,11 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.j.m3play.ui.theme.LocalBlurEnabled
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
+import dev.chrisbanes.haze.HazeSourceSelection
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.launch
 
@@ -126,11 +129,11 @@ fun BottomSheetMenu(
         }
     }
 
-    // Dimmed backdrop scrim with tap-to-dismiss & back press handling
+    // Subtle scrim that fades smoothly without dimming the display on close
     AnimatedVisibility(
         visible = state.isVisible,
-        enter = fadeIn(animationSpec = tween(220)),
-        exit = fadeOut(animationSpec = tween(200)),
+        enter = fadeIn(animationSpec = tween(200)),
+        exit = fadeOut(animationSpec = tween(160)),
     ) {
         BackHandler {
             state.dismiss()
@@ -139,7 +142,7 @@ fun BottomSheetMenu(
         Spacer(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = if (isDarkGlass) 0.48f else 0.28f))
+                .background(Color.Black.copy(alpha = if (isDarkGlass) 0.36f else 0.14f))
                 .pointerInput(Unit) {
                     detectTapGestures {
                         state.dismiss()
@@ -148,27 +151,33 @@ fun BottomSheetMenu(
         )
     }
 
-    // Frosted Glass Bottom Sheet container
+    // Frosted Glass Bottom Sheet container (slide-only exit prevents alpha-dimming flash)
     AnimatedVisibility(
         visible = state.isVisible,
         enter = slideInVertically(
             initialOffsetY = { it },
-            animationSpec = tween(280, easing = FastOutSlowInEasing)
-        ) + fadeIn(animationSpec = tween(180)),
+            animationSpec = tween(260, easing = FastOutSlowInEasing)
+        ),
         exit = slideOutVertically(
             targetOffsetY = { it },
-            animationSpec = tween(230, easing = FastOutSlowInEasing)
-        ) + fadeOut(animationSpec = tween(160)),
+            animationSpec = tween(220, easing = FastOutSlowInEasing)
+        ),
         modifier = modifier,
     ) {
         val sheetShape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-        val baseHazeStyle = HazeMaterials.thin(
-            containerColor = if (isDarkGlass) Color(0xFF16151B) else Color(0xFFFDFBFF)
-        )
+        val glassTint = if (isDarkGlass) Color(0xFF17161D) else Color(0xFFFDFBFF)
         val hazeStyle = remember(isDarkGlass) {
-            baseHazeStyle.then {
+            HazeBlurStyle {
                 blurRadius(34.dp)
-                noiseFactor(0.022f)
+                noiseFactor(0.02f)
+                backgroundColor(glassTint)
+                colorEffects(
+                    listOf(
+                        HazeColorEffect.tint(
+                            glassTint.copy(alpha = if (isDarkGlass) 0.64f else 0.68f)
+                        )
+                    )
+                )
             }
         }
 
@@ -251,15 +260,14 @@ fun BottomSheetMenu(
                 .clip(sheetShape)
                 .then(
                     if (blurEnabled && hazeState != null) {
-                        Modifier
-                            .hazeBlur(
-                                input = HazeInput.Sources(hazeState),
-                                style = hazeStyle
-                            )
-                            .background(
-                                if (isDarkGlass) Color(0xFF141318).copy(alpha = 0.44f)
-                                else Color.White.copy(alpha = 0.46f)
-                            )
+                        Modifier.hazeBlur(
+                            input = HazeInput.Sources(
+                                state = hazeState,
+                                selection = HazeSourceSelection.Behind,
+                            ),
+                            style = hazeStyle,
+                            performanceMode = HazePerformanceMode.Default,
+                        )
                     } else {
                         Modifier.background(background)
                     }
