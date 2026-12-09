@@ -658,6 +658,7 @@ class MusicService :
         } catch (e: Exception) {
             reportException(e)
         }
+        ensureStartedAsForeground(force = false)
 
         player =
             ExoPlayer
