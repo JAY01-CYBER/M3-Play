@@ -275,7 +275,9 @@ class MusicService :
     private var autoStartOnBluetoothEnabled = false
     private var bluetoothReceiverRegistered = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var wakelockEnabled = false
+    private var networkRetryJob: Job? = null
 
     private var scopeJob: kotlinx.coroutines.Job = kotlinx.coroutines.SupervisorJob()
     private var scope = CoroutineScope(Dispatchers.Main + scopeJob)
@@ -313,6 +315,10 @@ class MusicService :
         OkHttpClient
             .Builder()
             .proxy(YouTube.streamProxy)
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
@@ -522,9 +528,9 @@ class MusicService :
         return generated
     }
 
-    private fun ensureStartedAsForeground() {
+    private fun ensureStartedAsForeground(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (hasCalledStartForeground) return
+        if (hasCalledStartForeground && !force) return
 
         val notification =
             try {
@@ -677,6 +683,16 @@ class MusicService :
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "M3Play:Playback")
             .also { it.setReferenceCounted(false) }
+        val wifiLockMode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+        wifiLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)
+            ?.createWifiLock(wifiLockMode, "M3Play:PlaybackWifi")
+            ?.also { it.setReferenceCounted(false) }
         setupAudioFocusRequest()
 
         mediaLibrarySessionCallback.apply {
@@ -733,6 +749,7 @@ class MusicService :
                 isNetworkConnected.value = isConnected
                 if (isConnected && waitingForNetworkConnection.value) {
                     waitingForNetworkConnection.value = false
+                    networkRetryJob?.cancel()
                     if (player.currentMediaItem != null && player.playWhenReady &&
                         player.playbackState == Player.STATE_IDLE
                     ) {
@@ -1481,6 +1498,25 @@ class MusicService :
 
     private fun waitOnNetworkError() {
         waitingForNetworkConnection.value = true
+        networkRetryJob?.cancel()
+        networkRetryJob = scope.launch {
+            val backoffDelaysMs = longArrayOf(1500L, 3000L, 6000L, 10000L)
+            for (delayMs in backoffDelaysMs) {
+                delay(delayMs)
+                if (!waitingForNetworkConnection.value) return@launch
+                if (player.currentMediaItem == null || !player.playWhenReady) {
+                    waitingForNetworkConnection.value = false
+                    return@launch
+                }
+                if (isNetworkConnected.value && player.playbackState == Player.STATE_IDLE) {
+                    Timber.tag("MusicService").i("Retrying playback after transient lockscreen/network stall")
+                    waitingForNetworkConnection.value = false
+                    player.prepare()
+                    player.play()
+                    return@launch
+                }
+            }
+        }
     }
 
     private fun skipOnError() {
@@ -4112,16 +4148,27 @@ class MusicService :
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        val isConnectionError = (error.cause?.cause is PlaybackException) &&
-            (error.cause?.cause as PlaybackException).errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+        val currentMediaId = player.currentMediaItem?.mediaId
+        val httpStatusCode = error.httpStatusCodeOrNull()
 
-        if (!isNetworkConnected.value || isConnectionError) {
+        val hasNetworkIoCause = generateSequence<Throwable>(error) { it.cause }.any { t ->
+            (t is PlaybackException && (
+                t.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                t.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                t.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            )) || (
+                httpStatusCode == null &&
+                error.errorCode != PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
+                error.errorCode != PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE &&
+                t is java.io.IOException
+            )
+        }
+
+        if (!isNetworkConnected.value || hasNetworkIoCause) {
+            Timber.tag("MusicService").w(error, "Transient network/IO error during playback; scheduling recovery")
             waitOnNetworkError()
             return
         }
-
-        val currentMediaId = player.currentMediaItem?.mediaId
-        val httpStatusCode = error.httpStatusCodeOrNull()
 
         val savedIndex = player.currentMediaItemIndex
         val savedPosition = player.currentPosition
@@ -4481,12 +4528,30 @@ class MusicService :
     }
 
     private fun updateWakeLock() {
-        val wl = wakeLock ?: return
-        val shouldHold = wakelockEnabled && player.isPlaying
-        if (shouldHold && !wl.isHeld) {
-            wl.acquire()
-        } else if (!shouldHold && wl.isHeld) {
-            wl.release()
+        val state = player.playbackState
+        val activelyPlayingOrBuffering =
+            player.isPlaying ||
+                (player.playWhenReady && (state == Player.STATE_BUFFERING || state == Player.STATE_READY))
+        val shouldHoldCpu = activelyPlayingOrBuffering || (wakelockEnabled && player.playWhenReady)
+        val shouldHoldWifi = activelyPlayingOrBuffering
+
+        wakeLock?.let { wl ->
+            runCatching {
+                if (shouldHoldCpu && !wl.isHeld) {
+                    wl.acquire()
+                } else if (!shouldHoldCpu && wl.isHeld) {
+                    wl.release()
+                }
+            }
+        }
+        wifiLock?.let { wfl ->
+            runCatching {
+                if (shouldHoldWifi && !wfl.isHeld) {
+                    wfl.acquire()
+                } else if (!shouldHoldWifi && wfl.isHeld) {
+                    wfl.release()
+                }
+            }
         }
     }
 
@@ -4929,7 +4994,10 @@ class MusicService :
             crossfadeAudio = null
         } catch (_: Exception) {}
         try {
+            networkRetryJob?.cancel()
             if (wakeLock?.isHeld == true) wakeLock?.release()
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+            hasCalledStartForeground = false
         } catch (_: Exception) {}
         try {
             player.removeListener(this)
@@ -5072,8 +5140,9 @@ class MusicService :
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        if (startInForegroundRequired) ensureStartedAsForeground()
-        runCatching { super.onUpdateNotification(session, startInForegroundRequired) }
+        val keepForeground = startInForegroundRequired || player.playWhenReady
+        if (keepForeground) ensureStartedAsForeground(force = true)
+        runCatching { super.onUpdateNotification(session, keepForeground) }
              .onFailure { reportException(it) }
     }
 
