@@ -574,8 +574,14 @@ class MusicService :
     }
 
     private fun promoteToStartedService() {
-        runCatching { startService(Intent(this, MusicService::class.java)) }
-            .onFailure { reportException(it) }
+        runCatching {
+            val intent = Intent(this, MusicService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasCalledStartForeground) {
+                androidx.core.content.ContextCompat.startForegroundService(this, intent)
+            } else {
+                startService(intent)
+            }
+        }.onFailure { reportException(it) }
     }
 
     private fun cancelIdleStop() {
@@ -4044,6 +4050,11 @@ class MusicService :
         }
 
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
+            if (player.isPlaying) {
+                requestAudioFocus()
+                promoteToStartedService()
+                runCatching { super.onUpdateNotification(mediaSession, true) }
+            }
             ensurePresenceManager()
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
         } else if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -5122,6 +5133,9 @@ class MusicService :
         // Preserve MediaLibraryService's restart policy. Returning START_NOT_STICKY
         // unconditionally can leave the media session unavailable after the OS
         // recreates the service.
+        if (player.playWhenReady && !hasCalledStartForeground) {
+            ensureStartedAsForeground(force = false)
+        }
         val serviceStartResult = super.onStartCommand(intent, flags, startId)
 
         when (intent?.action) {
@@ -5153,9 +5167,12 @@ class MusicService :
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         val keepForeground = startInForegroundRequired || player.playWhenReady
-        if (keepForeground) ensureStartedAsForeground(force = true)
+        if (keepForeground && !hasCalledStartForeground) {
+            ensureStartedAsForeground(force = false)
+        }
         runCatching { super.onUpdateNotification(session, keepForeground) }
-             .onFailure { reportException(it) }
+            .onSuccess { if (keepForeground) hasCalledStartForeground = true }
+            .onFailure { reportException(it) }
     }
 
     inner class MusicBinder : Binder() {
