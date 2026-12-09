@@ -59,64 +59,110 @@ class CoilBitmapLoader(
             }
         }
 
+    private fun buildCandidateUris(uri: Uri): List<Uri> {
+        val raw = uri.toString()
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
+            return listOf(uri)
+        }
+
+        val candidates = LinkedHashSet<String>()
+        val whRegex = Regex("=w(\\d+)-h(\\d+)[^&?]*")
+        val sRegex = Regex("=s(\\d+)[^&?]*")
+
+        if (raw.contains("googleusercontent.com") || raw.contains("ggpht.com")) {
+            whRegex.find(raw)?.let { match ->
+                val origW = match.groupValues[1].toIntOrNull() ?: 1200
+                val origH = match.groupValues[2].toIntOrNull() ?: 1200
+                val (targetW, targetH) =
+                    if (origW <= 0 || origH <= 0 || origW == origH) {
+                        1200 to 1200
+                    } else if (origW > origH) {
+                        1200 to ((1200f * origH / origW).roundToInt().coerceAtLeast(1))
+                    } else {
+                        ((1200f * origW / origH).roundToInt().coerceAtLeast(1)) to 1200
+                    }
+                candidates.add(raw.replaceRange(match.range, "=w$targetW-h$targetH-l90-rj"))
+            }
+            sRegex.find(raw)?.let { match ->
+                candidates.add(raw.replaceRange(match.range, "=s1200"))
+            }
+        }
+
+        val ytImgRegex = Regex("(https?://i\\.ytimg\\.com/vi(?:_webp)?/[^/]+/)(?:default|mqdefault|hqdefault|sddefault)(\\.(?:jpg|webp))(\\?.*)?$")
+        ytImgRegex.matchEntire(raw)?.let { match ->
+            val prefix = match.groupValues[1]
+            val ext = match.groupValues[2]
+            val query = match.groupValues[3]
+            candidates.add("${prefix}maxresdefault$ext$query")
+            candidates.add("${prefix}sddefault$ext$query")
+            candidates.add("${prefix}hqdefault$ext$query")
+        }
+
+        candidates.add(raw)
+        return candidates.map { Uri.parse(it) }
+    }
+
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
         scope.future(Dispatchers.IO) {
-            // MediaSession artwork is also used by the lock screen and notification.
-            // Do not cap it to the old 128dp icon size (max 512px): that causes blurry artwork.
-            // Keep up to the same 1200px source resolution used by the player artwork URLs.
             val maxArtworkSizePx = 1200
-            val attempts = 3
-            for (attempt in 1..attempts) {
-                try {
-                    val request = ImageRequest.Builder(context)
-                        .data(uri)
-                        .allowHardware(false)
-                        .size(maxArtworkSizePx, maxArtworkSizePx)
-                        .build()
+            val candidateUris = buildCandidateUris(uri)
+            val fallbackUri = candidateUris.last()
 
-                    val result = context.imageLoader.execute(request)
+            for (candidateUri in candidateUris) {
+                val maxAttempts = if (candidateUri == fallbackUri) 2 else 1
+                for (attempt in 1..maxAttempts) {
+                    try {
+                        val request = ImageRequest.Builder(context)
+                            .data(candidateUri)
+                            .allowHardware(false)
+                            .size(maxArtworkSizePx, maxArtworkSizePx)
+                            .build()
 
-                    when (result) {
-                        is SuccessResult -> {
-                            try {
-                                val bitmap = result.image.toBitmap()
-                                val scaled =
-                                    if (bitmap.width <= 0 || bitmap.height <= 0) {
-                                        null
-                                    } else if (bitmap.width <= maxArtworkSizePx && bitmap.height <= maxArtworkSizePx) {
-                                        bitmap
-                                    } else {
-                                        val scale =
-                                            minOf(
-                                                maxArtworkSizePx.toFloat() / bitmap.width.toFloat(),
-                                                maxArtworkSizePx.toFloat() / bitmap.height.toFloat(),
-                                            )
-                                        val targetWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
-                                        val targetHeight = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
-                                        Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+                        val result = context.imageLoader.execute(request)
+
+                        when (result) {
+                            is SuccessResult -> {
+                                try {
+                                    val bitmap = result.image.toBitmap()
+                                    val scaled =
+                                        if (bitmap.width <= 0 || bitmap.height <= 0) {
+                                            null
+                                        } else if (bitmap.width <= maxArtworkSizePx && bitmap.height <= maxArtworkSizePx) {
+                                            bitmap
+                                        } else {
+                                            val scale =
+                                                minOf(
+                                                    maxArtworkSizePx.toFloat() / bitmap.width.toFloat(),
+                                                    maxArtworkSizePx.toFloat() / bitmap.height.toFloat(),
+                                                )
+                                            val targetWidth = (bitmap.width * scale).roundToInt().coerceAtLeast(1)
+                                            val targetHeight = (bitmap.height * scale).roundToInt().coerceAtLeast(1)
+                                            Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
+                                        }
+
+                                    if (scaled != null) {
+                                        return@future scaled.copy(Bitmap.Config.ARGB_8888, false)
                                     }
-
-                                if (scaled == null) {
-                                    return@future createBitmap(64, 64)
+                                } catch (e: Exception) {
+                                    reportException(e)
                                 }
+                            }
 
-                                return@future scaled.copy(Bitmap.Config.ARGB_8888, false)
-                            } catch (e: Exception) {
-                                reportException(e)
+                            is ErrorResult -> {
+                                if (candidateUri == fallbackUri) {
+                                    result.throwable?.let { reportException(it) }
+                                }
                             }
                         }
-
-                        is ErrorResult -> {
-                            result.throwable?.let { reportException(it) }
+                    } catch (e: Exception) {
+                        if (candidateUri == fallbackUri) {
+                            reportException(e)
                         }
                     }
-                } catch (e: Exception) {
-                    reportException(e)
-                }
 
-                if (attempt < attempts) {
-                    delay(250L * attempt)
-                    continue
+                    if (attempt < maxAttempts) {
+                        delay(200L * attempt)
+                    }
                 }
             }
             createBitmap(64, 64)

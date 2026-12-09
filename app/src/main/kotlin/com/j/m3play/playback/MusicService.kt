@@ -1175,8 +1175,20 @@ class MusicService :
                     val bitmap = CoilBitmapLoader(this, scope)
                         .loadBitmap(android.net.Uri.parse(artworkUrl))
                         .get(1500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val binderSafeBitmap =
+                        if (bitmap.width > 640 || bitmap.height > 640) {
+                            val scale = minOf(640f / bitmap.width, 640f / bitmap.height)
+                            android.graphics.Bitmap.createScaledBitmap(
+                                bitmap,
+                                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                                true,
+                            )
+                        } else {
+                            bitmap
+                        }
                     val output = java.io.ByteArrayOutputStream()
-                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
+                    binderSafeBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, output)
                     val artworkBytes = output.toByteArray()
                     if (artworkBytes.isNotEmpty()) {
                         val metadata = currentItem.mediaMetadata.buildUpon()
