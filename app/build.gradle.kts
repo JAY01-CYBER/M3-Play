@@ -23,7 +23,7 @@ android {
     defaultConfig {
         applicationId = "com.j.m3play"
         minSdk = 26
-        targetSdk = 37
+        targetSdk = 36
         versionCode = 144
         versionName = "3.2.0"
 

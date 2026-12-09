@@ -371,12 +371,14 @@ class MainActivity : ComponentActivity() {
         runCatching {
             androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
         }
-        isMusicServiceBound =
-            bindService(
-                serviceIntent,
-                serviceConnection,
-                Context.BIND_AUTO_CREATE
-            )
+        if (!isMusicServiceBound) {
+            isMusicServiceBound =
+                bindService(
+                    serviceIntent,
+                    serviceConnection,
+                    Context.BIND_AUTO_CREATE
+                )
+        }
         playPendingDeepLinkSongIfReady()
     }
 
@@ -393,7 +395,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        safeUnbindMusicService()
         super.onStop()
     }
 

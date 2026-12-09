@@ -5168,9 +5168,6 @@ class MusicService :
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
         val keepForeground = startInForegroundRequired || player.playWhenReady
-        if (keepForeground && !hasCalledStartForeground) {
-            ensureStartedAsForeground(force = false)
-        }
         runCatching { super.onUpdateNotification(session, keepForeground) }
             .onSuccess { if (keepForeground) hasCalledStartForeground = true }
             .onFailure { reportException(it) }
