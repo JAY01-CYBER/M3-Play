@@ -48,7 +48,12 @@ sealed class QueueType : Serializable {
 sealed class QueueData : Serializable {
     data class YouTubeData(
         val endpoint: String,
-        val continuation: String? = null
+        val continuation: String? = null,
+        val videoId: String? = null,
+        val playlistId: String? = null,
+        val playlistSetVideoId: String? = null,
+        val params: String? = null,
+        val index: Int? = null,
     ) : QueueData() {
         companion object {
             private const val serialVersionUID = 1L

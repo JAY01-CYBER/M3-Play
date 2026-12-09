@@ -1075,22 +1075,24 @@ class MusicService :
                                 } else {
                                     player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
                                 }
-                            player.seekTo(index, playerState.currentPosition)
+                            val targetPos = playerState.currentPosition.coerceAtLeast(0L)
+                            if (
+                                player.currentMediaItemIndex != index ||
+                                kotlin.math.abs(player.currentPosition - targetPos) > 500L
+                            ) {
+                                player.seekTo(index, targetPos)
+                            }
                         }
-                        
+
                         if (currentMediaMetadata.value == null) {
                             currentMediaMetadata.value = player.currentMetadata
                         }
 
-                        // Smart restore: resume only when playback was active before
-                        // the process/service stopped. A previously paused or ended
-                        // session remains paused after restoration.
-                        val shouldResume = playerState.playWhenReady &&
-                            playerState.playbackState != Player.STATE_IDLE &&
-                            playerState.playbackState != Player.STATE_ENDED
-                        player.playWhenReady = shouldResume
+                        // YouTube Music behavior: restore exact track, queue, and timestamp
+                        // paused & ready on cold launch so audio never auto-blasts unexpectedly.
+                        player.playWhenReady = false
                         Timber.tag("Persist").i(
-                            "Restored player state: index=${player.currentMediaItemIndex}, position=${playerState.currentPosition}, resume=$shouldResume"
+                            "Restored player state: index=${player.currentMediaItemIndex}, position=${playerState.currentPosition}"
                         )
                         updateNotification()
                     }
@@ -1103,7 +1105,7 @@ class MusicService :
 
         scope.launch {
             while (isActive) {
-                val interval = if (player.isPlaying) 10.seconds else 30.seconds
+                val interval = if (player.isPlaying) 5.seconds else 30.seconds
                 delay(interval)
                 val shouldSave = withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }
                 if (shouldSave) {
@@ -1131,8 +1133,12 @@ class MusicService :
         val hideExplicit = dataStore.get(HideExplicitKey, false)
         val hideVideo = dataStore.get(HideVideoKey, false)
         val initialStatus =
-            restoredQueue
-                .getInitialStatus()
+            Queue.Status(
+                title = persistedQueue.title,
+                items = persistedQueue.items.map { it.toMediaItem() },
+                mediaItemIndex = persistedQueue.mediaItemIndex,
+                position = persistedQueue.position,
+            )
                 .filterExplicit(hideExplicit)
                 .filterVideo(hideVideo)
 
@@ -2129,6 +2135,7 @@ class MusicService :
         clearAutomix()
         currentQueue = EmptyQueue
         queueTitle = null
+        clearPersistedQueueFiles()
         clearStreamRefreshGuards()
         waitingForNetworkConnection.value = false
         currentMediaMetadata.value = null
@@ -4037,6 +4044,39 @@ class MusicService :
         }
     }
 
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        super.onPlayWhenReadyChanged(playWhenReady, reason)
+        if (queueRestoreCompleted.value && player.mediaItemCount > 0) {
+            schedulePersistQueueSave(immediate = true)
+        }
+    }
+
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int,
+    ) {
+        super.onPositionDiscontinuity(oldPosition, newPosition, reason)
+        if (
+            queueRestoreCompleted.value &&
+            player.mediaItemCount > 0 &&
+            (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)
+        ) {
+            schedulePersistQueueSave(immediate = true)
+        }
+    }
+
+    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        super.onTimelineChanged(timeline, reason)
+        if (
+            queueRestoreCompleted.value &&
+            player.mediaItemCount > 0 &&
+            reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED
+        ) {
+            schedulePersistQueueSave(immediate = false)
+        }
+    }
+
     override fun onRepeatModeChanged(repeatMode: Int) {
         updateNotification()
         val joined = togetherSessionState.value as? com.j.m3play.together.TogetherSessionState.Joined
@@ -4687,29 +4727,61 @@ class MusicService :
          )
     }
 
+    private var persistSaveJob: Job? = null
+
+    private fun schedulePersistQueueSave(immediate: Boolean = false) {
+        persistSaveJob?.cancel()
+        persistSaveJob = scope.launch {
+            if (!immediate) {
+                delay(350)
+            }
+            val shouldSave = withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }
+            if (shouldSave) {
+                saveQueueToDisk()
+            }
+        }
+    }
+
+    private fun clearPersistedQueueFiles() {
+        persistSaveJob?.cancel()
+        ioScope.launch {
+            synchronized(persistentStateLock) {
+                listOf(
+                    PERSISTENT_QUEUE_FILE,
+                    PERSISTENT_AUTOMIX_FILE,
+                    PERSISTENT_PLAYER_STATE_FILE,
+                ).forEach { fileName ->
+                    runCatching {
+                        android.util.AtomicFile(filesDir.resolve(fileName)).delete()
+                    }
+                }
+            }
+            Timber.tag("Persist").i("Cleared persisted queue files after queue dismissal")
+        }
+    }
+
     private fun saveQueueToDiskSync() {
+        if (!queueRestoreCompleted.value) return
         val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
         if (mediaItemsSnapshot.isEmpty()) {
             Timber.tag("Persist").d("Queue persistence skipped: no persistable media metadata in current queue")
             return
         }
 
-        val currentMediaItemIndex = player.currentMediaItemIndex
-        val currentPosition = player.currentPosition
-        val automixSnapshot = automixItems.value.mapNotNull { it.metadata }
-        
+        val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, mediaItemsSnapshot.lastIndex)
+        val currentPosition = player.currentPosition.coerceAtLeast(0L)
+        val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
         val playWhenReady = player.playWhenReady
         val repeatMode = player.repeatMode
         val shuffleModeEnabled = player.shuffleModeEnabled
         val volume = playerVolume.value
         val playbackState = player.playbackState
 
-        val persistQueue = PersistQueue(
+        val persistQueue = currentQueue.toPersistQueue(
             title = queueTitle,
             items = mediaItemsSnapshot,
             mediaItemIndex = currentMediaItemIndex,
             position = currentPosition,
-            queueType = QueueType.LIST
         )
         val persistAutomix = PersistQueue(
             title = "automix",
@@ -4718,7 +4790,7 @@ class MusicService :
             position = 0,
             queueType = QueueType.LIST
         )
-         val persistPlayerState = PersistPlayerState(
+        val persistPlayerState = PersistPlayerState(
             playWhenReady = playWhenReady,
             repeatMode = repeatMode,
             shuffleModeEnabled = shuffleModeEnabled,
@@ -4734,30 +4806,31 @@ class MusicService :
     }
 
     private suspend fun saveQueueToDisk() {
+        if (!queueRestoreCompleted.value) return
         val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
         if (mediaItemsSnapshot.isEmpty()) {
             Timber.tag("Persist").d("Queue persistence skipped: no persistable media metadata in current queue")
             return
         }
 
-        val currentMediaItemIndex = player.currentMediaItemIndex
-        val currentPosition = player.currentPosition
-        val automixSnapshot = automixItems.value.mapNotNull { it.metadata }
+        val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, mediaItemsSnapshot.lastIndex)
+        val currentPosition = player.currentPosition.coerceAtLeast(0L)
+        val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
         val playWhenReady = player.playWhenReady
         val repeatMode = player.repeatMode
         val shuffleModeEnabled = player.shuffleModeEnabled
         val volume = playerVolume.value
         val playbackState = player.playbackState
+        val activeQueue = currentQueue
+        val activeQueueTitle = queueTitle
 
         withContext(Dispatchers.IO) {
-            val persistQueue = PersistQueue(
-                title = queueTitle,
+            val persistQueue = activeQueue.toPersistQueue(
+                title = activeQueueTitle,
                 items = mediaItemsSnapshot,
                 mediaItemIndex = currentMediaItemIndex,
                 position = currentPosition,
-                queueType = QueueType.LIST
             )
-             
             val persistAutomix = PersistQueue(
                 title = "automix",
                 items = automixSnapshot,
@@ -4765,17 +4838,16 @@ class MusicService :
                 position = 0,
                 queueType = QueueType.LIST
             )
-                
             val persistPlayerState = PersistPlayerState(
                 playWhenReady = playWhenReady,
                 repeatMode = repeatMode,
                 shuffleModeEnabled = shuffleModeEnabled,
                 volume = volume,
                 currentPosition = currentPosition,
-                currentMediaItemIndex = currentMediaItemIndex, 
+                currentMediaItemIndex = currentMediaItemIndex,
                 playbackState = playbackState
             )
-            
+
             writePersistentObject(PERSISTENT_QUEUE_FILE, persistQueue)
             writePersistentObject(PERSISTENT_AUTOMIX_FILE, persistAutomix)
             writePersistentObject(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
@@ -4805,22 +4877,23 @@ class MusicService :
         } catch (_: Exception) {}
         try {
             if (dataStore.get(PersistentQueueKey, true) && player.mediaItemCount > 0) {
-                val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.metadata }
-                val currentMediaItemIndex = player.currentMediaItemIndex
-                val currentPosition = player.currentPosition
-                val automixSnapshot = automixItems.value.mapNotNull { it.metadata }
+                val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
+                val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, (mediaItemsSnapshot.lastIndex).coerceAtLeast(0))
+                val currentPosition = player.currentPosition.coerceAtLeast(0L)
+                val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
                 val repeatMode = player.repeatMode
                 val shuffleModeEnabled = player.shuffleModeEnabled
                 val volume = playerVolume.value
                 val playbackState = player.playbackState
                 val playWhenReady = player.playWhenReady
+                val activeQueue = currentQueue
+                val activeQueueTitle = queueTitle
                 runBlocking(Dispatchers.IO) {
-                    val persistQueue = PersistQueue(
-                        title = queueTitle,
+                    val persistQueue = activeQueue.toPersistQueue(
+                        title = activeQueueTitle,
                         items = mediaItemsSnapshot,
                         mediaItemIndex = currentMediaItemIndex,
                         position = currentPosition,
-                        queueType = QueueType.LIST
                     )
                     val persistAutomix = PersistQueue(
                         title = "automix",

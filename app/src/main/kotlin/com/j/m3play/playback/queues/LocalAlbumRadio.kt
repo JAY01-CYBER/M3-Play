@@ -19,34 +19,63 @@
 package com.j.m3play.playback.queues
 
 import androidx.media3.common.MediaItem
-import com.j.m3play.innertube.YouTube
-import com.j.m3play.innertube.models.WatchEndpoint
 import com.j.m3play.db.entities.AlbumWithSongs
 import com.j.m3play.extensions.toMediaItem
+import com.j.m3play.innertube.YouTube
+import com.j.m3play.innertube.models.WatchEndpoint
 import com.j.m3play.models.MediaMetadata
+import com.j.m3play.models.toMediaMetadata
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
 class LocalAlbumRadio(
-    private val albumWithSongs: AlbumWithSongs,
+    private val albumId: String,
+    private val albumTitle: String,
+    private val songs: List<MediaMetadata>,
     private val startIndex: Int = 0,
+    initialPlaylistId: String? = null,
+    private var continuation: String? = null,
+    private var firstTimeLoaded: Boolean = false,
 ) : Queue {
+    constructor(
+        albumWithSongs: AlbumWithSongs,
+        startIndex: Int = 0,
+    ) : this(
+        albumId = albumWithSongs.album.id,
+        albumTitle = albumWithSongs.album.title,
+        songs = albumWithSongs.songs.map { it.toMediaMetadata() },
+        startIndex = startIndex,
+    )
+
     override val preloadItem: MediaMetadata? = null
 
-    private lateinit var playlistId: String
+    private var playlistId: String? = initialPlaylistId
+
+    internal val currentAlbumId: String
+        get() = albumId
+
+    internal val currentStartIndex: Int
+        get() = startIndex
+
+    internal val currentPlaylistId: String?
+        get() = playlistId
+
+    internal val currentContinuation: String?
+        get() = continuation
+
+    internal val isFirstTimeLoaded: Boolean
+        get() = firstTimeLoaded
+
     private val endpoint: WatchEndpoint
         get() = WatchEndpoint(
-            playlistId = playlistId,
+            playlistId = requireNotNull(playlistId),
             params = "wAEB"
         )
 
-    private var continuation: String? = null
-    private var firstTimeLoaded: Boolean = false
-
     override suspend fun getInitialStatus(): Queue.Status = withContext(IO) {
         Queue.Status(
-            title = albumWithSongs.album.title,
-            items = albumWithSongs.songs.map { it.toMediaItem() },
+            title = albumTitle,
+            items = songs.map { it.toMediaItem() },
             mediaItemIndex = startIndex
         )
     }
@@ -55,14 +84,13 @@ class LocalAlbumRadio(
 
     override suspend fun nextPage(): List<MediaItem> = withContext(IO) {
         if (!firstTimeLoaded) {
-            playlistId = YouTube.album(albumWithSongs.album.id).getOrThrow().album.playlistId
+            if (playlistId.isNullOrBlank()) {
+                playlistId = YouTube.album(albumId).getOrThrow().album.playlistId
+            }
             val nextResult = YouTube.next(endpoint, continuation).getOrThrow()
             continuation = nextResult.continuation
             firstTimeLoaded = true
-            return@withContext nextResult.items.subList(
-                albumWithSongs.songs.size,
-                nextResult.items.size
-            ).map { it.toMediaItem() }
+            return@withContext nextResult.items.drop(songs.size).map { it.toMediaItem() }
         }
         val nextResult = YouTube.next(endpoint, continuation).getOrThrow()
         continuation = nextResult.continuation

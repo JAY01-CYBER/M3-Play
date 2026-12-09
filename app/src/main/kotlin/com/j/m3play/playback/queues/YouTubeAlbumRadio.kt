@@ -19,17 +19,32 @@
 package com.j.m3play.playback.queues
 
 import androidx.media3.common.MediaItem
+import com.j.m3play.extensions.toMediaItem
 import com.j.m3play.innertube.YouTube
 import com.j.m3play.innertube.models.WatchEndpoint
-import com.j.m3play.extensions.toMediaItem
 import com.j.m3play.models.MediaMetadata
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 
 class YouTubeAlbumRadio(
     private var playlistId: String,
+    private var albumSongCount: Int = 0,
+    private var continuation: String? = null,
+    private var firstTimeLoaded: Boolean = false,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
+
+    internal val currentPlaylistId: String
+        get() = playlistId
+
+    internal val currentAlbumSongCount: Int
+        get() = albumSongCount
+
+    internal val currentContinuation: String?
+        get() = continuation
+
+    internal val isFirstTimeLoaded: Boolean
+        get() = firstTimeLoaded
 
     private val endpoint: WatchEndpoint
         get() = WatchEndpoint(
@@ -37,15 +52,11 @@ class YouTubeAlbumRadio(
             params = "wAEB"
         )
 
-    private var albumSongCount = 0
-    private var continuation: String? = null
-    private var firstTimeLoaded: Boolean = false
-
     override suspend fun getInitialStatus(): Queue.Status = withContext(IO) {
         val albumSongs = YouTube.albumSongs(playlistId).getOrThrow()
         albumSongCount = albumSongs.size
         Queue.Status(
-            title = albumSongs.first().album?.name.orEmpty(),
+            title = albumSongs.firstOrNull()?.album?.name.orEmpty(),
             items = albumSongs.map { it.toMediaItem() },
             mediaItemIndex = 0
         )
@@ -58,7 +69,7 @@ class YouTubeAlbumRadio(
         continuation = nextResult.continuation
         if (!firstTimeLoaded) {
             firstTimeLoaded = true
-            nextResult.items.subList(albumSongCount, nextResult.items.size).map { it.toMediaItem() }
+            nextResult.items.drop(albumSongCount).map { it.toMediaItem() }
         } else {
             nextResult.items.map { it.toMediaItem() }
         }
