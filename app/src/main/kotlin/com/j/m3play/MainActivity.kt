@@ -750,7 +750,9 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(miniPlayerAnchor, isYearInMusicScreen, miniPlayerAnchorPersistenceEnabled) {
                         if (!isYearInMusicScreen && miniPlayerAnchorPersistenceEnabled) {
-                            setSavedMiniPlayerAnchor(miniPlayerAnchor)
+                            val anchorToSave =
+                                if (miniPlayerAnchor == EXPANDED_ANCHOR) COLLAPSED_ANCHOR else miniPlayerAnchor
+                            setSavedMiniPlayerAnchor(anchorToSave)
                         }
                     }
 
@@ -897,12 +899,9 @@ class MainActivity : ComponentActivity() {
                             }
                         } else {
                             if (!isYearInMusicScreen) {
-                                when (savedMiniPlayerAnchor) {
-                                    EXPANDED_ANCHOR -> playerBottomSheetState.expandSoft()
-                                    COLLAPSED_ANCHOR -> playerBottomSheetState.collapseSoft()
-                                    DISMISSED_ANCHOR -> playerBottomSheetState.dismiss()
-                                    else -> playerBottomSheetState.collapseSoft()
-                                }
+                                // Persist queue should always restore in MiniPlayer, never Full Player
+                                playerBottomSheetState.collapseSoft()
+                                setSavedMiniPlayerAnchor(COLLAPSED_ANCHOR)
                             }
                         }
                         restoredMiniPlayerAnchor = true

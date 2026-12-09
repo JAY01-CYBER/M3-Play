@@ -1157,7 +1157,7 @@ class MusicService :
                 runCatching {
                     val bitmap = CoilBitmapLoader(this, scope)
                         .loadBitmap(android.net.Uri.parse(artworkUrl))
-                        .get()
+                        .get(1500L, java.util.concurrent.TimeUnit.MILLISECONDS)
                     val output = java.io.ByteArrayOutputStream()
                     bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, output)
                     val artworkBytes = output.toByteArray()
@@ -1201,7 +1201,7 @@ class MusicService :
                 currentMediaMetadata.value = savedMetadata
             }
 
-            delay(300)
+            delay(50)
 
             player.setMediaItems(items, fullIndex, initialStatus.position)
             player.prepare()
@@ -2132,10 +2132,13 @@ class MusicService :
 
     fun stopAndClearPlayback() {
         suppressAutoPlayback = true
+        persistSaveJob?.cancel()
+        if (queueRestoreCompleted.value && player.mediaItemCount > 0 && dataStore.get(PersistentQueueKey, true)) {
+            saveQueueToDiskSync(forcePausedState = true)
+        }
         clearAutomix()
         currentQueue = EmptyQueue
         queueTitle = null
-        clearPersistedQueueFiles()
         clearStreamRefreshGuards()
         waitingForNetworkConnection.value = false
         currentMediaMetadata.value = null
@@ -4073,7 +4076,7 @@ class MusicService :
             player.mediaItemCount > 0 &&
             reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED
         ) {
-            schedulePersistQueueSave(immediate = false)
+            schedulePersistQueueSave(immediate = true)
         }
     }
 
@@ -4760,7 +4763,7 @@ class MusicService :
         }
     }
 
-    private fun saveQueueToDiskSync() {
+    private fun saveQueueToDiskSync(forcePausedState: Boolean = false) {
         if (!queueRestoreCompleted.value) return
         val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
         if (mediaItemsSnapshot.isEmpty()) {
@@ -4771,7 +4774,7 @@ class MusicService :
         val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, mediaItemsSnapshot.lastIndex)
         val currentPosition = player.currentPosition.coerceAtLeast(0L)
         val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
-        val playWhenReady = player.playWhenReady
+        val playWhenReady = if (forcePausedState) false else player.playWhenReady
         val repeatMode = player.repeatMode
         val shuffleModeEnabled = player.shuffleModeEnabled
         val volume = playerVolume.value
@@ -4970,7 +4973,8 @@ class MusicService :
         super.onTaskRemoved(rootIntent)
         
         try {
-            if (player.mediaItemCount > 0) {
+            persistSaveJob?.cancel()
+            if (player.mediaItemCount > 0 && dataStore.get(PersistentQueueKey, true)) {
                 saveQueueToDiskSync()
             }
         } catch (e: Exception) {
