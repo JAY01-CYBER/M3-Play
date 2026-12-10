@@ -531,6 +531,7 @@ class MusicService :
     @Volatile
     private var latestMediaNotification: Notification? = null
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun buildFallbackForegroundNotification(): Notification? =
         try {
             val contentIntent =
@@ -541,17 +542,25 @@ class MusicService :
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
 
-            NotificationCompat.Builder(this, CHANNEL_ID)
+            val builder = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.small_icon)
-                .setContentTitle(getString(R.string.music_player))
-                .setContentText(getString(R.string.app_name))
+                .setContentTitle(currentMediaMetadata.value?.title ?: getString(R.string.music_player))
+                .setContentText(
+                    currentMediaMetadata.value?.artists?.joinToString(", ") { it.name }
+                        ?: getString(R.string.app_name)
+                )
                 .setContentIntent(contentIntent)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .build()
+            if (::mediaSession.isInitialized) {
+                builder.setStyle(
+                    androidx.media3.session.MediaStyleNotificationHelper.MediaStyle(mediaSession)
+                )
+            }
+            builder.build()
         } catch (e: Exception) {
             reportException(e)
             null
@@ -833,7 +842,7 @@ class MusicService :
                 ).setBitmapLoader(CoilBitmapLoader(this, scope))
                 .build()
 
-        
+        onUpdateNotification(mediaSession, player.playWhenReady || player.isPlaying)
         updateNotification()
         player.repeatMode = REPEAT_MODE_OFF
 
@@ -1758,8 +1767,9 @@ class MusicService :
 
     fun refreshPlaybackNotification() {
         updateNotification()
-        runCatching { super.onUpdateNotification(mediaSession, player.isPlaying) }
-            .onFailure { reportException(it) }
+        if (::mediaSession.isInitialized) {
+            onUpdateNotification(mediaSession, player.isPlaying || player.playWhenReady)
+        }
     }
 
             private suspend fun recoverSong(
@@ -4204,7 +4214,7 @@ class MusicService :
                 cancelIdleStop()
                 promoteToStartedService()
                 ensureStartedAsForeground()
-                runCatching { super.onUpdateNotification(mediaSession, true) }
+                onUpdateNotification(mediaSession, true)
             }
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
         }
