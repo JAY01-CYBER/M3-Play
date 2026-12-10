@@ -13,6 +13,14 @@ import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.mocharealm.accompanist.lyrics.core.model.synced.UncheckedSyncedLine
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -126,9 +134,35 @@ fun LyricsV2(
         parsed
     }
 
+    val haptic = LocalHapticFeedback.current
+    var shareCardLines by remember { mutableStateOf<List<String>?>(null) }
+    var shareCardInitialIndex by remember { mutableIntStateOf(0) }
+
+    val currentMetadata = mediaMetadata
+    if (shareCardLines != null && currentMetadata != null) {
+        ShareLyricCardDialog(
+            allLines = shareCardLines!!,
+            initialIndex = shareCardInitialIndex,
+            mediaMetadata = currentMetadata,
+            onDismiss = { shareCardLines = null },
+        )
+    }
+
     val isSynced = isSyncedLyrics(lyricsText) && parsedEntries.any { it.time >= 0L }
     if (!isSynced) {
-        PlainLyricsFallback(parsedEntries, textColor, lyricsTextSize, modifier)
+        PlainLyricsFallback(
+            entries = parsedEntries,
+            color = textColor,
+            textSize = lyricsTextSize,
+            modifier = modifier,
+            onLineLongClick = { index ->
+                if (mediaMetadata != null) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    shareCardLines = parsedEntries.map { it.text }
+                    shareCardInitialIndex = index
+                }
+            },
+        )
         return
     }
 
@@ -158,7 +192,19 @@ fun LyricsV2(
         runCatching { source.withPhonetics(M3PlayPhoneticProvider) }.getOrDefault(source)
     }
     if (syncedLyrics.lines.isEmpty()) {
-        PlainLyricsFallback(entriesWithWords, textColor, lyricsTextSize, modifier)
+        PlainLyricsFallback(
+            entries = entriesWithWords,
+            color = textColor,
+            textSize = lyricsTextSize,
+            modifier = modifier,
+            onLineLongClick = { index ->
+                if (mediaMetadata != null) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    shareCardLines = entriesWithWords.map { it.text }
+                    shareCardInitialIndex = index
+                }
+            },
+        )
         return
     }
 
@@ -204,7 +250,25 @@ fun LyricsV2(
             onLineClicked = { line ->
                 if (lyricsClick && line.start > 0) player.seekTo(line.start.toLong())
             },
-            onLinePressed = { },
+            onLinePressed = { pressedLine ->
+                if (mediaMetadata != null) {
+                    val plainLines = syncedLyrics.lines.map { line ->
+                        when (line) {
+                            is SyncedLine -> line.content
+                            is UncheckedSyncedLine -> line.content
+                            is KaraokeLine -> line.syllables.joinToString("") { it.content }
+                            else -> ""
+                        }
+                    }
+                    val idx = syncedLyrics.lines.indexOf(pressedLine).takeIf { it >= 0 }
+                        ?: syncedLyrics.lines.indexOfFirst { it.start == pressedLine.start }.coerceAtLeast(0)
+                    if (plainLines.any { it.isNotBlank() }) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        shareCardLines = plainLines
+                        shareCardInitialIndex = idx
+                    }
+                }
+            },
             textColor = textColor,
             normalLineTextStyle = MaterialTheme.typography.headlineMedium.copy(
                 fontSize = lyricsTextSize.sp,
@@ -231,12 +295,14 @@ fun LyricsV2(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PlainLyricsFallback(
     entries: List<LyricsEntry>,
     color: Color,
     textSize: Float,
     modifier: Modifier,
+    onLineLongClick: (Int) -> Unit = {},
 ) {
     androidx.compose.foundation.lazy.LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -245,7 +311,15 @@ private fun PlainLyricsFallback(
         items(entries.size) { index ->
             val entry = entries[index]
             val rom by entry.romanizedTextFlow.collectAsState()
-            androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            androidx.compose.foundation.layout.Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { onLineLongClick(index) },
+                    )
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+            ) {
                 Text(
                     entry.text,
                     color = color,
