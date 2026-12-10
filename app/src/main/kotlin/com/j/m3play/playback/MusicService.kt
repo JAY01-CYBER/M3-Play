@@ -528,6 +528,8 @@ class MusicService :
         return generated
     }
 
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+
     @Volatile
     private var latestMediaNotification: Notification? = null
 
@@ -623,7 +625,7 @@ class MusicService :
         val state = player.playbackState
         val keepAlive =
             player.isPlaying ||
-            (player.playWhenReady && (state == Player.STATE_BUFFERING || state == Player.STATE_READY))
+            (player.playWhenReady && player.mediaItemCount > 0)
         if (keepAlive) {
             cancelIdleStop()
             return
@@ -689,7 +691,6 @@ class MusicService :
         } catch (e: Exception) {
             reportException(e)
         }
-        ensureStartedAsForeground(force = false)
 
         val defaultMediaNotificationProvider =
             DefaultMediaNotificationProvider(
@@ -846,9 +847,13 @@ class MusicService :
         updateNotification()
         player.repeatMode = REPEAT_MODE_OFF
 
+        // Keep a connected controller so SystemUI / Samsung Now Bar always sees an active session
         val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
-        val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        controllerFuture.addListener({ controllerFuture.get() }, MoreExecutors.directExecutor())
+        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+        controllerFuture?.addListener({
+            runCatching { controllerFuture?.get() }
+                .onFailure { reportException(it) }
+        }, MoreExecutors.directExecutor())
         scope.launch(Dispatchers.IO) {
             val prefs = dataStore.data.first()
             val repeatMode = prefs[RepeatModeKey] ?: REPEAT_MODE_OFF
@@ -5326,8 +5331,8 @@ class MusicService :
         // Preserve MediaLibraryService's restart policy. Returning START_NOT_STICKY
         // unconditionally can leave the media session unavailable after the OS
         // recreates the service.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ensureStartedAsForeground(force = true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasCalledStartForeground) {
+            ensureStartedAsForeground(force = false)
         }
         val serviceStartResult = super.onStartCommand(intent, flags, startId)
 
@@ -5359,10 +5364,15 @@ class MusicService :
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        val keepForeground = startInForegroundRequired || player.playWhenReady
-        runCatching { super.onUpdateNotification(session, keepForeground) }
-            .onSuccess { if (keepForeground) hasCalledStartForeground = true }
-            .onFailure { reportException(it) }
+        try {
+            super.onUpdateNotification(session, startInForegroundRequired)
+            if (startInForegroundRequired) {
+                hasCalledStartForeground = true
+            }
+        } catch (e: Exception) {
+            hasCalledStartForeground = false
+            reportException(e)
+        }
     }
 
     inner class MusicBinder : Binder() {
