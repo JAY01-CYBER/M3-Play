@@ -31,6 +31,7 @@ internal fun rememberLyricsScene(
             // External geometry is caller-owned, including its font invalidation policy.
             if (preparedLyrics != null) return@LaunchedEffect
             snapshotFlow { session.lyrics.hasStaleFonts() }.first { it }
+            kotlinx.coroutines.delay(16L)
         }
     }
     val session = layoutState.value ?: return null

@@ -39,9 +39,10 @@ fun MetrolistLyricsView(
     val position = viewModel.currentPosition.longValue
     val listState = rememberLazyListState()
     
-    val activeIndex by remember(position, lines) {
+    val activeIndex by remember(lines) {
         derivedStateOf {
-            lines.indexOfLast { it.startTime <= position + 200L }.coerceAtLeast(0)
+            val pos = viewModel.currentPosition.longValue
+            lines.indexOfLast { it.startTime <= pos + 200L }.coerceAtLeast(0)
         }
     }
 

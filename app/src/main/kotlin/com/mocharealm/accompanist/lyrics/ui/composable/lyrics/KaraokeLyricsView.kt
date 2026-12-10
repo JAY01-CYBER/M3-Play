@@ -105,7 +105,7 @@ fun KaraokeLyricsView(
 ) {
     val currentProvider by rememberUpdatedState(currentPosition)
     val timeProvider = remember { { currentProvider() } }
-    val measurer = rememberTextMeasurer(cacheSize = 0)
+    val measurer = rememberTextMeasurer(cacheSize = 64)
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val profiles =

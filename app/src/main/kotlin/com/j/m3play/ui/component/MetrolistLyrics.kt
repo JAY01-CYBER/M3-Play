@@ -138,7 +138,7 @@ fun MetrolistLyrics(
     }
 
     // 3. Active Line Index
-    val activeIndex by remember(currentPositionMs, parsedLyrics) {
+    val activeIndex by remember(parsedLyrics) {
         derivedStateOf {
             val idx = parsedLyrics.indexOfLast { item ->
                 when (item) {

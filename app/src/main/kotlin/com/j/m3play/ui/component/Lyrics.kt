@@ -492,7 +492,7 @@ fun Lyrics(
                 val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
                 if (romanizeJapaneseLyrics) {
                     if (isJapanese(entry.text) && !isChinese(entry.text)) {
-                        scope.launch {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
                             } catch (e: Exception) {
@@ -503,7 +503,7 @@ fun Lyrics(
                 }
                 if (romanizeKoreanLyrics) {
                     if (isKorean(entry.text)) {
-                        scope.launch {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
                             } catch (e: Exception) {
@@ -523,7 +523,7 @@ fun Lyrics(
                 val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
                 if (romanizeJapaneseLyrics) {
                     if (isJapanese(entry.text) && !isChinese(entry.text)) {
-                        scope.launch {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
                             } catch (e: Exception) {
@@ -534,7 +534,7 @@ fun Lyrics(
                 }
                 if (romanizeKoreanLyrics) {
                     if (isKorean(entry.text)) {
-                        scope.launch {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
                             } catch (e: Exception) {
@@ -704,7 +704,7 @@ fun Lyrics(
                 continue
             }
     
-            delay(if (playerConnection.player.isPlaying || sliderPositionProvider() != null) 32L else 250L)
+            delay(if (playerConnection.player.isPlaying || sliderPositionProvider() != null) 50L else 250L)
             
             val sliderPosition = sliderPositionProvider()
             val seekingNow = sliderPosition != null
