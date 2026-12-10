@@ -71,20 +71,20 @@ class CoilBitmapLoader(
 
         if (raw.contains("googleusercontent.com") || raw.contains("ggpht.com")) {
             whRegex.find(raw)?.let { match ->
-                val origW = match.groupValues[1].toIntOrNull() ?: 1200
-                val origH = match.groupValues[2].toIntOrNull() ?: 1200
+                val origW = match.groupValues[1].toIntOrNull() ?: 512
+                val origH = match.groupValues[2].toIntOrNull() ?: 512
                 val (targetW, targetH) =
                     if (origW <= 0 || origH <= 0 || origW == origH) {
-                        1200 to 1200
+                        512 to 512
                     } else if (origW > origH) {
-                        1200 to ((1200f * origH / origW).roundToInt().coerceAtLeast(1))
+                        512 to ((512f * origH / origW).roundToInt().coerceAtLeast(1))
                     } else {
-                        ((1200f * origW / origH).roundToInt().coerceAtLeast(1)) to 1200
+                        ((512f * origW / origH).roundToInt().coerceAtLeast(1)) to 512
                     }
                 candidates.add(raw.replaceRange(match.range, "=w$targetW-h$targetH-l90-rj"))
             }
             sRegex.find(raw)?.let { match ->
-                candidates.add(raw.replaceRange(match.range, "=s1200"))
+                candidates.add(raw.replaceRange(match.range, "=s512"))
             }
         }
 
@@ -93,7 +93,7 @@ class CoilBitmapLoader(
             val prefix = match.groupValues[1]
             val ext = match.groupValues[2]
             val query = match.groupValues[3]
-            candidates.add("${prefix}maxresdefault$ext$query")
+            candidates.add("${prefix}hqdefault$ext$query")
             candidates.add("${prefix}sddefault$ext$query")
             candidates.add("${prefix}hqdefault$ext$query")
         }
@@ -104,7 +104,7 @@ class CoilBitmapLoader(
 
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> =
         scope.future(Dispatchers.IO) {
-            val maxArtworkSizePx = 1200
+            val maxArtworkSizePx = 512
             val candidateUris = buildCandidateUris(uri)
             val fallbackUri = candidateUris.last()
 
@@ -141,7 +141,9 @@ class CoilBitmapLoader(
                                         }
 
                                     if (scaled != null) {
-                                        return@future scaled.copy(Bitmap.Config.ARGB_8888, false)
+                                        val independent = createBitmap(scaled.width, scaled.height)
+                                        android.graphics.Canvas(independent).drawBitmap(scaled, 0f, 0f, null)
+                                        return@future independent
                                     }
                                 } catch (e: Exception) {
                                     reportException(e)

@@ -528,34 +528,40 @@ class MusicService :
         return generated
     }
 
+    @Volatile
+    private var latestMediaNotification: Notification? = null
+
+    private fun buildFallbackForegroundNotification(): Notification? =
+        try {
+            val contentIntent =
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.small_icon)
+                .setContentTitle(getString(R.string.music_player))
+                .setContentText(getString(R.string.app_name))
+                .setContentIntent(contentIntent)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build()
+        } catch (e: Exception) {
+            reportException(e)
+            null
+        }
+
     private fun ensureStartedAsForeground(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         if (hasCalledStartForeground && !force) return
 
-        val notification =
-            try {
-                val contentIntent =
-                    PendingIntent.getActivity(
-                        this,
-                        0,
-                        Intent(this, MainActivity::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    )
-
-                NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.small_icon)
-                    .setContentTitle(getString(R.string.music_player))
-                    .setContentText(getString(R.string.app_name))
-                    .setContentIntent(contentIntent)
-                    .setCategory(Notification.CATEGORY_SERVICE)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .build()
-            } catch (e: Exception) {
-                reportException(e)
-                return
-            }
+        val notification = latestMediaNotification ?: buildFallbackForegroundNotification() ?: return
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -569,6 +575,7 @@ class MusicService :
             }
             hasCalledStartForeground = true
         } catch (e: Exception) {
+            hasCalledStartForeground = false
             reportException(e)
         }
     }
@@ -593,9 +600,9 @@ class MusicService :
         cancelIdleStop()
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopForeground(STOP_FOREGROUND_DETACH)
             } else {
-                stopForeground(true)
+                stopForeground(false)
             }
         }
         hasCalledStartForeground = false
@@ -669,6 +676,51 @@ class MusicService :
         }
         ensureStartedAsForeground(force = false)
 
+        val defaultMediaNotificationProvider =
+            DefaultMediaNotificationProvider(
+                this,
+                { NOTIFICATION_ID },
+                CHANNEL_ID,
+                R.string.music_player,
+            ).apply {
+                setSmallIcon(R.drawable.small_icon)
+            }
+
+        setMediaNotificationProvider(
+            object : androidx.media3.session.MediaNotification.Provider {
+                override fun createNotification(
+                    mediaSession: MediaSession,
+                    mediaButtonPreferences: com.google.common.collect.ImmutableList<CommandButton>,
+                    actionFactory: androidx.media3.session.MediaNotification.ActionFactory,
+                    onNotificationChangedCallback: androidx.media3.session.MediaNotification.Provider.Callback,
+                ): androidx.media3.session.MediaNotification {
+                    val trackingCallback =
+                        androidx.media3.session.MediaNotification.Provider.Callback { notification ->
+                            latestMediaNotification = notification.notification
+                            onNotificationChangedCallback.onNotificationChanged(notification)
+                        }
+                    val mediaNotification =
+                        defaultMediaNotificationProvider.createNotification(
+                            mediaSession,
+                            mediaButtonPreferences,
+                            actionFactory,
+                            trackingCallback,
+                        )
+                    latestMediaNotification = mediaNotification.notification
+                    return mediaNotification
+                }
+
+                override fun handleCustomCommand(
+                    session: MediaSession,
+                    action: String,
+                    extras: Bundle,
+                ): Boolean = defaultMediaNotificationProvider.handleCustomCommand(session, action, extras)
+
+                override fun getNotificationChannelInfo(): androidx.media3.session.MediaNotification.Provider.NotificationChannelInfo =
+                    defaultMediaNotificationProvider.notificationChannelInfo
+            },
+        )
+
         player =
             ExoPlayer
                 .Builder(this)
@@ -678,6 +730,7 @@ class MusicService :
                     androidx.media3.exoplayer.DefaultLoadControl
                         .Builder()
                         .setBufferDurationsMs(50_000, 50_000, 750, 2_000)
+                        .setPrioritizeTimeOverSizeThresholds(true)
                         .build(),
                 )
                 .setHandleAudioBecomingNoisy(true)
@@ -773,16 +826,7 @@ class MusicService :
                     ),
                 ).setBitmapLoader(CoilBitmapLoader(this, scope))
                 .build()
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider(
-                this,
-                { NOTIFICATION_ID },
-                CHANNEL_ID,
-                R.string.music_player
-            ).apply {
-                setSmallIcon(R.drawable.small_icon)
-            }
-        )
+
         
         updateNotification()
         player.repeatMode = REPEAT_MODE_OFF
@@ -4345,7 +4389,18 @@ class MusicService :
             return
         }
 
-        if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
+        if (currentMediaId != null && markAndCheckRecoveryAllowance(currentMediaId)) {
+            Timber.tag("MusicService").w(error, "Retrying playback with fresh stream for $currentMediaId (code=${error.errorCode})")
+            YTPlayerUtils.invalidateCachedStreamUrls(currentMediaId)
+            playbackUrlCache.remove(currentMediaId)
+            pendingStreamRefreshValidationMediaId = currentMediaId
+            player.seekTo(savedIndex, savedPosition)
+            player.prepare()
+            player.playWhenReady = true
+            return
+        }
+
+        if (dataStore.get(AutoSkipNextOnErrorKey, false) || player.hasNextMediaItem()) {
             skipOnError()
         } else {
             stopOnError()
@@ -5201,8 +5256,8 @@ class MusicService :
         // Preserve MediaLibraryService's restart policy. Returning START_NOT_STICKY
         // unconditionally can leave the media session unavailable after the OS
         // recreates the service.
-        if (player.playWhenReady && !hasCalledStartForeground) {
-            ensureStartedAsForeground(force = false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ensureStartedAsForeground(force = true)
         }
         val serviceStartResult = super.onStartCommand(intent, flags, startId)
 
