@@ -713,7 +713,7 @@ class MusicService :
                 override fun handleCustomCommand(
                     session: MediaSession,
                     action: String,
-                    extras: Bundle,
+                    extras: android.os.Bundle,
                 ): Boolean = defaultMediaNotificationProvider.handleCustomCommand(session, action, extras)
 
                 override fun getNotificationChannelInfo(): androidx.media3.session.MediaNotification.Provider.NotificationChannelInfo =
