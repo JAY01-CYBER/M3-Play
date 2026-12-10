@@ -20,6 +20,10 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,6 +63,7 @@ sealed class LyricsListItem {
     data class Indicator(val index: Int, val gap: Long, val startTime: Long, val endTime: Long) : LyricsListItem()
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MetrolistLyrics(
     sliderPositionProvider: () -> Long?,
@@ -67,7 +72,11 @@ fun MetrolistLyrics(
     val playerConnection = LocalPlayerConnection.current ?: return
     val player = playerConnection.player
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    var shareCardLines by remember { mutableStateOf<List<String>?>(null) }
+    var shareCardInitialIndex by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
     // 1. Parsing with Real Metrolist Math
@@ -238,18 +247,30 @@ fun MetrolistLyrics(
                         scaleY = scale
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() }, 
-                        indication = null 
-                    ) {
-                        val seekTime = when (item) {
-                            is LyricsListItem.Line -> item.entry.time
-                            is LyricsListItem.Indicator -> item.startTime
-                        }
-                        playerConnection.player.seekTo(seekTime)
-                        isAutoScrollEnabled = true
-                        userManualOffset = 0f
-                    },
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            val seekTime = when (item) {
+                                is LyricsListItem.Line -> item.entry.time
+                                is LyricsListItem.Indicator -> item.startTime
+                            }
+                            playerConnection.player.seekTo(seekTime)
+                            isAutoScrollEnabled = true
+                            userManualOffset = 0f
+                        },
+                        onLongClick = {
+                            if (item is LyricsListItem.Line && mediaMetadata != null) {
+                                val lineItems = parsedLyrics.filterIsInstance<LyricsListItem.Line>()
+                                val idx = lineItems.indexOf(item).coerceAtLeast(0)
+                                if (lineItems.isNotEmpty()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    shareCardLines = lineItems.map { it.entry.text }
+                                    shareCardInitialIndex = idx
+                                }
+                            }
+                        },
+                    ),
                 contentAlignment = Alignment.CenterStart
             ) {
                 when (item) {
@@ -348,6 +369,16 @@ fun MetrolistLyrics(
                     }
                 }
             }
+        }
+
+        val currentMetadata = mediaMetadata
+        if (shareCardLines != null && currentMetadata != null) {
+            ShareLyricCardDialog(
+                allLines = shareCardLines!!,
+                initialIndex = shareCardInitialIndex,
+                mediaMetadata = currentMetadata,
+                onDismiss = { shareCardLines = null },
+            )
         }
     }
 }
