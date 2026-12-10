@@ -642,6 +642,14 @@ class MusicService :
 
     override fun onCreate() {
         super.onCreate()
+        setListener(
+            object : MediaSessionService.Listener {
+                override fun onForegroundServiceStartNotAllowedException() {
+                    Timber.tag("MusicService").w("ForegroundServiceStartNotAllowedException caught by MediaSessionService.Listener")
+                    hasCalledStartForeground = false
+                }
+            },
+        )
         ensureScopesActive()
 
         try {
@@ -665,6 +673,12 @@ class MusicService :
                 .Builder(this)
                 .setMediaSourceFactory(createMediaSourceFactory())
                 .setRenderersFactory(createRenderersFactory())
+                .setLoadControl(
+                    androidx.media3.exoplayer.DefaultLoadControl
+                        .Builder()
+                        .setBufferDurationsMs(50_000, 50_000, 750, 2_000)
+                        .build(),
+                )
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setAudioAttributes(
@@ -706,6 +720,45 @@ class MusicService :
             toggleLike = ::toggleLike
             toggleStartRadio = ::toggleStartRadio
             toggleLibrary = ::toggleLibrary
+            resumePlayback = {
+                if (player.mediaItemCount > 0) {
+                    val items = List(player.mediaItemCount) { idx -> player.getMediaItemAt(idx) }
+                    MediaSession.MediaItemsWithStartPosition(
+                        items,
+                        player.currentMediaItemIndex.coerceIn(0, (items.lastIndex).coerceAtLeast(0)),
+                        player.currentPosition.coerceAtLeast(0L),
+                    )
+                } else {
+                    withContext(Dispatchers.IO) {
+                        val persistedQueue = readPersistentObject<PersistQueue>(PERSISTENT_QUEUE_FILE)
+                        val persistedState = readPersistentObject<PersistPlayerState>(PERSISTENT_PLAYER_STATE_FILE)
+                        if (persistedQueue == null || persistedQueue.items.isEmpty()) {
+                            MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+                        } else {
+                            val hideExplicit = dataStore.get(HideExplicitKey, false)
+                            val hideVideo = dataStore.get(HideVideoKey, false)
+                            val status =
+                                Queue.Status(
+                                    title = persistedQueue.title,
+                                    items = persistedQueue.items.map { it.toMediaItem() },
+                                    mediaItemIndex = persistedQueue.mediaItemIndex,
+                                    position = persistedQueue.position,
+                                )
+                                    .filterExplicit(hideExplicit)
+                                    .filterVideo(hideVideo)
+                            val items = status.items
+                            if (items.isEmpty()) {
+                                MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+                            } else {
+                                val rawIndex = persistedState?.currentMediaItemIndex ?: status.mediaItemIndex
+                                val index = rawIndex.coerceIn(0, items.lastIndex)
+                                val pos = (persistedState?.currentPosition ?: status.position).coerceAtLeast(0L)
+                                MediaSession.MediaItemsWithStartPosition(items, index, pos)
+                            }
+                        }
+                    }
+                }
+            }
         }
         mediaSession =
             MediaLibrarySession
@@ -815,6 +868,7 @@ class MusicService :
             .distinctUntilChanged()
             .collectLatest(scope) {
                 player.skipSilenceEnabled = it
+                updateAudioOffload(audioOffloadPreferred)
             }
 
         dataStore.data
@@ -845,6 +899,7 @@ class MusicService :
             .map { it[AudioOffload] ?: false }
             .distinctUntilChanged()
             .collectLatest(scope) { enabled ->
+                audioOffloadPreferred = enabled
                 updateAudioOffload(enabled)
                 if (enabled) {
                     val skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
@@ -864,6 +919,7 @@ class MusicService :
             .distinctUntilChanged()
             .collectLatest(scope) {
                 crossfadeDurationMs.value = it
+                updateAudioOffload(audioOffloadPreferred)
             }
 
         dataStore.data
@@ -1573,6 +1629,7 @@ class MusicService :
                     )
                     .setIconResId(if (currentSong.value?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border)
                     .setSessionCommand(CommandToggleLike)
+                    .setSlots(CommandButton.SLOT_BACK)
                     .setEnabled(currentSong.value != null)
                     .build(),
                 CommandButton
@@ -1594,17 +1651,20 @@ class MusicService :
                             else -> R.drawable.repeat
                         },
                     ).setSessionCommand(CommandToggleRepeatMode)
+                    .setSlots(CommandButton.SLOT_FORWARD)
                     .build(),
                 CommandButton
                     .Builder()
                     .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
                     .setSessionCommand(CommandToggleShuffle)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),
                 CommandButton.Builder()
                     .setDisplayName(getString(R.string.start_radio))
                     .setIconResId(R.drawable.radio)
                     .setSessionCommand(CommandToggleStartRadio)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .setEnabled(currentSong.value != null)
                     .build(),
             )
@@ -4547,8 +4607,14 @@ class MusicService :
             },
         )
 
+    private var audioOffloadPreferred = false
+
     private fun updateAudioOffload(enabled: Boolean) {
-        player.setOffloadEnabled(enabled)
+        val canOffload =
+            enabled &&
+                !player.skipSilenceEnabled &&
+                crossfadeDurationMs.value <= 0
+        player.setOffloadEnabled(canOffload)
     }
 
     private fun updateWakeLock() {

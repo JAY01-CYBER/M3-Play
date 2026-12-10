@@ -102,6 +102,31 @@ fun PlayerSettings(
     var showExternalDownloaderPackageDialog by remember { mutableStateOf(false) }
     
     val database = LocalDatabase.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var isIgnoringBatteryOptimizations by remember {
+        mutableStateOf(
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                (context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)
+                    ?.isIgnoringBatteryOptimizations(context.packageName) == true
+            } else {
+                true
+            }
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
+                android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M
+            ) {
+                isIgnoringBatteryOptimizations =
+                    (context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager)
+                        ?.isIgnoringBatteryOptimizations(context.packageName) == true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // --- DIALOGS ---
     if (showAudioQualityDialog) {
@@ -404,6 +429,37 @@ fun PlayerSettings(
                             description = { Text(stringResource(R.string.wakelock_desc)) },
                             trailingContent = { Switch(checked = wakelockEnabled, onCheckedChange = onWakelockChange, thumbContent = { Icon(painterResource(if (wakelockEnabled) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
                             onClick = { onWakelockChange(!wakelockEnabled) }
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.bolt),
+                            title = { Text("Unrestricted Background Battery") },
+                            description = {
+                                Text(
+                                    if (isIgnoringBatteryOptimizations) {
+                                        "Enabled — prevents OEM battery saver from muting or killing background audio"
+                                    } else {
+                                        "Tap to allow unrestricted background battery usage"
+                                    }
+                                )
+                            },
+                            onClick = {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                    val directIntent = android.content.Intent(
+                                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        android.net.Uri.parse("package:${context.packageName}")
+                                    )
+                                    runCatching { context.startActivity(directIntent) }
+                                        .onFailure {
+                                            runCatching {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS
+                                                    )
+                                                )
+                                            }
+                                        }
+                                }
+                            }
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.artist),
