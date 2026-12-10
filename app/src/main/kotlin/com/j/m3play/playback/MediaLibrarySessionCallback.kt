@@ -97,21 +97,6 @@ constructor(
         // The in-app controller talks to ExoPlayer directly, so missing commands
         // here can make notification buttons appear disabled or disappear even
         // while the in-app controls continue to work.
-        val playerCommands = connectionResult.availablePlayerCommands
-            .buildUpon()
-            // Media3 exposes Play and Pause through the unified PLAY_PAUSE command.
-            .add(Player.COMMAND_PLAY_PAUSE)
-            .add(Player.COMMAND_PREPARE)
-            .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-            // System UI / lockscreen implementations differ across Android
-            // versions: some dispatch NEXT/PREVIOUS, others dispatch the
-            // explicit NEXT/PREVIOUS_MEDIA_ITEM commands. Expose both pairs.
-            .add(Player.COMMAND_SEEK_TO_NEXT)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-            .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-            .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-            .build()
-
         return MediaSession.ConnectionResult.accept(
             connectionResult.availableSessionCommands
                 .buildUpon()
@@ -121,7 +106,7 @@ constructor(
                 .add(MediaSessionConstants.CommandToggleShuffle)
                 .add(MediaSessionConstants.CommandToggleRepeatMode)
                 .build(),
-            playerCommands,
+            connectionResult.availablePlayerCommands,
         )
     }
 

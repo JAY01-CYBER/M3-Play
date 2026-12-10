@@ -533,47 +533,63 @@ class MusicService :
     @Volatile
     private var latestMediaNotification: Notification? = null
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-    private fun buildFallbackForegroundNotification(): Notification? =
-        try {
-            val contentIntent =
-                PendingIntent.getActivity(
-                    this,
-                    0,
-                    Intent(this, MainActivity::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                )
-
-            val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.small_icon)
-                .setContentTitle(currentMediaMetadata.value?.title ?: getString(R.string.music_player))
-                .setContentText(
-                    currentMediaMetadata.value?.artists?.joinToString(", ") { it.name }
-                        ?: getString(R.string.app_name)
-                )
-                .setContentIntent(contentIntent)
-                .setCategory(Notification.CATEGORY_TRANSPORT)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-                .setOngoing(true)
-                .setOnlyAlertOnce(true)
-            if (::mediaSession.isInitialized) {
-                builder.setStyle(
-                    androidx.media3.session.MediaStyleNotificationHelper.MediaStyle(mediaSession)
-                )
+    private fun ensureForegroundChannelExists() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.music_player),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = getString(R.string.music_player)
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
-            builder.build()
-        } catch (e: Exception) {
-            reportException(e)
-            null
+            nm?.createNotificationChannel(channel)
         }
+    }
 
-    private fun ensureStartedAsForeground(force: Boolean = false) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (hasCalledStartForeground && !force) return
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun createFallbackForegroundNotification(): Notification {
+        ensureForegroundChannelExists()
+        val pending =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val builder = NotificationCompat
+            .Builder(this, CHANNEL_ID)
+            .setContentTitle(currentMediaMetadata.value?.title ?: getString(R.string.music_player))
+            .setContentText(
+                currentMediaMetadata.value?.artists?.joinToString(", ") { it.name }
+                    ?: getString(R.string.app_name)
+            )
+            .setSmallIcon(R.drawable.small_icon)
+            .setContentIntent(pending)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+        if (::mediaSession.isInitialized) {
+            builder.setStyle(
+                androidx.media3.session.MediaStyleNotificationHelper.MediaStyle(mediaSession)
+            )
+        }
+        return builder.build()
+    }
 
-        val notification = latestMediaNotification ?: buildFallbackForegroundNotification() ?: return
-
+    private fun startForegroundSafely(
+        notification: Notification,
+        deniedMessage: String,
+        failureMessage: String,
+        stopOnFailure: Boolean = true,
+    ): Boolean =
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -585,82 +601,52 @@ class MusicService :
                 startForeground(NOTIFICATION_ID, notification)
             }
             hasCalledStartForeground = true
+            true
         } catch (e: Exception) {
             hasCalledStartForeground = false
-            reportException(e)
-        }
-    }
-
-    private fun promoteToStartedService() {
-        runCatching {
-            val intent = Intent(this, MusicService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasCalledStartForeground) {
-                androidx.core.content.ContextCompat.startForegroundService(this, intent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is android.app.ForegroundServiceStartNotAllowedException
+            ) {
+                Timber.tag("MusicService").w(e, deniedMessage)
             } else {
-                startService(intent)
+                Timber.tag("MusicService").e(e, failureMessage)
+                reportException(e)
             }
-        }.onFailure { reportException(it) }
-    }
+            if (stopOnFailure) {
+                stopSelf()
+            }
+            false
+        }
+
+    private fun ensureForegroundWithLatestNotificationOrStop(): Boolean =
+        startForegroundSafely(
+            notification = latestMediaNotification ?: createFallbackForegroundNotification(),
+            deniedMessage = "Foreground promotion denied during notification update; stopping service",
+            failureMessage = "Failed to promote service during notification update; stopping service",
+            stopOnFailure = true,
+        )
+
+    private fun tryEnsureForegroundWithLatestNotification(): Boolean =
+        startForegroundSafely(
+            notification = latestMediaNotification ?: createFallbackForegroundNotification(),
+            deniedMessage = "Foreground promotion denied during notification update",
+            failureMessage = "Failed to promote service during notification update",
+            stopOnFailure = false,
+        )
 
     private fun cancelIdleStop() {
         idleStopJob?.cancel()
         idleStopJob = null
     }
 
-    private fun stopForegroundAndSelf() {
-        cancelIdleStop()
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_DETACH)
-            } else {
-                stopForeground(false)
-            }
-        }
-        hasCalledStartForeground = false
-        stopSelf()
-    }
-
     private fun scheduleStopIfIdle() {
-        if (hasBoundClients) return
-        val state = player.playbackState
-        val keepAlive =
-            player.isPlaying ||
-            (player.playWhenReady && player.mediaItemCount > 0)
-        if (keepAlive) {
-            cancelIdleStop()
-            return
-        }
-        val togetherIdle = togetherSessionState.value is com.j.m3play.together.TogetherSessionState.Idle
-        if (!togetherIdle) {
-            cancelIdleStop()
-            return
-        }
-
-        val delayMs =
-            when (state) {
-                Player.STATE_READY -> 5 * 60_000L
-                Player.STATE_ENDED, Player.STATE_IDLE -> 30_000L
-                else -> 60_000L
-            }
-
-        cancelIdleStop()
-        idleStopJob =
-            scope.launch {
-                delay(delayMs)
-                if (hasBoundClients) return@launch
-                val currentState = player.playbackState
-                val shouldKeep =
-                    player.isPlaying ||
-                    (player.playWhenReady && (currentState == Player.STATE_BUFFERING || currentState == Player.STATE_READY))
-                if (shouldKeep) return@launch
-                if (togetherSessionState.value !is com.j.m3play.together.TogetherSessionState.Idle) return@launch
-                stopForegroundAndSelf()
-            }
+        // Intentionally no-op: Media3 MediaLibraryService manages foreground detach lifecycle
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         setListener(
             object : androidx.media3.session.MediaSessionService.Listener {
                 override fun onForegroundServiceStartNotAllowedException() {
@@ -1881,8 +1867,7 @@ class MusicService :
         }
         if (playWhenReady) {
             cancelIdleStop()
-            promoteToStartedService()
-            ensureStartedAsForeground()
+                        tryEnsureForegroundWithLatestNotification()
         }
         ensureScopesActive()
         suppressAutoPlayback = false
@@ -3930,8 +3915,7 @@ class MusicService :
     }
     if (player.playWhenReady || player.isPlaying) {
         cancelIdleStop()
-        promoteToStartedService()
-        ensureStartedAsForeground()
+                tryEnsureForegroundWithLatestNotification()
     }
     refreshPlaybackNotification()
     ensurePresenceManager()
@@ -4161,8 +4145,7 @@ class MusicService :
             updateWakeLock()
             if (player.playWhenReady && keepAudioEffectSessionOpen) {
                 cancelIdleStop()
-                promoteToStartedService()
-                ensureStartedAsForeground()
+                                tryEnsureForegroundWithLatestNotification()
             } else {
                 scheduleStopIfIdle()
             }
@@ -4217,8 +4200,7 @@ class MusicService :
             if (player.isPlaying || player.playWhenReady) {
                 if (player.isPlaying) requestAudioFocus()
                 cancelIdleStop()
-                promoteToStartedService()
-                ensureStartedAsForeground()
+                                tryEnsureForegroundWithLatestNotification()
                 onUpdateNotification(mediaSession, true)
             }
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
@@ -4226,8 +4208,7 @@ class MusicService :
         if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED)) {
             if (player.playWhenReady || player.isPlaying) {
                 cancelIdleStop()
-                promoteToStartedService()
-                ensureStartedAsForeground()
+                                tryEnsureForegroundWithLatestNotification()
             }
             refreshPlaybackNotification()
         }
@@ -5145,6 +5126,7 @@ class MusicService :
 
 
     override fun onDestroy() {
+        isRunning = false
         super.onDestroy()
         unregisterBluetoothReceiver()
         try {
@@ -5331,8 +5313,10 @@ class MusicService :
         // Preserve MediaLibraryService's restart policy. Returning START_NOT_STICKY
         // unconditionally can leave the media session unavailable after the OS
         // recreates the service.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !hasCalledStartForeground) {
-            ensureStartedAsForeground(force = false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (!ensureForegroundWithLatestNotificationOrStop()) {
+                return START_NOT_STICKY
+            }
         }
         val serviceStartResult = super.onStartCommand(intent, flags, startId)
 
@@ -5364,14 +5348,21 @@ class MusicService :
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
+        val keepForeground = startInForegroundRequired || (player.playWhenReady && player.mediaItemCount > 0)
         try {
-            super.onUpdateNotification(session, startInForegroundRequired)
-            if (startInForegroundRequired) {
+            super.onUpdateNotification(session, keepForeground)
+            if (keepForeground) {
                 hasCalledStartForeground = true
             }
         } catch (e: Exception) {
             hasCalledStartForeground = false
-            reportException(e)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is android.app.ForegroundServiceStartNotAllowedException
+            ) {
+                tryEnsureForegroundWithLatestNotification()
+            } else {
+                reportException(e)
+            }
         }
     }
 
@@ -5381,6 +5372,9 @@ class MusicService :
     }
 
     companion object {
+        @Volatile
+        var isRunning = false
+
         internal fun shouldStopServiceOnTaskRemoved(
             stopMusicOnTaskClearEnabled: Boolean,
             isHostSessionActive: Boolean,

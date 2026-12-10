@@ -368,8 +368,14 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val serviceIntent = Intent(this, MusicService::class.java)
-        runCatching {
-            androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
+        if (!MusicService.isRunning) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+            }.onFailure { reportException(it) }
         }
         if (!isMusicServiceBound) {
             isMusicServiceBound =
