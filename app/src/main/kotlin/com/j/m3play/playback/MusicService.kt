@@ -3782,17 +3782,6 @@ class MusicService :
     if (queue.isNotEmpty()) {
         lyricsPreloadManager?.onSongChanged(currentIndex, queue)
     }
-    }
-
-    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
-        super.onTimelineChanged(timeline, reason)
-        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
-            val currentIndex = player.currentMediaItemIndex
-            val queue = player.mediaItems.mapNotNull { it.metadata }
-            if (queue.isNotEmpty()) {
-                lyricsPreloadManager?.onQueueUpdated(currentIndex, queue)
-            }
-        }
 
     val joined = togetherSessionState.value as? com.j.m3play.together.TogetherSessionState.Joined
     if (joined?.role is com.j.m3play.together.TogetherRole.Guest &&
@@ -4277,6 +4266,13 @@ class MusicService :
     }
 
     override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+            val currentIndex = player.currentMediaItemIndex
+            val queue = player.mediaItems.mapNotNull { it.metadata }
+            if (queue.isNotEmpty()) {
+                lyricsPreloadManager?.onQueueUpdated(currentIndex, queue)
+            }
+        }
         super.onTimelineChanged(timeline, reason)
         if (
             queueRestoreCompleted.value &&
