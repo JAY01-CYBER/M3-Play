@@ -18,6 +18,7 @@ package com.j.m3play.lyrics
 import android.util.Log
 import coil3.imageLoader
 import coil3.request.ImageRequest
+import coil3.request.allowHardware
 import com.j.m3play.constants.PreloadQueueLyricsEnabledKey
 import com.j.m3play.constants.QueueLyricsPreloadCountKey
 import com.j.m3play.db.MusicDatabase
