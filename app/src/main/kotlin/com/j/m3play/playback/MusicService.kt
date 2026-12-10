@@ -548,7 +548,7 @@ class MusicService :
                 .setContentIntent(contentIntent)
                 .setCategory(Notification.CATEGORY_TRANSPORT)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .build()
@@ -663,13 +663,19 @@ class MusicService :
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val nm = getSystemService(NotificationManager::class.java)
-                nm?.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_ID,
-                        getString(R.string.music_player),
-                        NotificationManager.IMPORTANCE_LOW
-                    )
-                )
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.music_player),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = getString(R.string.music_player)
+                    setSound(null, null)
+                    enableVibration(false)
+                    enableLights(false)
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+                nm?.createNotificationChannel(channel)
             }
         } catch (e: Exception) {
             reportException(e)
@@ -3907,6 +3913,12 @@ class MusicService :
             saveQueueToDisk()
         }
     }
+    if (player.playWhenReady || player.isPlaying) {
+        cancelIdleStop()
+        promoteToStartedService()
+        ensureStartedAsForeground()
+    }
+    refreshPlaybackNotification()
     ensurePresenceManager()
 }
 
@@ -4187,18 +4199,24 @@ class MusicService :
         }
 
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
-            if (player.isPlaying) {
-                requestAudioFocus()
+            if (player.isPlaying || player.playWhenReady) {
+                if (player.isPlaying) requestAudioFocus()
+                cancelIdleStop()
                 promoteToStartedService()
+                ensureStartedAsForeground()
                 runCatching { super.onUpdateNotification(mediaSession, true) }
             }
-            ensurePresenceManager()
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
-        } else if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-            ensurePresenceManager()
-        } else {
-            ensurePresenceManager()
         }
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED)) {
+            if (player.playWhenReady || player.isPlaying) {
+                cancelIdleStop()
+                promoteToStartedService()
+                ensureStartedAsForeground()
+            }
+            refreshPlaybackNotification()
+        }
+        ensurePresenceManager()
 
         // 🟢 FIX FOR WIDGET LIKE ICON UPDATES REALTIME 🟢
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -5357,7 +5375,7 @@ class MusicService :
         const val ALBUM = "album"
         const val PLAYLIST = "playlist"
 
-        const val CHANNEL_ID = "music_channel_01"
+        const val CHANNEL_ID = "music_playback_channel_v2"
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
         const val CHUNK_LENGTH = 512 * 1024L
