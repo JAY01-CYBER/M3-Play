@@ -69,6 +69,7 @@ constructor(
     var toggleLike: () -> Unit = {}
     var toggleStartRadio: () -> Unit = {}
     var toggleLibrary: () -> Unit = {}
+    var resumePlayback: (suspend () -> MediaSession.MediaItemsWithStartPosition)? = null
 
     private fun browsableExtras(
         browsableHint: Int = CONTENT_STYLE_GRID_ITEM,
@@ -123,6 +124,15 @@ constructor(
             playerCommands,
         )
     }
+
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+        scope.future {
+            resumePlayback?.invoke()
+                ?: MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+        }
 
     override fun onCustomCommand(
         session: MediaSession,
