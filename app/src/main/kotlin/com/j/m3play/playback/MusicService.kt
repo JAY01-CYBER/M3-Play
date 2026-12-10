@@ -640,10 +640,11 @@ class MusicService :
             }
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         setListener(
-            object : MediaSessionService.Listener {
+            object : androidx.media3.session.MediaSessionService.Listener {
                 override fun onForegroundServiceStartNotAllowedException() {
                     Timber.tag("MusicService").w("ForegroundServiceStartNotAllowedException caught by MediaSessionService.Listener")
                     hasCalledStartForeground = false
