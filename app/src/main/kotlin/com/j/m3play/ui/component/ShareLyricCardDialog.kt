@@ -59,7 +59,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -116,15 +115,14 @@ fun ShareLyricCardDialog(
             .distinct()
             .sorted()
             .mapNotNull { validLines.getOrNull(it) }
-            .joinToString("
-")
+            .joinToString("\n")
             .ifBlank { validLines[safeInitialIndex] }
     }
 
     var paletteGlassStyle by remember { mutableStateOf<LyricsGlassStyle?>(null) }
     var selectedGlassStyle by remember { mutableStateOf(LyricsGlassStyle.FrostedDark) }
-    var bgMode by remember { mutableIntStateOf(0) } // 0 = Blurred Glass, 1 = Gradient
-    var fontStyle by remember { mutableIntStateOf(0) } // 0 = Modern, 1 = Serif, 2 = Mono, 3 = Cursive
+    var bgMode by remember { mutableIntStateOf(0) }
+    var fontStyle by remember { mutableIntStateOf(0) }
     var textGlow by remember { mutableStateOf(false) }
     var isExporting by remember { mutableStateOf(false) }
 
@@ -192,7 +190,6 @@ fun ShareLyricCardDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Live Lyric Card Preview
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -212,7 +209,6 @@ fun ShareLyricCardDialog(
                     )
                 }
 
-                // Multi-line verse picker (up to 4 lines)
                 if (candidateIndices.size > 1) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
@@ -251,7 +247,6 @@ fun ShareLyricCardDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Style & Effect Chips
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
@@ -286,7 +281,6 @@ fun ShareLyricCardDialog(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Glass Color Swatches
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
@@ -347,7 +341,6 @@ fun ShareLyricCardDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Action Buttons: Share Text + Share 1080x1080 Image Card
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -356,10 +349,7 @@ fun ShareLyricCardDialog(
                         enabled = !isExporting,
                         onClick = {
                             val songLink = "https://music.youtube.com/watch?v=${mediaMetadata.id}"
-                            val shareText = ""$selectedLyricsText"
-
-${mediaMetadata.title} - $artistNames
-$songLink"
+                            val shareText = "\"$selectedLyricsText\"\n\n${mediaMetadata.title} - $artistNames\n$songLink"
                             val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, shareText)
