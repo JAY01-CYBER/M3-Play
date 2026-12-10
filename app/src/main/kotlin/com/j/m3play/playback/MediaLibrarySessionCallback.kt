@@ -277,7 +277,10 @@ constructor(
         params: MediaLibraryService.LibraryParams?,
     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
         scope.future(Dispatchers.IO) {
-            LibraryResult.ofItemList(
+            if (page < 0 || pageSize <= 0) {
+                return@future LibraryResult.ofItemList(emptyList(), params)
+            }
+            val children =
                 when (parentId) {
                     MusicService.ROOT ->
                         listOf(
@@ -456,9 +459,14 @@ constructor(
 
                             else -> emptyList()
                         }
-                },
-                params,
-            )
+                }
+            val fromLong = page.toLong() * pageSize.toLong()
+            if (fromLong >= children.size.toLong()) {
+                LibraryResult.ofItemList(emptyList(), params)
+            } else {
+                val to = minOf(fromLong + pageSize.toLong(), children.size.toLong()).toInt()
+                LibraryResult.ofItemList(children.subList(fromLong.toInt(), to), params)
+            }
         }
 
     override fun onGetItem(
@@ -728,7 +736,21 @@ constructor(
 
                 else -> {
                     val query = firstItem.requestMetadata.searchQuery?.trim().orEmpty()
-                    if (query.isBlank()) return@future defaultResult
+                    if (query.isBlank()) {
+                        val directSong =
+                            firstItem.mediaId.takeIf { it.isNotBlank() }?.let { id ->
+                                database.song(id).first()?.toMediaItem()
+                            }
+                        return@future if (directSong != null) {
+                            MediaSession.MediaItemsWithStartPosition(
+                                listOf(directSong),
+                                0,
+                                startPositionMs,
+                            )
+                        } else {
+                            defaultResult
+                        }
+                    }
 
                     val matchedSongs = database.searchSongs(query, previewSize = 50).first()
                     val songId = matchedSongs.firstOrNull()?.id ?: return@future defaultResult
@@ -740,6 +762,40 @@ constructor(
                     )
                 }
             }
+        }
+
+    override fun onAddMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: MutableList<MediaItem>,
+    ): ListenableFuture<MutableList<MediaItem>> =
+        scope.future(Dispatchers.IO) {
+            mediaItems.map { item ->
+                if (item.localConfiguration != null) {
+                    item
+                } else {
+                    val path = item.mediaId.split("/").filter { it.isNotBlank() }
+                    val songId =
+                        when (path.firstOrNull()) {
+                            MusicService.LIKED,
+                            MusicService.RECENT,
+                            MusicService.SONG,
+                            -> path.getOrNull(1)
+
+                            MusicService.ARTIST,
+                            MusicService.ALBUM,
+                            MusicService.PLAYLIST,
+                            -> path.getOrNull(2)
+
+                            else -> item.mediaId.takeIf { it.isNotBlank() }
+                        }
+                    if (!songId.isNullOrBlank()) {
+                        database.song(songId).first()?.toMediaItem() ?: item
+                    } else {
+                        item
+                    }
+                }
+            }.toMutableList()
         }
 
     private fun drawableUri(
