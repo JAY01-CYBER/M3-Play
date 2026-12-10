@@ -536,23 +536,16 @@ class MusicService :
     private fun ensureForegroundChannelExists() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.music_player),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ).apply {
-                description = getString(R.string.music_player)
-                setSound(null, null)
-                enableVibration(false)
-                enableLights(false)
-                setShowBadge(false)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }
-            nm?.createNotificationChannel(channel)
+            nm?.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.music_player),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
         }
     }
 
-    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun createFallbackForegroundNotification(): Notification {
         ensureForegroundChannelExists()
         val pending =
@@ -560,28 +553,16 @@ class MusicService :
                 this,
                 0,
                 Intent(this, MainActivity::class.java),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                PendingIntent.FLAG_IMMUTABLE,
             )
-        val builder = NotificationCompat
+        return NotificationCompat
             .Builder(this, CHANNEL_ID)
-            .setContentTitle(currentMediaMetadata.value?.title ?: getString(R.string.music_player))
-            .setContentText(
-                currentMediaMetadata.value?.artists?.joinToString(", ") { it.name }
-                    ?: getString(R.string.app_name)
-            )
+            .setContentTitle(getString(R.string.music_player))
+            .setContentText("")
             .setSmallIcon(R.drawable.small_icon)
             .setContentIntent(pending)
-            .setCategory(Notification.CATEGORY_TRANSPORT)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setOngoing(true)
-            .setOnlyAlertOnce(true)
-        if (::mediaSession.isInitialized) {
-            builder.setStyle(
-                androidx.media3.session.MediaStyleNotificationHelper.MediaStyle(mediaSession)
-            )
-        }
-        return builder.build()
+            .build()
     }
 
     private fun startForegroundSafely(
@@ -617,6 +598,13 @@ class MusicService :
             }
             false
         }
+
+    private fun ensureStartedAsForegroundOrStop(): Boolean =
+        startForegroundSafely(
+            notification = createFallbackForegroundNotification(),
+            deniedMessage = "Foreground service start not allowed; stopping service to avoid ANR",
+            failureMessage = "Failed to enter foreground; stopping service to avoid ANR",
+        )
 
     private fun ensureForegroundWithLatestNotificationOrStop(): Boolean =
         startForegroundSafely(
@@ -656,6 +644,11 @@ class MusicService :
             },
         )
         ensureScopesActive()
+
+        ensureForegroundChannelExists()
+        if (!ensureStartedAsForegroundOrStop()) {
+            return
+        }
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -829,7 +822,6 @@ class MusicService :
                 ).setBitmapLoader(CoilBitmapLoader(this, scope))
                 .build()
 
-        onUpdateNotification(mediaSession, player.playWhenReady || player.isPlaying)
         updateNotification()
         player.repeatMode = REPEAT_MODE_OFF
 
@@ -1711,7 +1703,6 @@ class MusicService :
                     )
                     .setIconResId(if (currentSong.value?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border)
                     .setSessionCommand(CommandToggleLike)
-                    .setSlots(CommandButton.SLOT_BACK)
                     .setEnabled(currentSong.value != null)
                     .build(),
                 CommandButton
@@ -1733,20 +1724,17 @@ class MusicService :
                             else -> R.drawable.repeat
                         },
                     ).setSessionCommand(CommandToggleRepeatMode)
-                    .setSlots(CommandButton.SLOT_FORWARD)
                     .build(),
                 CommandButton
                     .Builder()
                     .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
                     .setSessionCommand(CommandToggleShuffle)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),
                 CommandButton.Builder()
                     .setDisplayName(getString(R.string.start_radio))
                     .setIconResId(R.drawable.radio)
                     .setSessionCommand(CommandToggleStartRadio)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .setEnabled(currentSong.value != null)
                     .build(),
             )
@@ -5210,23 +5198,7 @@ class MusicService :
         scopeJob.cancel()
     }
 
-    override fun onBind(intent: Intent?): android.os.IBinder? {
-        hasBoundClients = true
-        cancelIdleStop()
-        val result = super.onBind(intent) ?: binder
-        
-        if (player.mediaItemCount > 0) {
-            val currentMeta = player.currentMediaItem?.metadata ?: player.currentMetadata
-            if (currentMeta != null) {
-                currentMediaMetadata.value = currentMeta
-            }
-            scope.launch {
-                delay(50)
-                updateNotification()
-            }
-        }
-        return result
-    }
+    override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
     override fun onUnbind(intent: Intent?): Boolean {
         hasBoundClients = false
@@ -5348,10 +5320,9 @@ class MusicService :
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        val keepForeground = startInForegroundRequired || (player.playWhenReady && player.mediaItemCount > 0)
         try {
-            super.onUpdateNotification(session, keepForeground)
-            if (keepForeground) {
+            super.onUpdateNotification(session, startInForegroundRequired)
+            if (startInForegroundRequired) {
                 hasCalledStartForeground = true
             }
         } catch (e: Exception) {
