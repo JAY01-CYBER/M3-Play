@@ -387,6 +387,16 @@ fun SleepTimerDialog(
                 OutlinedButton(onClick = onEndOfSong) {
                     Text(stringResource(R.string.end_of_song))
                 }
+
+                val sleepTimer = com.j.m3play.LocalPlayerConnection.current?.service?.sleepTimer
+                if (sleepTimer != null) {
+                    Spacer(Modifier.height(4.dp))
+                    androidx.compose.material3.FilterChip(
+                        selected = sleepTimer.fadeOutEnabled,
+                        onClick = { sleepTimer.setFadeOut(!sleepTimer.fadeOutEnabled) },
+                        label = { Text("5s smooth fade-out") },
+                    )
+                }
             }
         }
     )

@@ -748,7 +748,7 @@ class MusicService :
                 .build()
                 .apply {
                     addListener(this@MusicService)
-                    sleepTimer = SleepTimer(scope, this)
+                    sleepTimer = SleepTimer(scope, this, playbackFadeFactor)
                     addListener(sleepTimer)
                     addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
                     setOffloadEnabled(false)
@@ -3782,6 +3782,17 @@ class MusicService :
     if (queue.isNotEmpty()) {
         lyricsPreloadManager?.onSongChanged(currentIndex, queue)
     }
+    }
+
+    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        super.onTimelineChanged(timeline, reason)
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+            val currentIndex = player.currentMediaItemIndex
+            val queue = player.mediaItems.mapNotNull { it.metadata }
+            if (queue.isNotEmpty()) {
+                lyricsPreloadManager?.onQueueUpdated(currentIndex, queue)
+            }
+        }
 
     val joined = togetherSessionState.value as? com.j.m3play.together.TogetherSessionState.Joined
     if (joined?.role is com.j.m3play.together.TogetherRole.Guest &&

@@ -559,7 +559,7 @@ fun BottomSheetPlayer(
             while (isActive) {
                 sleepTimerTimeLeft =
                     if (playerConnection.service.sleepTimer.pauseWhenSongEnd) {
-                        playerConnection.player.duration - playerConnection.player.currentPosition
+                        (playerConnection.player.duration - playerConnection.player.currentPosition).coerceAtLeast(0L)
                     } else {
                         playerConnection.service.sleepTimer.triggerTime - System.currentTimeMillis()
                     }
@@ -625,6 +625,18 @@ fun BottomSheetPlayer(
                     ) {
                         Text(stringResource(R.string.end_of_song))
                     }
+
+                    androidx.compose.material3.FilterChip(
+                        selected = playerConnection.service.sleepTimer.fadeOutEnabled,
+                        onClick = {
+                            playerConnection.service.sleepTimer.setFadeOut(
+                                !playerConnection.service.sleepTimer.fadeOutEnabled
+                            )
+                        },
+                        label = {
+                            Text("5s smooth fade-out")
+                        },
+                    )
                 }
             },
         )
