@@ -8,7 +8,10 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -70,9 +73,15 @@ fun WavySlider(
     val displayValue = if (isDragging) dragValue else normalizedValue
     
     val animatedAmplitude by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0f,
-        animationSpec = ProgressIndicatorDefaults.ProgressAnimationSpec,
+        targetValue = if (isPlaying && !isDragging) 1f else 0f,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "amplitude"
+    )
+
+    val animatedThumbRadius by animateDpAsState(
+        targetValue = if (isDragging) thumbRadius + 2.dp else thumbRadius,
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        label = "thumbRadius"
     )
     
     val activeColor = colors.activeTrackColor
@@ -137,7 +146,7 @@ fun WavySlider(
             stopSize = WavyProgressIndicatorDefaults.LinearTrackStopIndicatorSize,
             amplitude = { progress -> if (progress > 0f) animatedAmplitude else 0f },
             wavelength = wavelength,
-            waveSpeed = waveSpeed
+            waveSpeed = if (isPlaying && !isDragging) waveSpeed else 0.dp
         )
         
         // Draw circular thumb - synced with progress indicator position
@@ -147,7 +156,7 @@ fun WavySlider(
             
             drawCircle(
                 color = thumbColor,
-                radius = thumbRadiusPx,
+                radius = animatedThumbRadius.toPx(),
                 center = Offset(thumbX, thumbY)
             )
         }

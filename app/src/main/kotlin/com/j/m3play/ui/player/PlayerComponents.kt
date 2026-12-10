@@ -838,7 +838,8 @@ fun StyledPlaybackSlider(
                 colors = PlayerSliderColors.wavySliderColors(activeColor),
                 modifier = modifier,
                 amplitude = if (isPlaying) 2.dp else 0.dp,
-                strokeWidth = 6.dp
+                strokeWidth = 6.dp,
+                animated = isPlaying
             )
         }
 

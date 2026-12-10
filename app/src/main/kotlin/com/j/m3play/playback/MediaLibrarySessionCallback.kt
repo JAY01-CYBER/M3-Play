@@ -282,6 +282,20 @@ constructor(
                     MusicService.ROOT ->
                         listOf(
                             browsableMediaItem(
+                                MusicService.LIKED,
+                                context.getString(R.string.liked_songs),
+                                null,
+                                drawableUri(R.drawable.favorite),
+                                MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                            ),
+                            browsableMediaItem(
+                                MusicService.RECENT,
+                                context.getString(R.string.history),
+                                null,
+                                drawableUri(R.drawable.replay),
+                                MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                            ),
+                            browsableMediaItem(
                                 MusicService.SONG,
                                 context.getString(R.string.songs),
                                 null,
@@ -310,6 +324,15 @@ constructor(
                                 MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
                             ),
                         )
+
+                    MusicService.LIKED -> database.likedSongs(SongSortType.CREATE_DATE, true).first()
+                        .map { it.toMediaItem(parentId) }
+
+                    MusicService.RECENT -> database.events().first()
+                        .map { it.song }
+                        .distinctBy { it.id }
+                        .take(50)
+                        .map { it.toMediaItem(parentId) }
 
                     MusicService.SONG -> database.songsByCreateDateAsc().first()
                         .map { it.toMediaItem(parentId) }
@@ -462,6 +485,30 @@ constructor(
                         null,
                     )
 
+                mediaId == MusicService.LIKED ->
+                    LibraryResult.ofItem(
+                        browsableMediaItem(
+                            MusicService.LIKED,
+                            context.getString(R.string.liked_songs),
+                            null,
+                            drawableUri(R.drawable.favorite),
+                            MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                        ),
+                        null,
+                    )
+
+                mediaId == MusicService.RECENT ->
+                    LibraryResult.ofItem(
+                        browsableMediaItem(
+                            MusicService.RECENT,
+                            context.getString(R.string.history),
+                            null,
+                            drawableUri(R.drawable.replay),
+                            MediaMetadata.MEDIA_TYPE_PLAYLIST,
+                        ),
+                        null,
+                    )
+
                 mediaId == MusicService.SONG ->
                     LibraryResult.ofItem(
                         browsableMediaItem(
@@ -579,13 +626,33 @@ constructor(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
-        scope.future {
+        scope.future(Dispatchers.IO) {
             // Play from Android Auto
             val defaultResult =
                 MediaSession.MediaItemsWithStartPosition(emptyList(), startIndex, startPositionMs)
             val firstItem = mediaItems.firstOrNull() ?: return@future defaultResult
             val path = firstItem.mediaId.split("/").filter { it.isNotBlank() }
             when (path.firstOrNull()) {
+                MusicService.LIKED -> {
+                    val songId = path.getOrNull(1) ?: return@future defaultResult
+                    val likedSongs = database.likedSongs(SongSortType.CREATE_DATE, true).first()
+                    MediaSession.MediaItemsWithStartPosition(
+                        likedSongs.map { it.toMediaItem() },
+                        likedSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
+                        startPositionMs,
+                    )
+                }
+
+                MusicService.RECENT -> {
+                    val songId = path.getOrNull(1) ?: return@future defaultResult
+                    val recentSongs = database.events().first().map { it.song }.distinctBy { it.id }.take(50)
+                    MediaSession.MediaItemsWithStartPosition(
+                        recentSongs.map { it.toMediaItem() },
+                        recentSongs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
+                        startPositionMs,
+                    )
+                }
+
                 MusicService.SONG -> {
                     val songId = path.getOrNull(1) ?: return@future defaultResult
                     val allSongs = database.songsByCreateDateAsc().first()

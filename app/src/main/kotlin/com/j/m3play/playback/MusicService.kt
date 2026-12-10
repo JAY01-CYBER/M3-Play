@@ -865,6 +865,37 @@ class MusicService :
             }
         }
 
+        scope.launch {
+            var lastHandoffElapsedMs = 0L
+            connectivityObserver.networkChanged.collect {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastHandoffElapsedMs < 2_500L) return@collect
+                lastHandoffElapsedMs = now
+
+                val mediaId = player.currentMediaItem?.mediaId?.trim().orEmpty()
+                if (mediaId.isBlank()) return@collect
+
+                YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
+                playbackUrlCache.remove(mediaId)
+
+                val isCachedLocally =
+                    runCatching {
+                        downloadCache.isCached(mediaId, 0L, 1L) || playerCache.isCached(mediaId, 0L, 1L)
+                    }.getOrDefault(false)
+
+                if (!isCachedLocally && (player.playWhenReady || waitingForNetworkConnection.value)) {
+                    waitingForNetworkConnection.value = false
+                    networkRetryJob?.cancel()
+                    val resumeIndex = player.currentMediaItemIndex
+                    val resumePos = player.currentPosition.coerceAtLeast(0L)
+                    Timber.tag("MusicService").i("Network handoff detected; refreshing stream for $mediaId at ${resumePos}ms")
+                    player.seekTo(resumeIndex, resumePos)
+                    player.prepare()
+                    player.playWhenReady = true
+                }
+            }
+        }
+
         combine(playerVolume, normalizeFactor, audioFocusVolumeFactor, playbackFadeFactor) { playerVolume, normalizeFactor, audioFocusVolumeFactor, playbackFadeFactor ->
             playerVolume * normalizeFactor * audioFocusVolumeFactor * playbackFadeFactor
         }.collectLatest(scope) { finalVolume ->
@@ -4991,32 +5022,36 @@ class MusicService :
         val volume = playerVolume.value
         val playbackState = player.playbackState
 
-        val persistQueue = currentQueue.toPersistQueue(
-            title = queueTitle,
-            items = mediaItemsSnapshot,
-            mediaItemIndex = currentMediaItemIndex,
-            position = currentPosition,
-        )
-        val persistAutomix = PersistQueue(
-            title = "automix",
-            items = automixSnapshot,
-            mediaItemIndex = 0,
-            position = 0,
-            queueType = QueueType.LIST
-        )
-        val persistPlayerState = PersistPlayerState(
-            playWhenReady = playWhenReady,
-            repeatMode = repeatMode,
-            shuffleModeEnabled = shuffleModeEnabled,
-            volume = volume,
-            currentPosition = currentPosition,
-            currentMediaItemIndex = currentMediaItemIndex,
-            playbackState = playbackState
-        )
+        val activeQueue = currentQueue
+        val activeQueueTitle = queueTitle
+        ioScope.launch {
+            val persistQueue = activeQueue.toPersistQueue(
+                title = activeQueueTitle,
+                items = mediaItemsSnapshot,
+                mediaItemIndex = currentMediaItemIndex,
+                position = currentPosition,
+            )
+            val persistAutomix = PersistQueue(
+                title = "automix",
+                items = automixSnapshot,
+                mediaItemIndex = 0,
+                position = 0,
+                queueType = QueueType.LIST
+            )
+            val persistPlayerState = PersistPlayerState(
+                playWhenReady = playWhenReady,
+                repeatMode = repeatMode,
+                shuffleModeEnabled = shuffleModeEnabled,
+                volume = volume,
+                currentPosition = currentPosition,
+                currentMediaItemIndex = currentMediaItemIndex,
+                playbackState = playbackState
+            )
 
-        writePersistentObject(PERSISTENT_QUEUE_FILE, persistQueue)
-        writePersistentObject(PERSISTENT_AUTOMIX_FILE, persistAutomix)
-        writePersistentObject(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
+            writePersistentObject(PERSISTENT_QUEUE_FILE, persistQueue)
+            writePersistentObject(PERSISTENT_AUTOMIX_FILE, persistAutomix)
+            writePersistentObject(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
+        }
     }
 
     private suspend fun saveQueueToDisk() {
@@ -5102,7 +5137,7 @@ class MusicService :
                 val playWhenReady = player.playWhenReady
                 val activeQueue = currentQueue
                 val activeQueueTitle = queueTitle
-                runBlocking(Dispatchers.IO) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
                     val persistQueue = activeQueue.toPersistQueue(
                         title = activeQueueTitle,
                         items = mediaItemsSnapshot,
@@ -5308,6 +5343,8 @@ class MusicService :
         ): Boolean = (isHostSessionActive && isPlaybackInactive) || stopMusicOnTaskClearEnabled
 
         const val ROOT = "root"
+        const val LIKED = "liked"
+        const val RECENT = "recent"
         const val SONG = "song"
         const val ARTIST = "artist"
         const val ALBUM = "album"
