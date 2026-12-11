@@ -1666,21 +1666,25 @@ class MusicService :
         player.pause()
     }
 
-    private fun updateNotification() {
+    private fun updateNotification(
+        isLiked: Boolean? = currentSong.value?.song?.liked,
+        isInLibrary: Boolean? = currentSong.value?.song?.inLibrary != null,
+    ) {
+        if (!::mediaSession.isInitialized) return
         try {
             val customLayout = listOf(
                 CommandButton
                     .Builder()
                     .setDisplayName(
                         getString(
-                            if (currentSong.value?.song?.liked == true) {
+                            if (isLiked == true) {
                                 R.string.action_remove_like
                             } else {
                                 R.string.action_like
                             },
                         ),
                     )
-                    .setIconResId(if (currentSong.value?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border)
+                    .setIconResId(if (isLiked == true) R.drawable.favorite else R.drawable.favorite_border)
                     .setSessionCommand(CommandToggleLike)
                     .setEnabled(currentSong.value != null)
                     .build(),
@@ -1710,10 +1714,26 @@ class MusicService :
                     .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
                     .setSessionCommand(CommandToggleShuffle)
                     .build(),
-                CommandButton.Builder()
+                CommandButton
+                    .Builder()
                     .setDisplayName(getString(R.string.start_radio))
                     .setIconResId(R.drawable.radio)
                     .setSessionCommand(CommandToggleStartRadio)
+                    .setEnabled(currentSong.value != null)
+                    .build(),
+                CommandButton
+                    .Builder()
+                    .setDisplayName(
+                        getString(
+                            if (isInLibrary == true) {
+                                R.string.remove_from_library
+                            } else {
+                                R.string.add_to_library
+                            },
+                        ),
+                    )
+                    .setIconResId(if (isInLibrary == true) R.drawable.library_add_check else R.drawable.library_add)
+                    .setSessionCommand(CommandToggleLibrary)
                     .setEnabled(currentSong.value != null)
                     .build(),
             )
