@@ -413,7 +413,7 @@ fun ContentSettings(
                         )
                         SwitchPreference(
                             title = { Text(stringResource(R.string.auto_translate_lyrics)) },
-                            description = { Text(stringResource(R.string.auto_translate_lyrics_desc)) },
+                            description = stringResource(R.string.auto_translate_lyrics_desc),
                             icon = { Icon(painterResource(R.drawable.translate), null) },
                             checked = translateLyrics,
                             onCheckedChange = onTranslateLyricsChange,
