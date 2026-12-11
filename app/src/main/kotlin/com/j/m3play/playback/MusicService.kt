@@ -761,7 +761,7 @@ class MusicService :
                         val persistedQueue = readPersistentObject<PersistQueue>(PERSISTENT_QUEUE_FILE)
                         val persistedState = readPersistentObject<PersistPlayerState>(PERSISTENT_PLAYER_STATE_FILE)
                         if (persistedQueue == null || persistedQueue.items.isEmpty()) {
-                            MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+                            MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
                         } else {
                             val hideExplicit = dataStore.get(HideExplicitKey, false)
                             val hideVideo = dataStore.get(HideVideoKey, false)
@@ -776,7 +776,7 @@ class MusicService :
                                     .filterVideo(hideVideo)
                             val items = status.items
                             if (items.isEmpty()) {
-                                MediaSession.MediaItemsWithStartPosition(emptyList(), 0, 0L)
+                                MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
                             } else {
                                 val rawIndex = persistedState?.currentMediaItemIndex ?: status.mediaItemIndex
                                 val index = rawIndex.coerceIn(0, items.lastIndex)
