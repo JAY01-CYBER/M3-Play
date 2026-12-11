@@ -123,6 +123,7 @@ import com.j.m3play.constants.HideExplicitKey
 import com.j.m3play.constants.HideVideoKey
 import com.j.m3play.constants.HistoryDuration
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleLike
+import com.j.m3play.constants.MediaSessionConstants.CommandToggleLibrary
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleStartRadio
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleRepeatMode
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleShuffle
