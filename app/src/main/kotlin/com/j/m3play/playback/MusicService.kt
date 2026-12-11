@@ -650,27 +650,6 @@ class MusicService :
             return
         }
 
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val nm = getSystemService(NotificationManager::class.java)
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    getString(R.string.music_player),
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = getString(R.string.music_player)
-                    setSound(null, null)
-                    enableVibration(false)
-                    enableLights(false)
-                    setShowBadge(false)
-                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                }
-                nm?.createNotificationChannel(channel)
-            }
-        } catch (e: Exception) {
-            reportException(e)
-        }
-
         val defaultMediaNotificationProvider =
             DefaultMediaNotificationProvider(
                 this,
@@ -1746,9 +1725,6 @@ class MusicService :
 
     fun refreshPlaybackNotification() {
         updateNotification()
-        if (::mediaSession.isInitialized) {
-            onUpdateNotification(mediaSession, player.isPlaying || player.playWhenReady)
-        }
     }
 
             private suspend fun recoverSong(
@@ -1855,7 +1831,6 @@ class MusicService :
         }
         if (playWhenReady) {
             cancelIdleStop()
-                        tryEnsureForegroundWithLatestNotification()
         }
         ensureScopesActive()
         suppressAutoPlayback = false
@@ -3903,9 +3878,7 @@ class MusicService :
     }
     if (player.playWhenReady || player.isPlaying) {
         cancelIdleStop()
-                tryEnsureForegroundWithLatestNotification()
     }
-    refreshPlaybackNotification()
     ensurePresenceManager()
 }
 
@@ -4133,7 +4106,6 @@ class MusicService :
             updateWakeLock()
             if (player.playWhenReady && keepAudioEffectSessionOpen) {
                 cancelIdleStop()
-                                tryEnsureForegroundWithLatestNotification()
             } else {
                 scheduleStopIfIdle()
             }
@@ -4188,17 +4160,13 @@ class MusicService :
             if (player.isPlaying || player.playWhenReady) {
                 if (player.isPlaying) requestAudioFocus()
                 cancelIdleStop()
-                                tryEnsureForegroundWithLatestNotification()
-                onUpdateNotification(mediaSession, true)
             }
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
         }
         if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED)) {
             if (player.playWhenReady || player.isPlaying) {
                 cancelIdleStop()
-                                tryEnsureForegroundWithLatestNotification()
             }
-            refreshPlaybackNotification()
         }
         ensurePresenceManager()
 
