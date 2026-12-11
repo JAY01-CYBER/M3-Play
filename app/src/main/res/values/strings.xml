@@ -785,4 +785,7 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="import_font_description">Choose a TTF or OTF file, up to 8 MB. Applied throughout the app.</string>
     <string name="font_import_failed">Could not import this font. Choose a valid TTF or OTF file under 8 MB.</string>
     <string name="local_network_permission_required">Allow local network access to host or join a nearby Music Together session.</string>
+    <string name="lyrics_romanize_hindi">Romanize Hindi lyrics</string>
+    <string name="auto_translate_lyrics">Auto-translate lyrics</string>
+    <string name="auto_translate_lyrics_desc">Automatically translate non-English lyrics to English</string>
 </resources>

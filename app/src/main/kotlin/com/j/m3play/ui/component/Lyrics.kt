@@ -159,6 +159,7 @@ import com.j.m3play.R
 import com.j.m3play.constants.DarkModeKey
 import com.j.m3play.constants.LyricsClickKey
 import com.j.m3play.constants.LyricsRomanizeJapaneseKey
+import com.j.m3play.constants.LyricsRomanizeHindiKey
 import com.j.m3play.constants.LyricsRomanizeKoreanKey
 import com.j.m3play.constants.LyricsScrollKey
 import com.j.m3play.constants.LyricsTextPositionKey
@@ -174,6 +175,7 @@ import com.j.m3play.lyrics.LyricsEntry
 import com.j.m3play.lyrics.LyricsUtils.isChinese
 import com.j.m3play.lyrics.LyricsUtils.findCurrentLineIndex
 import com.j.m3play.lyrics.LyricsUtils.isJapanese
+import com.j.m3play.lyrics.LyricsUtils.isHindi
 import com.j.m3play.lyrics.LyricsUtils.isKorean
 import com.j.m3play.lyrics.LyricsUtils.isTtml
 import com.j.m3play.lyrics.LyricsUtils.isQrc
@@ -181,6 +183,7 @@ import com.j.m3play.lyrics.LyricsUtils.isSyncedLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseTtml
 import com.j.m3play.lyrics.LyricsUtils.romanizeJapanese
+import com.j.m3play.lyrics.LyricsUtils.romanizeHindi
 import com.j.m3play.lyrics.LyricsUtils.romanizeKorean
 import com.j.m3play.ui.component.shimmer.ShimmerHost
 import com.j.m3play.ui.component.shimmer.TextPlaceholder
@@ -462,6 +465,7 @@ fun Lyrics(
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
+    val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
     val scope = rememberCoroutineScope()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -506,6 +510,28 @@ fun Lyrics(
                         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeHindiLyrics) {
+                    if (isHindi(entry.text)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeHindi(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeHindiLyrics) {
+                    if (isHindi(entry.text)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeHindi(entry.text)
                             } catch (e: Exception) {
                                 com.j.m3play.utils.reportException(e)
                             }
@@ -567,6 +593,17 @@ fun Lyrics(
                         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeKorean(line)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeHindiLyrics) {
+                    if (isHindi(line)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeHindi(line)
                             } catch (e: Exception) {
                                 com.j.m3play.utils.reportException(e)
                             }
@@ -950,7 +987,7 @@ fun Lyrics(
 
                         val hasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
                         val romanizedText: String? =
-                            if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                            if (romanizeJapaneseLyrics || romanizeKoreanLyrics || romanizeHindiLyrics) {
                                 val value by item.romanizedTextFlow.collectAsState()
                                 value
                             } else {
@@ -1780,7 +1817,7 @@ fun Lyrics(
                                 modifier = Modifier
                             )
                         }
-                        if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                        if (romanizeJapaneseLyrics || romanizeKoreanLyrics || romanizeHindiLyrics) {
 
                             val romanizedFontSize = 16.sp
                             romanizedText?.let { romanized ->

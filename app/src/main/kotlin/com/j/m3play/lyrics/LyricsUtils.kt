@@ -570,4 +570,18 @@ object LyricsUtils {
         // The threshold (e.g., 0.1) can be adjusted based on desired sensitivity.
         return cjkCharCount > 0 && (hiraganaKatakanaCount.toDouble() / text.length.toDouble()) < 0.1
     }
+
+    private val devanagariIcuTransliterator by lazy {
+        android.icu.text.Transliterator.getInstance("Devanagari-Latin; Latin-ASCII")
+    }
+
+    suspend fun romanizeHindi(text: String): String = withContext(Dispatchers.Default) {
+        synchronized(devanagariIcuTransliterator) {
+            devanagariIcuTransliterator.transliterate(text).lowercase(java.util.Locale.ROOT)
+        }
+    }
+
+    fun isHindi(text: String): Boolean {
+        return text.any { char -> char in '\u0900'..'\u097F' }
+    }
 }

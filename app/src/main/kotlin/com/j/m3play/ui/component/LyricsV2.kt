@@ -44,7 +44,9 @@ import androidx.compose.ui.unit.sp
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.constants.LyricsClickKey
 import com.j.m3play.constants.LyricsRomanizeJapaneseKey
+import com.j.m3play.constants.LyricsRomanizeHindiKey
 import com.j.m3play.constants.LyricsRomanizeKoreanKey
+import com.j.m3play.constants.TranslateLyricsKey
 import com.j.m3play.constants.LyricsTextSizeKey
 import com.j.m3play.constants.PlayerBackgroundStyle
 import com.j.m3play.constants.PlayerBackgroundStyleKey
@@ -55,6 +57,7 @@ import com.j.m3play.lyrics.WordTimestamp
 import com.j.m3play.lyrics.LyricsUtils.findCurrentLineIndex
 import com.j.m3play.lyrics.LyricsUtils.isChinese
 import com.j.m3play.lyrics.LyricsUtils.isJapanese
+import com.j.m3play.lyrics.LyricsUtils.isHindi
 import com.j.m3play.lyrics.LyricsUtils.isKorean
 import com.j.m3play.lyrics.LyricsUtils.isTtml
 import com.j.m3play.lyrics.LyricsUtils.isQrc
@@ -62,7 +65,10 @@ import com.j.m3play.lyrics.LyricsUtils.isSyncedLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseTtml
 import com.j.m3play.lyrics.LyricsUtils.romanizeJapanese
+import com.j.m3play.lyrics.LyricsUtils.romanizeHindi
 import com.j.m3play.lyrics.LyricsUtils.romanizeKorean
+import me.bush.translator.Language
+import me.bush.translator.Translator
 import com.j.m3play.ui.component.shimmer.ShimmerHost
 import com.j.m3play.ui.component.shimmer.TextPlaceholder
 import com.j.m3play.utils.rememberEnumPreference
@@ -102,6 +108,9 @@ fun LyricsV2(
     val (lyricsTextSize) = rememberPreference(LyricsTextSizeKey, defaultValue = 34f)
     val (romanizeJapanesePref) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (romanizeKoreanPref) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
+    val (romanizeHindiPref) = rememberPreference(LyricsRomanizeHindiKey, defaultValue = true)
+    val (translateLyricsPref) = rememberPreference(TranslateLyricsKey, defaultValue = true)
+    M3PlayPhoneticProvider.enableDevanagari = romanizeHindiPref
     val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
     val textColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
         MaterialTheme.colorScheme.onBackground
@@ -170,14 +179,15 @@ fun LyricsV2(
     // kept a line highlighted until the next line even after its vocal ended.
     // Preserve real word timings only; fabricated word timings cause false karaoke highlights.
     val entriesWithWords = parsedEntries
-    LaunchedEffect(entriesWithWords, romanizeJapanesePref, romanizeKoreanPref) {
-        if (romanizeJapanesePref || romanizeKoreanPref) {
+    LaunchedEffect(entriesWithWords, romanizeJapanesePref, romanizeKoreanPref, romanizeHindiPref) {
+        if (romanizeJapanesePref || romanizeKoreanPref || romanizeHindiPref) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 entriesWithWords.forEach { entry ->
                     if (entry.text.isNotBlank() && entry.romanizedTextFlow.value == null) {
                         val value = when {
-                            romanizeJapanesePref && isJapanese(entry.text) -> romanizeJapanese(entry.text)
+                            romanizeJapanesePref && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
                             romanizeKoreanPref && isKorean(entry.text) -> romanizeKorean(entry.text)
+                            romanizeHindiPref && isHindi(entry.text) -> romanizeHindi(entry.text)
                             else -> null
                         }
                         if (value != null) entry.romanizedTextFlow.value = value
@@ -187,9 +197,75 @@ fun LyricsV2(
         }
     }
 
+    val translatedLinesMap by androidx.compose.runtime.produceState>(
+        initialValue = emptyMap(),
+        key1 = entriesWithWords,
+        key2 = translateLyricsPref,
+    ) {
+        if (!translateLyricsPref) {
+            value = emptyMap()
+            return@produceState
+        }
+        val cacheKey = "${mediaMetadata?.id.orEmpty()}_${lyricsText.hashCode()}"
+        LyricsV2TranslationCache.get(cacheKey)?.let { cached ->
+            value = cached
+            return@produceState
+        }
+        val candidates = entriesWithWords.mapIndexedNotNull { idx, e ->
+            val t = e.text.trim()
+            if (t.isBlank() || e.providerTranslationText != null) null else idx to t
+        }
+        if (candidates.isEmpty() || isLikelyAlreadyEnglish(candidates.map { it.second })) {
+            value = emptyMap()
+            return@produceState
+        }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val translator = Translator()
+                val sep = " <<<M3SEP>>> "
+                val result = mutableMapOf<Int, String>()
+                var cursor = 0
+                while (cursor < candidates.size) {
+                    val batch = mutableListOf<Pair<Int, String>>()
+                    var chars = 0
+                    while (cursor < candidates.size && batch.size < 40) {
+                        val item = candidates[cursor]
+                        if (batch.isNotEmpty() && chars + item.second.length + sep.length > 3500) break
+                        batch.add(item)
+                        chars += item.second.length + sep.length
+                        cursor++
+                    }
+                    val joined = batch.joinToString(sep) { it.second }
+                    val translatedJoined = translator.translateBlocking(joined, Language.ENGLISH).translatedText
+                    val parts = translatedJoined.split("<<<M3SEP>>>").map { it.trim() }
+                    if (parts.size == batch.size) {
+                        for (i in batch.indices) {
+                            val orig = batch[i].second
+                            val tr = parts[i]
+                            if (tr.isNotBlank() && !tr.equals(orig, ignoreCase = true)) {
+                                result[batch[i].first] = tr
+                            }
+                        }
+                    } else {
+                        for ((idx, orig) in batch) {
+                            val tr = runCatching {
+                                translator.translateBlocking(orig, Language.ENGLISH).translatedText.trim()
+                            }.getOrNull().orEmpty()
+                            if (tr.isNotBlank() && !tr.equals(orig, ignoreCase = true)) {
+                                result[idx] = tr
+                            }
+                        }
+                    }
+                }
+                LyricsV2TranslationCache.put(cacheKey, result)
+                result
+            }.getOrDefault(emptyMap())
+        }
+    }
+
     val isWordSynced = entriesWithWords.any { !it.words.isNullOrEmpty() }
-    val baseSyncedLyrics = remember(entriesWithWords, isWordSynced) {
-        buildArchiveSyncedLyrics(entriesWithWords, isWordSynced)
+    val baseSyncedLyrics = remember(entriesWithWords, isWordSynced, translatedLinesMap) {
+        buildArchiveSyncedLyrics(entriesWithWords, isWordSynced, translatedLinesMap)
     }
     val syncedLyrics by androidx.compose.runtime.produceState(
         initialValue = baseSyncedLyrics,
@@ -379,7 +455,7 @@ private fun String?.isSecondarySingerAgent(): Boolean {
         normalized.contains("secondary")
 }
 
-private fun buildArchiveSyncedLyrics(entries: List<LyricsEntry>, wordSynced: Boolean): SyncedLyrics {
+private fun buildArchiveSyncedLyrics(entries: List<LyricsEntry>, wordSynced: Boolean, translatedMap: Map<Int, String> = emptyMap()): SyncedLyrics {
     val lines = entries.mapIndexedNotNull { index, entry ->
         if (entry.time < 0L || entry.text.isBlank()) return@mapIndexedNotNull null
         if (wordSynced && !entry.words.isNullOrEmpty()) {
@@ -403,7 +479,7 @@ private fun buildArchiveSyncedLyrics(entries: List<LyricsEntry>, wordSynced: Boo
             } else null
             KaraokeLine.MainKaraokeLine(
                 syllables,
-                entry.providerTranslationText,
+                entry.providerTranslationText ?: translatedMap[index],
                 alignment,
                 start,
                 end,
@@ -414,7 +490,7 @@ private fun buildArchiveSyncedLyrics(entries: List<LyricsEntry>, wordSynced: Boo
             val next = entries.getOrNull(index + 1)?.time ?: (entry.time + 5000L)
             SyncedLine(
                 entry.text,
-                entry.providerTranslationText,
+                entry.providerTranslationText ?: translatedMap[index],
                 entry.time.toInt().coerceAtLeast(0),
                 maxOf(entry.time.toInt() + 1, next.toInt()),
                 languageTag = inferLyricsLanguageTag(entry.text),
@@ -435,6 +511,7 @@ private fun WordTimestamp.toSyllable(): KaraokeSyllable =
 private fun inferLyricsLanguageTag(text: String): String? = when {
     isJapanese(text) -> "ja"
     isKorean(text) -> "ko"
+    isHindi(text) -> "hi"
     isChinese(text) -> {
         val locale = java.util.Locale.getDefault()
         if (locale.country.equals("TW", ignoreCase = true) || locale.country.equals("HK", ignoreCase = true)) "zh-TW"
@@ -443,3 +520,28 @@ private fun inferLyricsLanguageTag(text: String): String? = when {
     else -> null
 }
 
+
+private object LyricsV2TranslationCache {
+    private val map = java.util.concurrent.ConcurrentHashMap<String, Map<Int, String>>()
+    fun get(key: String): Map<Int, String>? = map[key]
+    fun put(key: String, value: Map<Int, String>) {
+        if (map.size > 40) map.clear()
+        map[key] = value
+    }
+}
+
+private val COMMON_ENGLISH_WORDS = setOf(
+    "the", "and", "you", "i", "me", "my", "your", "we", "are", "is", "was", "were",
+    "in", "on", "to", "of", "for", "with", "that", "this", "it", "its", "it's", "i'm",
+    "don't", "can't", "won't", "love", "know", "like", "just", "all", "so", "be", "have",
+    "what", "when", "where", "why", "how", "but", "not", "no", "yes", "up", "down", "out"
+)
+
+private fun isLikelyAlreadyEnglish(lines: List<String>): Boolean {
+    val sample = lines.take(24).joinToString(" ")
+    if (sample.any { it.code > 0x007F }) return false
+    val words = sample.lowercase().split(Regex("[^a-z']+")).filter { it.isNotBlank() }
+    if (words.size < 6) return false
+    val englishHits = words.count { it in COMMON_ENGLISH_WORDS }
+    return englishHits.toDouble() / words.size.toDouble() >= 0.32
+}

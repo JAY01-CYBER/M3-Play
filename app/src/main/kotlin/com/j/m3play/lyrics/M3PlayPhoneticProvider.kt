@@ -47,6 +47,7 @@ import java.util.Locale
 /** Thread-safe shared dictionary packs; each parse uses its own workspace. */
 object M3PlayPhoneticProvider : PhoneticProvider {
     @Volatile private var loader: PackLoader? = null
+    @Volatile var enableDevanagari: Boolean = true
 
     fun initialize(context: Context) {
         if (loader != null) return
@@ -59,6 +60,10 @@ object M3PlayPhoneticProvider : PhoneticProvider {
 
     private val koreanTransliterator by lazy {
         Transliterator.getInstance("Hangul-Latin; Latin-ASCII")
+    }
+
+    private val devanagariTransliterator by lazy {
+        Transliterator.getInstance("Devanagari-Latin; Latin-ASCII")
     }
 
     private val delegate: PhoneticProvider by lazy {
@@ -74,18 +79,29 @@ object M3PlayPhoneticProvider : PhoneticProvider {
             ),
             defaultLocale = ReadingLocale.MANDARIN_CN,
         )
-        val engine = PhoneticEngine(profiles = listOf(cjk, HangulProfile))
+        val engine = PhoneticEngine(profiles = listOf(cjk, HangulProfile, DevanagariProfile))
         val formatter = AsciiFormatter(
             FormatOptions(passthrough = PassthroughStyle.OMIT),
-            formatters = listOf(object : PronunciationFormatter {
-                override val notation: String = "m3play-hangul"
-                override fun format(pronunciation: Pronunciation, options: FormatOptions): String =
-                    synchronized(koreanTransliterator) {
-                        koreanTransliterator
-                            .transliterate(pronunciation.units.joinToString("") { it.value })
-                            .lowercase(Locale.ROOT)
-                    }
-            }),
+            formatters = listOf(
+                object : PronunciationFormatter {
+                    override val notation: String = "m3play-hangul"
+                    override fun format(pronunciation: Pronunciation, options: FormatOptions): String =
+                        synchronized(koreanTransliterator) {
+                            koreanTransliterator
+                                .transliterate(pronunciation.units.joinToString("") { it.value })
+                                .lowercase(Locale.ROOT)
+                        }
+                },
+                object : PronunciationFormatter {
+                    override val notation: String = "m3play-devanagari"
+                    override fun format(pronunciation: Pronunciation, options: FormatOptions): String =
+                        synchronized(devanagariTransliterator) {
+                            devanagariTransliterator
+                                .transliterate(pronunciation.units.joinToString("") { it.value })
+                                .lowercase(Locale.ROOT)
+                        }
+                },
+            ),
         )
 
         object : PhoneticProvider {
@@ -156,6 +172,31 @@ object M3PlayPhoneticProvider : PhoneticProvider {
                     units = listOf(ReadingUnit(range.textIn(text), sourceRange = range)),
                     notation = "m3play-hangul",
                     languageTag = "ko",
+                ),
+                sourceIds = listOf("m3play-android-icu"),
+            )
+            return LanguageResult(
+                listOf(PhoneticSpan(range, null, Resolution.RESOLVED, reading, listOf(reading)))
+            )
+        }
+    }
+
+    private object DevanagariProfile : PhoneticProfile {
+        override fun matches(codePoint: Int): Boolean =
+            enableDevanagari && codePoint in 0x0900..0x097F
+
+        override fun resolve(
+            text: String,
+            range: TextRange,
+            options: ParseOptions,
+            workspace: ParseWorkspace,
+        ): LanguageResult {
+            val reading = ReadingCandidate(
+                Pronunciation(
+                    locale = null,
+                    units = listOf(ReadingUnit(range.textIn(text), sourceRange = range)),
+                    notation = "m3play-devanagari",
+                    languageTag = "hi",
                 ),
                 sourceIds = listOf("m3play-android-icu"),
             )
