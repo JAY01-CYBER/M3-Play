@@ -197,17 +197,18 @@ fun LyricsV2(
         }
     }
 
-    var translatedLinesMap by remember(entriesWithWords, translateLyricsPref) {
-        mutableStateOf>(emptyMap())
+    val translatedLinesState = remember(entriesWithWords, translateLyricsPref) {
+        mutableStateOf(emptyMap<Int, String>())
     }
+    val translatedLinesMap = translatedLinesState.value
     LaunchedEffect(entriesWithWords, translateLyricsPref) {
         if (!translateLyricsPref) {
-            translatedLinesMap = emptyMap()
+            translatedLinesState.value = emptyMap()
             return@LaunchedEffect
         }
         val cacheKey = "${mediaMetadata?.id.orEmpty()}_${lyricsText.hashCode()}"
         LyricsV2TranslationCache.get(cacheKey)?.let { cached ->
-            translatedLinesMap = cached
+            translatedLinesState.value = cached
             return@LaunchedEffect
         }
         val candidates = entriesWithWords.mapIndexedNotNull { idx, e ->
@@ -215,10 +216,10 @@ fun LyricsV2(
             if (t.isBlank() || e.providerTranslationText != null) null else idx to t
         }
         if (candidates.isEmpty() || isLikelyAlreadyEnglish(candidates.map { it.second })) {
-            translatedLinesMap = emptyMap()
+            translatedLinesState.value = emptyMap()
             return@LaunchedEffect
         }
-        translatedLinesMap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        translatedLinesState.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val translator = Translator()
                 val sep = " <<<M3SEP>>> "
