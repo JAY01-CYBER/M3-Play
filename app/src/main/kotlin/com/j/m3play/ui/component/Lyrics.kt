@@ -553,7 +553,7 @@ fun Lyrics(
                 val newEntry = LyricsEntry(index * 100L, line)
                 if (romanizeJapaneseLyrics) {
                     if (isJapanese(line) && !isChinese(line)) {
-                        scope.launch {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeJapanese(line)
                             } catch (e: Exception) {
@@ -564,7 +564,7 @@ fun Lyrics(
                 }
                 if (romanizeKoreanLyrics) {
                     if (isKorean(line)) {
-                        scope.launch {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
                             try {
                                 newEntry.romanizedTextFlow.value = romanizeKorean(line)
                             } catch (e: Exception) {
@@ -1355,13 +1355,13 @@ fun Lyrics(
                                         Shadow(
                                             color = lyricsGlowColor.copy(alpha = if (hasRomanization) 0.6f + (0.3f * glowIntensity) else 0.5f + (0.3f * glowIntensity)),
                                             offset = floatOffset,
-                                            blurRadius = if (hasRomanization) 20f + (12f * glowIntensity) else 16f + (12f * glowIntensity)
+                                            blurRadius = 8f
                                         )
                                     } else if (hasWordPassed) {
                                         Shadow(
                                             color = lyricsGlowColor.copy(alpha = if (hasRomanization) 0.35f else 0.25f),
                                             offset = Offset.Zero,
-                                            blurRadius = if (hasRomanization) 12f else 8f
+                                            blurRadius = 4f
                                         )
                                     } else null
 
@@ -1612,7 +1612,7 @@ fun Lyrics(
                                         shadow = Shadow(
                                             color = lyricsGlowColor.copy(alpha = if (hasRomanization) 0.9f else 0.8f),
                                             offset = Offset(0f, 0f),
-                                            blurRadius = if (hasRomanization) 36f else 30f
+                                            blurRadius = 10f
                                         )
                                     )
                                 ) {
@@ -1902,7 +1902,7 @@ fun Lyrics(
                                                             Shadow(
                                                                 color = lyricsGlowColor.copy(alpha = 0.5f * fillProgress),
                                                                 offset = Offset.Zero,
-                                                                blurRadius = 10f * fillProgress
+                                                                blurRadius = 4f
                                                             )
                                                         } else null
 

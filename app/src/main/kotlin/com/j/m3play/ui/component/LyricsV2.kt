@@ -172,24 +172,33 @@ fun LyricsV2(
     val entriesWithWords = parsedEntries
     LaunchedEffect(entriesWithWords, romanizeJapanesePref, romanizeKoreanPref) {
         if (romanizeJapanesePref || romanizeKoreanPref) {
-            entriesWithWords.forEach { entry ->
-                if (entry.text.isNotBlank() && entry.romanizedTextFlow.value == null) {
-                    val value = when {
-                        romanizeJapanesePref && isJapanese(entry.text) -> romanizeJapanese(entry.text)
-                        romanizeKoreanPref && isKorean(entry.text) -> romanizeKorean(entry.text)
-                        else -> null
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                entriesWithWords.forEach { entry ->
+                    if (entry.text.isNotBlank() && entry.romanizedTextFlow.value == null) {
+                        val value = when {
+                            romanizeJapanesePref && isJapanese(entry.text) -> romanizeJapanese(entry.text)
+                            romanizeKoreanPref && isKorean(entry.text) -> romanizeKorean(entry.text)
+                            else -> null
+                        }
+                        if (value != null) entry.romanizedTextFlow.value = value
                     }
-                    if (value != null) entry.romanizedTextFlow.value = value
                 }
             }
         }
     }
 
     val isWordSynced = entriesWithWords.any { !it.words.isNullOrEmpty() }
-    val syncedLyrics = remember(entriesWithWords, isWordSynced) {
-        val source = buildArchiveSyncedLyrics(entriesWithWords, isWordSynced)
-        // Preserve provider/TTML captions; generate only missing phonetic captions.
-        runCatching { source.withPhonetics(M3PlayPhoneticProvider) }.getOrDefault(source)
+    val baseSyncedLyrics = remember(entriesWithWords, isWordSynced) {
+        buildArchiveSyncedLyrics(entriesWithWords, isWordSynced)
+    }
+    val syncedLyrics by androidx.compose.runtime.produceState(
+        initialValue = baseSyncedLyrics,
+        key1 = baseSyncedLyrics,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { baseSyncedLyrics.withPhonetics(M3PlayPhoneticProvider) }
+                .getOrDefault(baseSyncedLyrics)
+        }
     }
     if (syncedLyrics.lines.isEmpty()) {
         PlainLyricsFallback(
@@ -284,7 +293,7 @@ fun LyricsV2(
                 fontSize = (lyricsTextSize * 0.55f).sp,
             ),
             blendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
-            useBlurEffect = true,
+            useBlurEffect = false,
             showTranslation = true,
             showPhonetic = true,
             itemSpacing = 16.dp,
