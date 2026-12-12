@@ -90,68 +90,127 @@ fun YTPremiumDiscoverCard(
     onClick: () -> Unit,
     navController: NavController,
     modifier: Modifier = Modifier,
+    isActive: Boolean = false,
+    isPlaying: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val song = item as? SongItem
+    val badgeText = when (item) {
+        is PlaylistItem -> "DAILY MIX"
+        is AlbumItem -> "ALBUM PICK"
+        is ArtistItem -> "ARTIST SPOTLIGHT"
+        is SongItem -> "FOR YOU"
+        else -> "DISCOVER"
+    }
     val subtitle = when (item) {
         is SongItem -> item.artists.joinToString(", ") { it.name }
-        is PlaylistItem -> item.author?.name ?: ""
-        is AlbumItem -> "Album"
+        is PlaylistItem -> item.author?.name ?: "Curated for you"
+        is AlbumItem -> item.artists?.joinToString(", ") { it.name } ?: "Album"
         is ArtistItem -> "Artist"
         else -> ""
     }
-    Card(
-        modifier = modifier.fillMaxSize()
-            .clip(RoundedCornerShape(28.dp))
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .combinedClickable(
                 onClick = onClick,
-                onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
-            ),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(28.dp)
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(item.thumbnail?.replace(Regex("w\\d+-h\\d+"), "w544-h544"))
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick?.invoke()
+                }
             )
-            if (maxWidth > 200.dp) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.3f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.6f),
-                                Color.Black.copy(alpha = 0.9f)
-                            )
-                        )
+    ) {
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(item.thumbnail?.replace(Regex("w\\d+-h\\d+"), "w544-h544"))
+                .build(),
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.26f),
+                        0.42f to Color.Transparent,
+                        0.72f to Color.Black.copy(alpha = 0.68f),
+                        1.0f to Color.Black.copy(alpha = 0.92f)
                     )
                 )
-                Column(
-                    Modifier.fillMaxSize().padding(24.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+        )
+
+        if (maxWidth > 180.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(item.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+                    ) {
                         Text(
-                            subtitle,
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                painter = painterResource(if (isActive && isPlaying) R.drawable.pause else R.drawable.play),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .padding(start = if (isActive && isPlaying) 0.dp else 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            text = subtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = Color.White.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
-                        if (song != null) "Discover more like ${song.artists.firstOrNull()?.name ?: song.title}"
-                        else "Recommended for you",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = if (song != null) "Discover more like ${song.artists.firstOrNull()?.name ?: song.title}"
+                        else "Recommended for your taste",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -441,9 +500,8 @@ fun YTMLargeVideoCard(
 ) {
     Column(
         modifier = modifier
-            .width(320.dp) 
+            .width(224.dp)
             .combinedClickable(onClick = onClick, onLongClick = onMenuClick)
-            .padding(end = 16.dp)
     ) {
         Box(
             modifier = Modifier
@@ -459,19 +517,19 @@ fun YTMLargeVideoCard(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        
-        Spacer(modifier = Modifier.height(10.dp))
-        
+
+        Spacer(modifier = Modifier.height(8.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -484,13 +542,18 @@ fun YTMLargeVideoCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                    color = MaterialTheme.colorScheme.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onMenuClick, modifier = Modifier.size(24.dp).padding(top = 2.dp)) {
-                Icon(painterResource(R.drawable.more_vert), contentDescription = null, tint = MaterialTheme.colorScheme.onBackground)
+            IconButton(onClick = onMenuClick, modifier = Modifier.size(24.dp)) {
+                Icon(
+                    painterResource(R.drawable.more_vert),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
@@ -847,7 +910,7 @@ fun AccountPlaylistsSection(
     modifier: Modifier = Modifier
 ) {
     val distinctPlaylists = remember(accountPlaylists) { accountPlaylists.distinctBy { it.id } }
-    LazyRow(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(), modifier = modifier) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), modifier = modifier) {
         items(items = distinctPlaylists, key = { it.id }) { item ->
             YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
         }
@@ -867,7 +930,7 @@ fun SimilarRecommendationsSection(
     scope: CoroutineScope,
     modifier: Modifier = Modifier
 ) {
-    LazyRow(contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(), modifier = modifier) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), modifier = modifier) {
         items(items = recommendation.items, key = { it.id }) { item ->
             YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
         }
@@ -1443,7 +1506,7 @@ private fun YTMExpressiveMixCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun HomePageSectionContent(
     section: HomePage.Section,
@@ -1459,91 +1522,38 @@ fun HomePageSectionContent(
     val sectionTitle = section.title.lowercase()
     val sectionSongs = section.items.filterIsInstance<SongItem>()
     val isSongsOnlySection = section.items.isNotEmpty() && section.items.all { it is SongItem }
-    
+
     val isVideoSection = sectionTitle.contains("video") || sectionTitle.contains("music videos")
     val isDailyDiscoverSection = sectionTitle.contains("daily discover")
-    val isMixedForYouSection = sectionTitle.contains("mixed for you") || sectionTitle == "mixed"
-    val isSquareGridSection = sectionTitle.contains("discover") || sectionTitle.contains("mix") || sectionTitle.contains("listen again") || sectionTitle.contains("similar")
+    val isStandardMixOrGridSection =
+        sectionTitle.contains("mixed for you") ||
+        sectionTitle == "mixed" ||
+        sectionTitle.contains("discover") ||
+        sectionTitle.contains("mix") ||
+        sectionTitle.contains("cover") ||
+        sectionTitle.contains("remix") ||
+        sectionTitle.contains("listen again") ||
+        sectionTitle.contains("similar")
 
     when {
         isDailyDiscoverSection -> {
             val discoverItems = section.items.distinctBy { it.id }
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = modifier.fillMaxWidth()
-            ) {
-                items(items = discoverItems, key = { "daily_discover_${it.id}" }) { item ->
-                    Box(
-                        modifier = Modifier
-                            .width(300.dp)
-                            .height(258.dp)
-                            .clip(RoundedCornerShape(30.dp))
-                    ) {
-                        YTPremiumDiscoverCard(
-                            item = item,
-                            onClick = {
-                                when (item) {
-                                    is SongItem -> playerConnection.playQueue(YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
-                                    is AlbumItem -> navController.navigate("album/${item.id}")
-                                    is ArtistItem -> navController.navigate("artist/${item.id}")
-                                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                                    else -> {}
-                                }
-                            },
-                            navController = navController,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-        }
-
-        isMixedForYouSection -> {
-            LazyRow(
-                contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = modifier.fillMaxWidth()
-            ) {
-                items(items = section.items.distinctBy { it.id }, key = { "expressive_mix_${it.id}" }) { item ->
-                    YTMExpressiveMixCard(
+            if (discoverItems.isNotEmpty()) {
+                val carouselState = rememberCarouselState { discoverItems.size }
+                HorizontalMultiBrowseCarousel(
+                    state = carouselState,
+                    preferredItemWidth = 280.dp,
+                    itemSpacing = 12.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .height(236.dp)
+                ) { index ->
+                    val item = discoverItems[index]
+                    val isItemActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id)
+                    YTPremiumDiscoverCard(
                         item = item,
-                        onClick = {
-                            when (item) {
-                                is SongItem -> playerConnection.playQueue(YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
-                                is AlbumItem -> navController.navigate("album/${item.id}")
-                                is ArtistItem -> navController.navigate("artist/${item.id}")
-                                is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                                else -> {}
-                            }
-                        },
-                        onMenuClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            menuState.show {
-                                when (item) {
-                                    is SongItem -> YouTubeSongMenu(song = item, navController = navController, onDismiss = menuState::dismiss)
-                                    is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
-                                    is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
-                                    is PlaylistItem -> YouTubePlaylistMenu(playlist = item, coroutineScope = scope, onDismiss = menuState::dismiss)
-                                    else -> {}
-                                }
-                            }
-                        }
-                    )
-                }
-            }
-        }
-
-        isSquareGridSection -> {
-            LazyRow(
-                contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = modifier.fillMaxWidth()
-            ) {
-                items(items = section.items.distinctBy { it.id }, key = { "square_grid_${it.id}" }) { item ->
-                    YTMSquareGridItem(
-                        item = item,
-                        isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
+                        isActive = isItemActive,
                         isPlaying = isPlaying,
                         onClick = {
                             when (item) {
@@ -1554,8 +1564,7 @@ fun HomePageSectionContent(
                                 else -> {}
                             }
                         },
-                        onMenuClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongClick = {
                             menuState.show {
                                 when (item) {
                                     is SongItem -> YouTubeSongMenu(song = item, navController = navController, onDismiss = menuState::dismiss)
@@ -1565,7 +1574,15 @@ fun HomePageSectionContent(
                                     else -> {}
                                 }
                             }
-                        }
+                        },
+                        navController = navController,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .maskClip(RoundedCornerShape(28.dp))
+                            .maskBorder(
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+                                RoundedCornerShape(28.dp)
+                            )
                     )
                 }
             }
@@ -1573,8 +1590,8 @@ fun HomePageSectionContent(
 
         isVideoSection -> {
             LazyRow(
-                contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = modifier.fillMaxWidth()
             ) {
                 items(items = section.items.distinctBy { it.id }, key = { "large_video_${it.id}" }) { video ->
@@ -1587,6 +1604,26 @@ fun HomePageSectionContent(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             if (video is SongItem) menuState.show { YouTubeSongMenu(song = video, navController = navController, onDismiss = menuState::dismiss) }
                         }
+                    )
+                }
+            }
+        }
+
+        isStandardMixOrGridSection -> {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = modifier.fillMaxWidth()
+            ) {
+                items(items = section.items.distinctBy { it.id }, key = { "mix_grid_${it.id}" }) { item ->
+                    YouTubeGridItemWrapper(
+                        item = item,
+                        mediaMetadata = mediaMetadata,
+                        isPlaying = isPlaying,
+                        navController = navController,
+                        playerConnection = playerConnection,
+                        menuState = menuState,
+                        haptic = haptic,
+                        scope = scope
                     )
                 }
             }
@@ -1628,8 +1665,8 @@ fun HomePageSectionContent(
 
         else -> {
             LazyRow(
-                contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
-                modifier = modifier
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                modifier = modifier.fillMaxWidth()
             ) {
                 items(items = section.items.distinctBy { it.id }, key = { "grid_item_${it.id}" }) { item ->
                     YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
