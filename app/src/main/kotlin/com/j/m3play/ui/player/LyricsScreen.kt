@@ -201,7 +201,8 @@ fun LyricsScreen(
     
     val isLoading = playbackState == STATE_BUFFERING || sliderPosition != null
 
-    val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val rawPlayerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
     val (disableBlur) = rememberPreference(DisableBlurKey, true)
 
     val (playerCustomImageUri) = rememberPreference(PlayerCustomImageUriKey, "")
