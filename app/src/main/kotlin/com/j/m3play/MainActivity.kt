@@ -248,6 +248,7 @@ import com.j.m3play.ui.player.BottomSheetPlayer
 import com.j.m3play.ui.screens.LOGIN_URL_ARGUMENT
 import com.j.m3play.ui.screens.Screens
 import com.j.m3play.ui.screens.buildLoginRoute
+import com.j.m3play.ui.screens.LOGIN_ROUTE
 import com.j.m3play.ui.screens.navigationBuilder
 import com.j.m3play.ui.screens.search.LocalSearchScreen
 import com.j.m3play.ui.screens.search.OnlineSearchScreen
@@ -1545,7 +1546,10 @@ class MainActivity : ComponentActivity() {
                                             fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { it / 2 }
                                         }
                                     },
-                                    modifier = Modifier.layerBackdrop(navigationLiquidBackdrop).appBackdropSource().nestedScroll(if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } || navBackStackEntry?.destination?.route?.startsWith("search/") == true) { searchBarScrollBehavior.nestedScrollConnection } else { topAppBarScrollBehavior.nestedScrollConnection })
+                                    modifier = Modifier.then(
+                                        if (navBackStackEntry?.destination?.route?.let { it == LOGIN_ROUTE || it.startsWith("$LOGIN_ROUTE?") || it == "settings/discord/login" } == true) Modifier
+                                        else Modifier.layerBackdrop(navigationLiquidBackdrop).appBackdropSource()
+                                    ).nestedScroll(if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } || navBackStackEntry?.destination?.route?.startsWith("search/") == true) { searchBarScrollBehavior.nestedScrollConnection } else { topAppBarScrollBehavior.nestedScrollConnection })
                                 ) {
                                     navigationBuilder(navController, topAppBarScrollBehavior, latestVersionName)
                                 }
