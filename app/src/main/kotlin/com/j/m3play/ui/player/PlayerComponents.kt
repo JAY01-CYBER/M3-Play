@@ -3000,6 +3000,65 @@ fun PlayerBackground(
                 }
             }
 
+            PlayerBackgroundStyle.LIVE_MESH -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0A0A0A))
+                ) {
+                    AnimatedContent(
+                        targetState = mediaMetadata?.thumbnailUrl,
+                        transitionSpec = {
+                            fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
+                        },
+                        label = "LiveMeshBackground"
+                    ) { thumbnailUrl ->
+                        if (thumbnailUrl != null) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "liveMesh")
+                            val rotation by infiniteTransition.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 360f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(60000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Restart
+                                ),
+                                label = "liveMeshRotation"
+                            )
+                            val matrix = remember { ColorMatrix().apply { setToSaturation(1.6f) } }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = 1.65f
+                                        scaleY = 1.65f
+                                    }
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(thumbnailUrl)
+                                        .size(128, 128)
+                                        .allowHardware(false)
+                                        .build(),
+                                    contentDescription = "Live Mesh Background",
+                                    contentScale = ContentScale.Crop,
+                                    colorFilter = ColorFilter.colorMatrix(matrix),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .appBlur(48.dp)
+                                        .graphicsLayer { rotationZ = rotation }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.32f))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             else -> {
                 // DEFAULT or other modes - no background
             }
