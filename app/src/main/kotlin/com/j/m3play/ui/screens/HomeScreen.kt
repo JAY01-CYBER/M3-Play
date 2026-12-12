@@ -285,29 +285,158 @@ fun HomeScreen(
                         }
                     }
 
-                    item(key = "greeting", contentType = "greeting") { 
+                    val localQuickPicks = quickPicks.orEmpty().distinctBy { it.id }
+                    val fallbackYtQuickPicks = remember(homePage) {
+                        val sections = homePage?.sections.orEmpty()
+                        val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
+                        val primarySongs = ytQuickSection?.items?.filterIsInstance<SongItem>().orEmpty()
+                        val extraSongs = sections.flatMap { it.items }.filterIsInstance<SongItem>()
+                        (primarySongs + extraSongs).distinctBy { it.id }.take(20)
+                    }
+
+                    if (localQuickPicks.isNotEmpty() || fallbackYtQuickPicks.isNotEmpty()) {
+                        item(key = "quick_picks_title", contentType = "title") {
+                            NavigationTitle(
+                                label = "Start radio from a song",
+                                title = stringResource(R.string.quick_picks),
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                        item(key = "quick_picks_carousel", contentType = "carousel") {
+                            val quickPicksGridState = rememberLazyGridState()
+                            val itemWidth = maxWidth * 0.85f
+                            LazyHorizontalGrid(
+                                state = quickPicksGridState,
+                                rows = GridCells.Fixed(4),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(ListItemHeight * 4)
+                            ) {
+                                if (localQuickPicks.isNotEmpty()) {
+                                    items(
+                                        items = localQuickPicks,
+                                        key = { "glossy_quickpick_${it.id}" }
+                                    ) { song ->
+                                        val currentSong = song
+                                        SongListItem(
+                                            song = currentSong,
+                                            showInLibraryIcon = true,
+                                            isActive = currentSong.id == mediaMetadata?.id,
+                                            isPlaying = isPlaying,
+                                            isSwipeable = false,
+                                            trailingContent = {
+                                                IconButton(onClick = {
+                                                    menuState.show {
+                                                        SongMenu(
+                                                            originalSong = currentSong,
+                                                            navController = navController,
+                                                            onDismiss = menuState::dismiss
+                                                        )
+                                                    }
+                                                }) {
+                                                    Icon(painter = painterResource(R.drawable.more_vert), contentDescription = null)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .width(itemWidth)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        if (currentSong.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
+                                                        else playerConnection.playQueue(YouTubeQueue.radio(currentSong.toMediaMetadata()))
+                                                    },
+                                                    onLongClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        menuState.show {
+                                                            SongMenu(
+                                                                originalSong = currentSong,
+                                                                navController = navController,
+                                                                onDismiss = menuState::dismiss
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                        )
+                                    }
+                                } else {
+                                    items(
+                                        items = fallbackYtQuickPicks,
+                                        key = { "yt_quickpick_${it.id}" }
+                                    ) { song ->
+                                        YouTubeListItem(
+                                            item = song,
+                                            isActive = song.id == mediaMetadata?.id,
+                                            isPlaying = isPlaying,
+                                            isSwipeable = false,
+                                            trailingContent = {
+                                                IconButton(onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    menuState.show {
+                                                        YouTubeSongMenu(
+                                                            song = song,
+                                                            navController = navController,
+                                                            onDismiss = menuState::dismiss
+                                                        )
+                                                    }
+                                                }) {
+                                                    Icon(painter = painterResource(R.drawable.more_vert), contentDescription = null)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .width(itemWidth)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .combinedClickable(
+                                                    onClick = {
+                                                        if (song.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
+                                                        else playerConnection.playQueue(YouTubeQueue(song.endpoint ?: WatchEndpoint(videoId = song.id), song.toMediaMetadata()))
+                                                    },
+                                                    onLongClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        menuState.show {
+                                                            YouTubeSongMenu(
+                                                                song = song,
+                                                                navController = navController,
+                                                                onDismiss = menuState::dismiss
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "greeting", contentType = "greeting") {
                         val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-                        
+
                         TimeGreetingCard(
-                            onMixClick = { 
+                            onMixClick = {
                                 val picks = quickPicks ?: emptyList()
-                                
+
                                 if (picks.isNotEmpty()) {
                                     val seedSong = when (currentHour) {
-                                        in 4..11 -> picks.firstOrNull() 
-                                        in 12..16 -> picks.getOrNull(picks.size / 3) ?: picks.random() 
-                                        in 17..20 -> picks.getOrNull(picks.size / 2) ?: picks.random() 
-                                        else -> picks.lastOrNull() ?: picks.random() 
+                                        in 4..11 -> picks.firstOrNull()
+                                        in 12..16 -> picks.getOrNull(picks.size / 3) ?: picks.random()
+                                        in 17..20 -> picks.getOrNull(picks.size / 2) ?: picks.random()
+                                        else -> picks.lastOrNull() ?: picks.random()
                                     }
 
                                     seedSong?.let { song ->
                                         playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
                                     }
+                                } else {
+                                    fallbackYtQuickPicks.firstOrNull()?.let { ytSong ->
+                                        playerConnection.playQueue(YouTubeQueue.radio(ytSong.toMediaMetadata()))
+                                    }
                                 }
                             }
-                        ) 
+                        )
                     }
-                    
+
                     item(key = "quick_actions", contentType = "actions") {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -344,67 +473,6 @@ fun HomeScreen(
                                 },
                                 modifier = Modifier.weight(1f)
                             )
-                        }
-                    }
-
-                    quickPicks?.takeIf { it.isNotEmpty() }?.let { picks ->
-                        item(key = "quick_picks_title", contentType = "title") { 
-                            NavigationTitle(title = stringResource(R.string.quick_picks), modifier = Modifier.animateItem()) 
-                        }
-                        item(key = "quick_picks_carousel", contentType = "carousel") {
-                            val quickPicksGridState = rememberLazyGridState()
-                            val itemWidth = maxWidth * 0.475f
-                            LazyHorizontalGrid(
-                                state = quickPicksGridState,
-                                rows = GridCells.Fixed(4),
-                                contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
-                                modifier = Modifier.fillMaxWidth().height(ListItemHeight * 4)
-                            ) {
-                                items(
-                                    items = picks.distinctBy { it.id },
-                                    key = { "glossy_quickpick_${it.id}" }
-                                ) { song ->
-                                    val currentSong = song
-                                    SongListItem(
-                                        song = currentSong,
-                                        showInLibraryIcon = true,
-                                        isActive = currentSong.id == mediaMetadata?.id,
-                                        isPlaying = isPlaying,
-                                        isSwipeable = false,
-                                        trailingContent = {
-                                            IconButton(onClick = {
-                                                menuState.show {
-                                                    SongMenu(
-                                                        originalSong = currentSong,
-                                                        navController = navController,
-                                                        onDismiss = menuState::dismiss
-                                                    )
-                                                }
-                                            }) {
-                                                Icon(painter = painterResource(R.drawable.more_vert), contentDescription = null)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .width(itemWidth)
-                                            .combinedClickable(
-                                                onClick = {
-                                                    if (currentSong.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
-                                                    else playerConnection.playQueue(YouTubeQueue.radio(currentSong.toMediaMetadata()))
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        SongMenu(
-                                                            originalSong = currentSong,
-                                                            navController = navController,
-                                                            onDismiss = menuState::dismiss
-                                                        )
-                                                    }
-                                                }
-                                            )
-                                    )
-                                }
-                            }
                         }
                     }
 
@@ -463,10 +531,15 @@ fun HomeScreen(
 
                     SimilarRecommendationsContainer(viewModel = viewModel, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
 
-                    homePage?.sections?.forEachIndexed { index, section ->
-                        item(key = "section_title_${section.title}_$index", contentType = "title") { HomePageSectionTitle(section = section, navController = navController, modifier = Modifier.animateItem()) }
-                        item(key = "section_content_${section.title}_$index", contentType = "section") { HomePageSectionContent(section = section, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
-                    }
+                    homePage?.sections
+                        ?.filterNot {
+                            it.title.contains("listen together", ignoreCase = true) ||
+                            it.title.contains("quick picks", ignoreCase = true)
+                        }
+                        ?.forEachIndexed { index, section ->
+                            item(key = "section_title_${section.title}_$index", contentType = "title") { HomePageSectionTitle(section = section, navController = navController, modifier = Modifier.animateItem()) }
+                            item(key = "section_content_${section.title}_$index", contentType = "section") { HomePageSectionContent(section = section, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
+                        }
 
                     if (isLoading || homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
                         item(key = "loading_wavy", contentType = "loading") { HomeWavyLoading(modifier = Modifier.animateItem()) }

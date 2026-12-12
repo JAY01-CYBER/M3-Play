@@ -127,8 +127,8 @@ class SyncUtils @Inject constructor(
         try {
             val allPlaylists = database.playlistsByNameAsc().first()
             val browseIdGroups = allPlaylists
-                .filter { it.playlist.browseId != null }
-                .groupBy { it.playlist.browseId }
+                .filter { !it.playlist.browseId.isNullOrBlank() }
+                .groupBy { it.playlist.browseId!!.removePrefix("VL") }
             
             for ((browseId, playlists) in browseIdGroups) {
                 if (playlists.size > 1) {
