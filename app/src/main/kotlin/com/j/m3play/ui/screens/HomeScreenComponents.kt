@@ -909,7 +909,11 @@ fun AccountPlaylistsSection(
     scope: CoroutineScope,
     modifier: Modifier = Modifier
 ) {
-    val distinctPlaylists = remember(accountPlaylists) { accountPlaylists.distinctBy { it.id } }
+    val distinctPlaylists = remember(accountPlaylists) {
+        accountPlaylists
+            .map { it.copy(id = it.id.removePrefix("VL")) }
+            .distinctBy { it.id }
+    }
     LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), modifier = modifier) {
         items(items = distinctPlaylists, key = { it.id }) { item ->
             YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
@@ -1105,12 +1109,16 @@ fun HomePageSectionTitle(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = section.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-        if (section.items.isNotEmpty()) {
+        val browseId = section.endpoint?.browseId?.takeIf { it.isNotBlank() }
+        if (browseId != null) {
             Surface(
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                 color = Color.Transparent,
-                modifier = Modifier.clickable { section.endpoint?.browseId?.let { browseId -> if (browseId == "FEmusic_moods_and_genres") navController.navigate("mood_and_genres") else navController.navigate("browse/$browseId") } }
+                modifier = Modifier.clickable {
+                    if (browseId == "FEmusic_moods_and_genres") navController.navigate("mood_and_genres")
+                    else navController.navigate("browse/$browseId")
+                }
             ) {
                 Text(text = "Play all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }

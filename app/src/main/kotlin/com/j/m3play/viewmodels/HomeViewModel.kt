@@ -183,8 +183,89 @@ if (filled.size < targetSize) {
     private var isProcessingAccountData = false
     private var wasLoggedIn = false
 
+    private fun normalizePlaylistId(id: String): String = id.removePrefix("VL").trim()
+
     private fun filterHomeChips(chips: List<HomePage.Chip>?): List<HomePage.Chip>? {
         return chips?.filterNot { it.title.contains("podcasts", ignoreCase = true) }
+    }
+
+    private fun deduplicateSectionItems(items: List<YTItem>): List<YTItem> {
+        val seenKeys = HashSet<String>(items.size)
+        return items.filter { item ->
+            val key = if (item is PlaylistItem) {
+                "playlist_${normalizePlaylistId(item.id)}"
+            } else {
+                "item_${item.id}"
+            }
+            seenKeys.add(key)
+        }
+    }
+
+    private fun filterHomeSections(
+        sections: List<HomePage.Section>,
+        hideExplicit: Boolean,
+        hideVideo: Boolean,
+    ): List<HomePage.Section> {
+        return sections
+            .filterNot { it.title.contains("listen together", ignoreCase = true) }
+            .map { section ->
+                val filteredItems = deduplicateSectionItems(
+                    section.items.filterExplicit(hideExplicit).filterVideo(hideVideo)
+                )
+                section.copy(items = filteredItems)
+            }
+            .filter { it.items.isNotEmpty() }
+    }
+
+    private suspend fun loadAllAccountPlaylists(remoteOverride: List<PlaylistItem>? = null) {
+        val remoteLists = remoteOverride ?: run {
+            val cookie = context.dataStore.get(InnerTubeCookieKey, "")
+            if (cookie.isNotEmpty() && "SAPISID" in parseCookieString(cookie)) {
+                YouTube.library("FEmusic_liked_playlists").completed().getOrNull()
+                    ?.items
+                    ?.filterIsInstance<PlaylistItem>()
+                    .orEmpty()
+            } else {
+                emptyList()
+            }
+        }
+
+        val localPlaylists = runCatching { database.playlistsByCustomOrderAsc().first() }.getOrDefault(emptyList())
+        val seenIds = HashSet<String>()
+        val seenTitles = HashSet<String>()
+        val merged = mutableListOf<PlaylistItem>()
+
+        for (item in remoteLists) {
+            val normId = normalizePlaylistId(item.id)
+            if (normId.isEmpty() || normId == "SE" || normId == "LM") continue
+            val titleKey = "${item.title.trim().lowercase()}|${item.author?.name?.trim()?.lowercase().orEmpty()}"
+            if (seenIds.add(normId) && seenTitles.add(titleKey)) {
+                merged.add(item.copy(id = normId))
+            }
+        }
+
+        for (local in localPlaylists) {
+            val rawBrowseId = local.playlist.browseId ?: continue
+            val normId = normalizePlaylistId(rawBrowseId)
+            if (normId.isEmpty() || normId == "SE" || normId == "LM") continue
+            val titleKey = "${local.playlist.name.trim().lowercase()}|"
+            if (seenIds.add(normId) && seenTitles.add(titleKey)) {
+                merged.add(
+                    PlaylistItem(
+                        id = normId,
+                        title = local.playlist.name,
+                        author = null,
+                        songCountText = local.songCount.takeIf { it > 0 }?.let { "$it songs" },
+                        thumbnail = local.playlist.thumbnailUrl,
+                        playEndpoint = WatchEndpoint(playlistId = normId),
+                        shuffleEndpoint = null,
+                        radioEndpoint = null
+                    )
+                )
+            }
+        }
+
+        accountPlaylists.value = merged.takeIf { it.isNotEmpty() }
     }
 
     private suspend fun getQuickPicks(){
@@ -342,7 +423,17 @@ if (filled.size < targetSize) {
             }.forEach { it.join() }
         }
 
-        val uniqueCandidates = candidatePlaylists.distinctBy { it.id }.shuffled().take(5)
+        val existingAccountPlaylistIds = accountPlaylists.value.orEmpty()
+            .map { normalizePlaylistId(it.id) }
+            .toSet()
+        val seenCommunityTitles = HashSet<String>()
+        val uniqueCandidates = candidatePlaylists
+            .map { it.copy(id = normalizePlaylistId(it.id)) }
+            .filter { it.id.isNotEmpty() && it.id != "LM" && it.id != "SE" && it.id !in existingAccountPlaylistIds }
+            .distinctBy { it.id }
+            .filter { seenCommunityTitles.add(it.title.trim().lowercase()) }
+            .shuffled()
+            .take(5)
         val playlists = java.util.Collections.synchronizedList(mutableListOf<CommunityPlaylistItem>())
 
         kotlinx.coroutines.coroutineScope {
@@ -377,7 +468,10 @@ if (filled.size < targetSize) {
                 launch { getQuickPicks() }
                 launch { loadSpeedDialSongs() }
                 launch { forgottenFavorites.value = database.forgottenFavorites().first().shuffled().take(20) }
-                launch { getCommunityPlaylists() }
+                launch {
+                    loadAllAccountPlaylists()
+                    getCommunityPlaylists()
+                }
                 
                 launch {
                     val keepListeningSongs = database.mostPlayedSongs(fromTimeStamp, limit = 15, offset = 5)
@@ -395,9 +489,7 @@ if (filled.size < targetSize) {
                     YouTube.home().onSuccess { page ->
                         homePage.value = page.copy(
                             chips = filterHomeChips(page.chips),
-                            sections = page.sections.map { section ->
-                                section.copy(items = section.items.filterExplicit(hideExplicit).filterVideo(hideVideo))
-                            }
+                            sections = filterHomeSections(page.sections, hideExplicit, hideVideo)
                         )
                     }.onFailure { reportException(it) }
                 }
@@ -526,9 +618,7 @@ if (filled.size < targetSize) {
 
             homePage.value = nextSections.copy(
                 chips = homePage.value?.chips,
-                sections = (homePage.value?.sections.orEmpty() + nextSections.sections).map { section ->
-                    section.copy(items = section.items.filterExplicit(hideExplicit).filterVideo(hideVideo))
-                }
+                sections = filterHomeSections(homePage.value?.sections.orEmpty() + nextSections.sections, hideExplicit, hideVideo)
             )
             _isLoadingMore.value = false
         }
@@ -553,9 +643,7 @@ if (filled.size < targetSize) {
 
             homePage.value = nextSections.copy(
                 chips = homePage.value?.chips,
-                sections = nextSections.sections.map { section ->
-                    section.copy(items = section.items.filterExplicit(hideExplicit).filterVideo(hideVideo))
-                }
+                sections = filterHomeSections(nextSections.sections, hideExplicit, hideVideo)
             )
             selectedChip.value = chip
         }
@@ -588,12 +676,7 @@ if (filled.size < targetSize) {
                     }
 
                     launch {
-                        YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
-                            val lists = it.items.filterIsInstance<PlaylistItem>().filterNot { it.id == "SE" }
-                            accountPlaylists.value = lists
-                        }.onFailure {
-                            timber.log.Timber.w(it, "Failed to fetch playlists")
-                        }
+                        loadAllAccountPlaylists()
                     }
                 } else {
                     accountName.value = "Guest"
@@ -675,12 +758,7 @@ if (filled.size < targetSize) {
 
                             launch {
                                 try {
-                                    YouTube.library("FEmusic_liked_playlists").completed().onSuccess {
-                                        val lists = it.items.filterIsInstance<PlaylistItem>().filterNot { it.id == "SE" }
-                                        accountPlaylists.value = lists
-                                    }.onFailure { e ->
-                                        timber.log.Timber.w(e, "Failed to fetch account playlists")
-                                    }
+                                    loadAllAccountPlaylists()
                                 } catch (e: Exception) {
                                     timber.log.Timber.e(e, "Exception fetching account playlists")
                                 }
