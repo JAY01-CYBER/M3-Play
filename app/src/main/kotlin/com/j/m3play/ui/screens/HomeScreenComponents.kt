@@ -39,6 +39,7 @@ import androidx.compose.ui.res.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.util.lerp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -77,6 +78,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.min
+import kotlin.math.absoluteValue
 import kotlin.random.Random
 
 // ==========================================
@@ -110,7 +112,7 @@ fun YTPremiumDiscoverCard(
         is ArtistItem -> "Artist"
         else -> ""
     }
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -136,85 +138,83 @@ fun YTPremiumDiscoverCard(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.26f),
-                        0.42f to Color.Transparent,
-                        0.72f to Color.Black.copy(alpha = 0.68f),
+                        0.0f to Color.Black.copy(alpha = 0.25f),
+                        0.40f to Color.Transparent,
+                        0.70f to Color.Black.copy(alpha = 0.68f),
                         1.0f to Color.Black.copy(alpha = 0.92f)
                     )
                 )
         )
 
-        if (maxWidth > 180.dp) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
-                    ) {
-                        Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
-                    }
-
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                painter = painterResource(if (isActive && isPlaying) R.drawable.pause else R.drawable.play),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .padding(start = if (isActive && isPlaying) 0.dp else 2.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                    )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            painter = painterResource(if (isActive && isPlaying) R.drawable.pause else R.drawable.play),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .padding(start = if (isActive && isPlaying) 0.dp else 2.dp)
                         )
                     }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (subtitle.isNotBlank()) {
                     Text(
-                        text = if (song != null) "Discover more like ${song.artists.firstOrNull()?.name ?: song.title}"
-                        else "Recommended for your taste",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.86f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                Text(
+                    text = if (song != null) "Discover more like ${song.artists.firstOrNull()?.name ?: song.title}"
+                    else "Recommended for your taste",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -1539,51 +1539,93 @@ fun HomePageSectionContent(
         isDailyDiscoverSection -> {
             val discoverItems = section.items.distinctBy { it.id }
             if (discoverItems.isNotEmpty()) {
-                val carouselState = rememberCarouselState { discoverItems.size }
-                HorizontalMultiBrowseCarousel(
-                    state = carouselState,
-                    preferredItemWidth = 280.dp,
-                    itemSpacing = 12.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = modifier
-                        .fillMaxWidth()
-                        .height(236.dp)
-                ) { index ->
-                    val item = discoverItems[index]
-                    val isItemActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id)
-                    YTPremiumDiscoverCard(
-                        item = item,
-                        isActive = isItemActive,
-                        isPlaying = isPlaying,
-                        onClick = {
-                            when (item) {
-                                is SongItem -> playerConnection.playQueue(YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
-                                is AlbumItem -> navController.navigate("album/${item.id}")
-                                is ArtistItem -> navController.navigate("artist/${item.id}")
-                                is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
-                                else -> {}
-                            }
-                        },
-                        onLongClick = {
-                            menuState.show {
+                val pagerState = rememberPagerState(pageCount = { discoverItems.size })
+                Column(modifier = modifier.fillMaxWidth()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        contentPadding = PaddingValues(start = 16.dp, end = 64.dp),
+                        pageSpacing = 12.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(236.dp)
+                    ) { page ->
+                        val item = discoverItems[page]
+                        val isItemActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id)
+                        val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                            .absoluteValue
+                            .coerceIn(0f, 1f)
+                        val cardScaleY = lerp(1f, 0.90f, pageOffset)
+                        val cardAlpha = lerp(1f, 0.80f, pageOffset)
+
+                        YTPremiumDiscoverCard(
+                            item = item,
+                            isActive = isItemActive,
+                            isPlaying = isPlaying,
+                            onClick = {
                                 when (item) {
-                                    is SongItem -> YouTubeSongMenu(song = item, navController = navController, onDismiss = menuState::dismiss)
-                                    is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
-                                    is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
-                                    is PlaylistItem -> YouTubePlaylistMenu(playlist = item, coroutineScope = scope, onDismiss = menuState::dismiss)
+                                    is SongItem -> playerConnection.playQueue(YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
+                                    is AlbumItem -> navController.navigate("album/${item.id}")
+                                    is ArtistItem -> navController.navigate("artist/${item.id}")
+                                    is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
                                     else -> {}
                                 }
+                            },
+                            onLongClick = {
+                                menuState.show {
+                                    when (item) {
+                                        is SongItem -> YouTubeSongMenu(song = item, navController = navController, onDismiss = menuState::dismiss)
+                                        is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
+                                        is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
+                                        is PlaylistItem -> YouTubePlaylistMenu(playlist = item, coroutineScope = scope, onDismiss = menuState::dismiss)
+                                        else -> {}
+                                    }
+                                }
+                            },
+                            navController = navController,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleY = cardScaleY
+                                    alpha = cardAlpha
+                                }
+                                .clip(RoundedCornerShape(28.dp))
+                                .border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                                    RoundedCornerShape(28.dp)
+                                )
+                        )
+                    }
+
+                    if (discoverItems.size > 1) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val visibleDots = min(discoverItems.size, 8)
+                            val activeDot = pagerState.currentPage % visibleDots
+                            repeat(visibleDots) { dotIndex ->
+                                val isSelected = dotIndex == activeDot
+                                val dotWidth by animateDpAsState(
+                                    targetValue = if (isSelected) 22.dp else 7.dp,
+                                    animationSpec = spring(dampingRatio = 0.75f, stiffness = 400f),
+                                    label = "discover_dot_width"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .padding(horizontal = 3.dp)
+                                        .height(7.dp)
+                                        .width(dotWidth)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isSelected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                        )
+                                )
                             }
-                        },
-                        navController = navController,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .maskClip(RoundedCornerShape(28.dp))
-                            .maskBorder(
-                                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
-                                RoundedCornerShape(28.dp)
-                            )
-                    )
+                        }
+                    }
                 }
             }
         }
