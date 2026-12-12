@@ -461,14 +461,6 @@ fun AppearanceSettings(
                             description = { Text(miniPlayerBackground.name) },
                             onClick = { showMiniPlayerBackgroundDialog = true }
                         ))
-                        if (playerBackground == PlayerBackgroundStyle.CUSTOM) {
-                            add(Material3SettingsItem(
-                                icon = painterResource(R.drawable.image),
-                                title = { Text(stringResource(R.string.customized_background)) },
-                                showChevron = true,
-                                onClick = { navController.navigate("customize_background") }
-                            ))
-                        }
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.hide_image),
                             title = { Text(stringResource(R.string.hide_player_thumbnail)) },

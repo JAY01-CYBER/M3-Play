@@ -451,15 +451,11 @@ enum class PlayerDesignStyle {
 enum class PlayerBackgroundStyle {
     DEFAULT,
     GRADIENT,
-    CUSTOM,
     BLUR,
-    BREATHING_BLUR,
     GALAXY_BLUR,
     COLORING,
-    BLUR_GRADIENT,
     GLOW,
     GLOW_ANIMATED,
-    APPLE_MUSIC,
     LIVE_MESH,
     LIQUID_GLASS
 }
