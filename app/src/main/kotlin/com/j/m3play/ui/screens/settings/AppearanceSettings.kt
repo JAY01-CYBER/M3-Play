@@ -193,7 +193,8 @@ fun AppearanceSettings(
             title = stringResource(R.string.player_background_style),
             current = playerBackground,
             values = PlayerBackgroundStyle.values().toList(),
-            valueText = { it.name }
+            valueText = { playerBackgroundStyleLabel(it) },
+            valueDescription = { playerBackgroundStyleDescription(it) }
         )
     }
     
@@ -204,7 +205,8 @@ fun AppearanceSettings(
             title = "Mini player background style",
             current = miniPlayerBackground,
             values = PlayerBackgroundStyle.values().toList(),
-            valueText = { it.name }
+            valueText = { playerBackgroundStyleLabel(it) },
+            valueDescription = { playerBackgroundStyleDescription(it) }
         )
     }
 
@@ -452,13 +454,13 @@ fun AppearanceSettings(
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.gradient),
                             title = { Text(stringResource(R.string.player_background_style)) },
-                            description = { Text(playerBackground.name) },
+                            description = { Text(playerBackgroundStyleLabel(playerBackground)) },
                             onClick = { showPlayerBackgroundDialog = true }
                         ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.gradient),
                             title = { Text("Mini player background style") },
-                            description = { Text(miniPlayerBackground.name) },
+                            description = { Text(playerBackgroundStyleLabel(miniPlayerBackground)) },
                             onClick = { showMiniPlayerBackgroundDialog = true }
                         ))
                         add(Material3SettingsItem(
@@ -666,3 +668,27 @@ enum class DarkMode { ON, OFF, AUTO }
 enum class NavigationTab { HOME, SEARCH, LIBRARY }
 enum class LyricsPosition { LEFT, CENTER, RIGHT }
 enum class PlayerTextAlignment { SIDED, CENTER }
+
+private fun playerBackgroundStyleLabel(style: PlayerBackgroundStyle): String = when (style) {
+    PlayerBackgroundStyle.DEFAULT -> "Default"
+    PlayerBackgroundStyle.GRADIENT -> "Gradient"
+    PlayerBackgroundStyle.BLUR -> "Blur"
+    PlayerBackgroundStyle.GALAXY_BLUR -> "Galaxy Blur"
+    PlayerBackgroundStyle.COLORING -> "Coloring"
+    PlayerBackgroundStyle.GLOW -> "Glow"
+    PlayerBackgroundStyle.GLOW_ANIMATED -> "Animated Glow"
+    PlayerBackgroundStyle.LIVE_MESH -> "Live Mesh"
+    PlayerBackgroundStyle.LIQUID_GLASS -> "Liquid Glass"
+}
+
+private fun playerBackgroundStyleDescription(style: PlayerBackgroundStyle): String = when (style) {
+    PlayerBackgroundStyle.DEFAULT -> "Clean surface matching your active theme"
+    PlayerBackgroundStyle.GRADIENT -> "Smooth vertical blend from album artwork colors"
+    PlayerBackgroundStyle.BLUR -> "Soft frosted album artwork backdrop"
+    PlayerBackgroundStyle.GALAXY_BLUR -> "Deep starry sky with subtle ambient glow"
+    PlayerBackgroundStyle.COLORING -> "Rich adaptive color wash from the cover art"
+    PlayerBackgroundStyle.GLOW -> "Layered radial color aura behind controls"
+    PlayerBackgroundStyle.GLOW_ANIMATED -> "Slowly drifting multi-point color glow"
+    PlayerBackgroundStyle.LIVE_MESH -> "Saturated rotating fluid artwork mesh"
+    PlayerBackgroundStyle.LIQUID_GLASS -> "Translucent refractive glass backdrop"
+}
