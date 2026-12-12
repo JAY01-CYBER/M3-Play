@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -187,28 +189,30 @@ fun MusicTogetherScreen(
 
     if (confirmKickParticipantId != null) {
         val name = hostingOnline?.roomState?.participants?.firstOrNull { it.id == confirmKickParticipantId }?.name
-        AlertDialog(
-            onDismissRequest = { confirmKickParticipantId = null },
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Kick Participant") },
-            text = { Text("Are you sure you want to kick ${name ?: "this user"}?") },
-            confirmButton = { Button(onClick = { playerConnection?.service?.kickTogetherParticipant(confirmKickParticipantId!!); confirmKickParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Kick") } },
-            dismissButton = { TextButton(onClick = { confirmKickParticipantId = null }) { Text("Cancel") } }
-        )
+        ExpressiveBottomSheet(onDismiss = { confirmKickParticipantId = null }) {
+            Text("Kick Participant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text("Are you sure you want to kick ${name ?: "this user"}?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TextButton(onClick = { confirmKickParticipantId = null }) { Text("Cancel") }
+                Button(onClick = { playerConnection?.service?.kickTogetherParticipant(confirmKickParticipantId!!); confirmKickParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Kick") }
+            }
+        }
     }
 
     if (confirmBanParticipantId != null) {
         val name = hostingOnline?.roomState?.participants?.firstOrNull { it.id == confirmBanParticipantId }?.name
-        AlertDialog(
-            onDismissRequest = { confirmBanParticipantId = null },
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Ban Participant") },
-            text = { Text("Are you sure you want to ban ${name ?: "this user"}?") },
-            confirmButton = { Button(onClick = { playerConnection?.service?.banTogetherParticipant(confirmBanParticipantId!!); confirmBanParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Ban") } },
-            dismissButton = { TextButton(onClick = { confirmBanParticipantId = null }) { Text("Cancel") } }
-        )
+        ExpressiveBottomSheet(onDismiss = { confirmBanParticipantId = null }) {
+            Text("Ban Participant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text("Are you sure you want to ban ${name ?: "this user"}?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TextButton(onClick = { confirmBanParticipantId = null }) { Text("Cancel") }
+                Button(onClick = { playerConnection?.service?.banTogetherParticipant(confirmBanParticipantId!!); confirmBanParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Ban") }
+            }
+        }
     }
 
     val topBarHazeState = rememberHazeState()
@@ -404,12 +408,10 @@ fun MusicTogetherScreen(
 @Composable
 fun WelcomeDialog(onGotIt: (Boolean) -> Unit, onDismiss: () -> Unit) {
     var dontShowAgain by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text(text = "Music Together", fontWeight = FontWeight.Bold) },
-        text = {
+    ExpressiveBottomSheet(onDismiss = onDismiss) {
+        Text(text = "Music Together", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Listen to music synchronously with your friends across different devices in real-time.")
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { dontShowAgain = !dontShowAgain }) {
@@ -417,9 +419,12 @@ fun WelcomeDialog(onGotIt: (Boolean) -> Unit, onDismiss: () -> Unit) {
                     Text("Don't show this again")
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { onGotIt(dontShowAgain) }) { Text("Got it") } }
-    )
+        
+        Spacer(Modifier.height(20.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(onClick = { onGotIt(dontShowAgain) }) { Text("Got it") }
+        }
+    }
 }
 
 @Composable

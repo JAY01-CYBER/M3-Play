@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -106,17 +108,17 @@ fun LastFMSettings(
         var tempUsername by rememberSaveable { mutableStateOf("") }
         var tempPassword by rememberSaveable { mutableStateOf("") }
 
-        AlertDialog(
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            onDismissRequest = { 
+        ExpressiveBottomSheet(
+            onDismiss = {
                 if (!isLoggingIn) {
                     showLoginDialog = false
                     loginError = null
                 }
-            },
-            title = { Text(stringResource(R.string.login), fontWeight = FontWeight.Bold) },
-            text = {
+            }
+        ) {
+            Text(stringResource(R.string.login), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(16.dp))
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = tempUsername,
@@ -148,8 +150,15 @@ fun LastFMSettings(
                         }
                     }
                 }
-            },
-            confirmButton = {
+            
+            Spacer(Modifier.height(20.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+
+                TextButton(onClick = { showLoginDialog = false; loginError = null }, enabled = !isLoggingIn) {
+                    Text(stringResource(R.string.cancel))
+                }
+            
+
                 TextButton(
                     onClick = {
                         if (tempUsername.isBlank() || tempPassword.isBlank()) { loginError = "Please enter username and password"; return@TextButton }
@@ -176,13 +185,9 @@ fun LastFMSettings(
                     },
                     enabled = !isLoggingIn && tempUsername.isNotBlank() && tempPassword.isNotBlank()
                 ) { Text(stringResource(R.string.login), fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLoginDialog = false; loginError = null }, enabled = !isLoggingIn) {
-                    Text(stringResource(R.string.cancel))
-                }
+            
             }
-        )
+        }
     }
 
     val topBarHazeState = rememberHazeState()
@@ -264,55 +269,58 @@ fun LastFMSettings(
                 var showMinTrackDurationDialog by rememberSaveable { mutableStateOf(false) }
                 if (showMinTrackDurationDialog) {
                     var tempMinTrackDuration by remember { mutableIntStateOf(minTrackDuration) }
-                    AlertDialog(
-                        shape = RoundedCornerShape(32.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        onDismissRequest = { showMinTrackDurationDialog = false },
-                        title = { Text(stringResource(R.string.scrobble_min_track_duration)) },
-                        text = {
+                    ExpressiveBottomSheet(onDismiss = { showMinTrackDurationDialog = false }) {
+                        Text(stringResource(R.string.scrobble_min_track_duration), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                                 Text(text = "${tempMinTrackDuration}s", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
                                 M3PlaySlider(value = tempMinTrackDuration.toFloat(), onValueChange = { tempMinTrackDuration = it.toInt() }, valueRange = 10f..60f, modifier = Modifier.fillMaxWidth())
                             }
-                        },
-                        confirmButton = { TextButton(onClick = { onMinTrackDurationChange(tempMinTrackDuration); showMinTrackDurationDialog = false }) { Text(stringResource(android.R.string.ok)) } },
-                    )
+                        
+                        Spacer(Modifier.height(16.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Button(onClick = { onMinTrackDurationChange(tempMinTrackDuration); showMinTrackDurationDialog = false }) { Text(stringResource(android.R.string.ok)) }
+                        }
+                    }
                 }
 
                 var showScrobbleDelayPercentDialog by rememberSaveable { mutableStateOf(false) }
                 if (showScrobbleDelayPercentDialog) {
                     var tempScrobbleDelayPercent by remember { mutableFloatStateOf(scrobbleDelayPercent) }
-                    AlertDialog(
-                        shape = RoundedCornerShape(32.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        onDismissRequest = { showScrobbleDelayPercentDialog = false },
-                        title = { Text(stringResource(R.string.scrobble_delay_percent)) },
-                        text = {
+                    ExpressiveBottomSheet(onDismiss = { showScrobbleDelayPercentDialog = false }) {
+                        Text(stringResource(R.string.scrobble_delay_percent), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                                 Text(text = "${(tempScrobbleDelayPercent * 100).roundToInt()}%", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
                                 M3PlaySlider(value = tempScrobbleDelayPercent, onValueChange = { tempScrobbleDelayPercent = it }, valueRange = 0.3f..0.95f, modifier = Modifier.fillMaxWidth())
                             }
-                        },
-                        confirmButton = { TextButton(onClick = { onScrobbleDelayPercentChange(tempScrobbleDelayPercent); showScrobbleDelayPercentDialog = false }) { Text(stringResource(android.R.string.ok)) } },
-                    )
+                        
+                        Spacer(Modifier.height(16.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Button(onClick = { onScrobbleDelayPercentChange(tempScrobbleDelayPercent); showScrobbleDelayPercentDialog = false }) { Text(stringResource(android.R.string.ok)) }
+                        }
+                    }
                 }
 
                 var showScrobbleDelaySecondsDialog by rememberSaveable { mutableStateOf(false) }
                 if (showScrobbleDelaySecondsDialog) {
                     var tempScrobbleDelaySeconds by remember { mutableIntStateOf(scrobbleDelaySeconds) }
-                    AlertDialog(
-                        shape = RoundedCornerShape(32.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        onDismissRequest = { showScrobbleDelaySecondsDialog = false },
-                        title = { Text(stringResource(R.string.scrobble_delay_minutes)) },
-                        text = {
+                    ExpressiveBottomSheet(onDismiss = { showScrobbleDelaySecondsDialog = false }) {
+                        Text(stringResource(R.string.scrobble_delay_minutes), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                                 Text(text = "${tempScrobbleDelaySeconds}s", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
                                 M3PlaySlider(value = tempScrobbleDelaySeconds.toFloat(), onValueChange = { tempScrobbleDelaySeconds = it.toInt() }, valueRange = 30f..360f, modifier = Modifier.fillMaxWidth())
                             }
-                        },
-                        confirmButton = { TextButton(onClick = { onScrobbleDelaySecondsChange(tempScrobbleDelaySeconds); showScrobbleDelaySecondsDialog = false }) { Text(stringResource(android.R.string.ok)) } },
-                    )
+                        
+                        Spacer(Modifier.height(16.dp))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            Button(onClick = { onScrobbleDelaySecondsChange(tempScrobbleDelaySeconds); showScrobbleDelaySecondsDialog = false }) { Text(stringResource(android.R.string.ok)) }
+                        }
+                    }
                 }
 
                 Material3SettingsGroup(

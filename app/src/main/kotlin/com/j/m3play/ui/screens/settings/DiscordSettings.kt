@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -115,22 +117,19 @@ fun DiscordSettings(
     var showStateSourceDialog by remember { mutableStateOf(false) }
 
     if (showLogoutConfirm) {
-        AlertDialog(
-            onDismissRequest = { showLogoutConfirm = false },
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(stringResource(R.string.logout_confirm_title), fontWeight = FontWeight.Bold) },
-            text = { Text(stringResource(R.string.logout_confirm_message)) },
-            confirmButton = {
-                TextButton(onClick = {
+        ExpressiveBottomSheet(onDismiss = { showLogoutConfirm = false }) {
+            Text(stringResource(R.string.logout_confirm_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.logout_confirm_message), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TextButton(onClick = { showLogoutConfirm = false }) { Text(stringResource(R.string.logout_confirm_no)) }
+                Button(onClick = {
                     discordName = ""; discordToken = ""; discordUsername = ""
                     showLogoutConfirm = false
                 }) { Text(stringResource(R.string.logout_confirm_yes)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) { Text(stringResource(R.string.logout_confirm_no)) }
             }
-        )
+        }
     }
 
     if (showActivityStatusDialog) {

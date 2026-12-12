@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -180,14 +182,15 @@ fun ThemeCreatorScreen(navController: NavController) {
     }
 
     if (showImportErrorDialog) {
-        AlertDialog(
-            onDismissRequest = { showImportErrorDialog = false },
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            confirmButton = { TextButton(onClick = { showImportErrorDialog = false }) { Text(text = stringResource(android.R.string.ok)) } },
-            title = { Text(text = stringResource(R.string.theme_import_failed_title)) },
-            text = { Text(text = if (importErrorText.isBlank()) stringResource(R.string.theme_import_failed) else importErrorText, style = MaterialTheme.typography.bodySmall) }
-        )
+        ExpressiveBottomSheet(onDismiss = { showImportErrorDialog = false }) {
+            Text(text = stringResource(R.string.theme_import_failed_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(text = if (importErrorText.isBlank()) stringResource(R.string.theme_import_failed) else importErrorText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(onClick = { showImportErrorDialog = false }) { Text(text = stringResource(android.R.string.ok)) }
+            }
+        }
     }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()

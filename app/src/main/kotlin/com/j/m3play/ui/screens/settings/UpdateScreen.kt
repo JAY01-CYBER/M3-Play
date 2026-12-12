@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -110,13 +112,14 @@ fun UpdateScreen(
     LaunchedEffect(Unit) { checkForUpdate() }
 
     if (showNotificationDialog) {
-        AlertDialog(
-            onDismissRequest = { showNotificationDialog = false },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(text = "Enable Notifications", fontWeight = FontWeight.Bold) },
-            text = { Text("M3Play can periodically check GitHub for stable releases and notify you when a newer version exists.") },
-            confirmButton = {
+        ExpressiveBottomSheet(onDismiss = { showNotificationDialog = false }) {
+            Text(text = "Enable Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text("M3Play can periodically check GitHub for stable releases and notify you when a newer version exists.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TextButton(onClick = { showNotificationDialog = false }) { Text("Cancel") }
+
                 TextButton(
                     onClick = {
                         showNotificationDialog = false
@@ -128,9 +131,9 @@ fun UpdateScreen(
                         }
                     }
                 ) { Text("Enable") }
-            },
-            dismissButton = { TextButton(onClick = { showNotificationDialog = false }) { Text("Cancel") } }
-        )
+            
+            }
+        }
     }
 
     val hasUpdate = latestVersion?.let { Updater.isUpdateAvailable(it, BuildConfig.VERSION_NAME) } == true

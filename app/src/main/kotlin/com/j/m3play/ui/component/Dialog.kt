@@ -15,6 +15,10 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+
 import androidx.compose.ui.graphics.luminance
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.blur.materials.HazeMaterials
@@ -103,6 +107,46 @@ import com.j.m3play.ui.screens.settings.AccountSettings
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExpressiveBottomSheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    skipPartiallyExpanded: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BottomSheetDefaults.DragHandle(
+                    width = 40.dp,
+                    height = 4.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            content = content
+        )
+    }
+}
+
 @Composable
 fun DefaultDialog(
     onDismiss: () -> Unit,
@@ -114,82 +158,64 @@ fun DefaultDialog(
     contentScrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-                .imePadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.Center,
+        val bodyModifier =
+            if (contentScrollable) {
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+            }
+
+        Column(
+            horizontalAlignment = horizontalAlignment,
+            modifier = bodyModifier.fillMaxWidth(),
         ) {
-            Surface(
-                modifier = Modifier.heightIn(max = maxHeight),
-                shape = AlertDialogDefaults.shape,
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
-            ) {
-                Column(
-                    modifier = modifier.padding(24.dp),
-                ) {
-                    val bodyModifier =
-                        if (contentScrollable) {
-                            Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
-                        } else {
-                            Modifier
-                        }
-
-                    Column(
-                        horizontalAlignment = horizontalAlignment,
-                        modifier = bodyModifier,
+            if (icon != null) {
+                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.iconContentColor) {
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally)
                     ) {
-                        if (icon != null) {
-                            CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.iconContentColor) {
-                                Box(
-                                    Modifier.align(Alignment.CenterHorizontally)
-                                ) {
-                                    icon()
-                                }
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-                        }
-                        if (title != null) {
-                            CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
-                                ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
-                                    Box(
-                                        Modifier.align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally)
-                                    ) {
-                                        title()
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-                        }
-
-                        content()
+                        icon()
                     }
+                }
 
-                    if (buttons != null) {
-                        Spacer(Modifier.height(24.dp))
-
-                        Row(
-                            modifier = Modifier.align(Alignment.End)
+                Spacer(Modifier.height(16.dp))
+            }
+            if (title != null) {
+                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
+                    ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                        Box(
+                            Modifier.align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally)
                         ) {
-                            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-                                ProvideTextStyle(
-                                    value = MaterialTheme.typography.labelLarge
-                                ) {
-                                    buttons()
-                                }
-                            }
+                            title()
                         }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+            }
+
+            content()
+        }
+
+        if (buttons != null) {
+            Spacer(Modifier.height(24.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    ProvideTextStyle(
+                        value = MaterialTheme.typography.labelLarge
+                    ) {
+                        buttons()
                     }
                 }
             }
@@ -349,23 +375,16 @@ fun ListDialog(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
     ) {
-        Surface(
-            modifier = Modifier.padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = modifier.padding(vertical = 24.dp),
-            ) {
-                LazyColumn(content = content)
-            }
-        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp),
+            content = content
+        )
     }
 }
 
