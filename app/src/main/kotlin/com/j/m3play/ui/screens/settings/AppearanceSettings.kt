@@ -191,8 +191,8 @@ fun AppearanceSettings(
             onDismiss = { showPlayerBackgroundDialog = false },
             onSelect = { onPlayerBackgroundChange(it); showPlayerBackgroundDialog = false },
             title = stringResource(R.string.player_background_style),
-            current = playerBackground,
-            values = PlayerBackgroundStyle.values().toList(),
+            current = (playerBackground.takeUnless { it == PlayerBackgroundStyle.LIQUID_GLASS } ?: PlayerBackgroundStyle.DEFAULT),
+            values = PlayerBackgroundStyle.values().filter { it != PlayerBackgroundStyle.LIQUID_GLASS },
             valueText = { playerBackgroundStyleLabel(it) },
             valueDescription = { playerBackgroundStyleDescription(it) }
         )
@@ -454,7 +454,7 @@ fun AppearanceSettings(
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.gradient),
                             title = { Text(stringResource(R.string.player_background_style)) },
-                            description = { Text(playerBackgroundStyleLabel(playerBackground)) },
+                            description = { Text(playerBackgroundStyleLabel(playerBackground.takeUnless { it == PlayerBackgroundStyle.LIQUID_GLASS } ?: PlayerBackgroundStyle.DEFAULT)) },
                             onClick = { showPlayerBackgroundDialog = true }
                         ))
                         add(Material3SettingsItem(

@@ -111,7 +111,8 @@ fun LyricsV2(
     val (romanizeHindiPref) = rememberPreference(LyricsRomanizeHindiKey, defaultValue = true)
     val (translateLyricsPref) = rememberPreference(TranslateLyricsKey, defaultValue = true)
     M3PlayPhoneticProvider.enableDevanagari = romanizeHindiPref
-    val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val rawPlayerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
     val textColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
         MaterialTheme.colorScheme.onBackground
     } else Color.White
