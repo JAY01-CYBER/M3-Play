@@ -510,9 +510,7 @@ fun BottomSheetPlayer(
             PlayerBackgroundStyle.COLORING,
             PlayerBackgroundStyle.GLOW,
             PlayerBackgroundStyle.GLOW_ANIMATED,
-            PlayerBackgroundStyle.CUSTOM,
             PlayerBackgroundStyle.BLUR,
-            PlayerBackgroundStyle.BREATHING_BLUR,
             PlayerBackgroundStyle.GALAXY_BLUR -> Color.White
             else -> Color.White
         }
@@ -524,9 +522,7 @@ fun BottomSheetPlayer(
             PlayerBackgroundStyle.COLORING,
             PlayerBackgroundStyle.GLOW,
             PlayerBackgroundStyle.GLOW_ANIMATED,
-            PlayerBackgroundStyle.CUSTOM,
             PlayerBackgroundStyle.BLUR,
-            PlayerBackgroundStyle.BREATHING_BLUR,
             PlayerBackgroundStyle.GALAXY_BLUR -> Color.Black
             else -> Color.Black
         }

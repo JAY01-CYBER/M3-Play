@@ -2691,54 +2691,6 @@ fun PlayerBackground(
                 }
             }
             
-            PlayerBackgroundStyle.BREATHING_BLUR -> {
-                AnimatedContent(
-                    targetState = mediaMetadata?.thumbnailUrl,
-                    transitionSpec = {
-                        fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
-                    },
-                    label = "BreathingBlur"
-                ) { thumbnailUrl ->
-                    if (thumbnailUrl != null) {
-                        val infiniteTransition = rememberInfiniteTransition(label = "breathe")
-                        val scale by infiniteTransition.animateFloat(
-                            initialValue = 1.0f,
-                            targetValue = 1.25f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(10000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "scale_anim"
-                        )
-
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(thumbnailUrl)
-                                    .size(if (blurEnabled) 100 else 600)
-                                    .allowHardware(false)
-                                    .build(),
-                                contentDescription = "Breathing Blur Background",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { 
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .let { if (disableBlur) it else it.appBlur(radius = 100.dp) }
-                            )
-                            
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.4f))
-                            )
-                        }
-                    }
-                }
-            }
-
             PlayerBackgroundStyle.GALAXY_BLUR -> {
                 val nightSkyColors = if (galaxyColors.isNotEmpty()) {
                     listOf(
@@ -2822,49 +2774,6 @@ fun PlayerBackground(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(Color.Black.copy(alpha = 0.25f))
-                            )
-                        }
-                    }
-                }
-            }
-
-            PlayerBackgroundStyle.CUSTOM -> {
-                AnimatedContent(
-                    targetState = playerCustomImageUri,
-                    transitionSpec = {
-                        fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
-                    },
-                    label = ""
-                ) { uri ->
-                    if (uri.isNotBlank()) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            val blurPx = playerCustomBlur
-                            val contrastVal = playerCustomContrast
-                            val brightnessVal = playerCustomBrightness
-
-                            val t = (1f - contrastVal) * 128f + (brightnessVal - 1f) * 255f
-                            val matrix = floatArrayOf(
-                                contrastVal, 0f, 0f, 0f, t,
-                                0f, contrastVal, 0f, 0f, t,
-                                0f, 0f, contrastVal, 0f, t,
-                                0f, 0f, 0f, 1f, 0f,
-                            )
-
-                            val cm = ColorMatrix(matrix)
-
-                            AsyncImage(
-                                model = Uri.parse(uri),
-                                contentDescription = "Custom background",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().let {
-                                    if (disableBlur) it else it.appBlur(radius = blurPx.dp)
-                                },
-                                colorFilter = ColorFilter.colorMatrix(cm)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.4f))
                             )
                         }
                     }

@@ -271,7 +271,6 @@ fun LyricsScreen(
         PlayerBackgroundStyle.COLORING -> Color.White
         PlayerBackgroundStyle.GLOW -> Color.White
         PlayerBackgroundStyle.GLOW_ANIMATED -> Color.White
-        PlayerBackgroundStyle.CUSTOM -> Color.White
         else -> Color.White
     }
 
@@ -281,7 +280,6 @@ fun LyricsScreen(
         PlayerBackgroundStyle.COLORING -> Color.Black
         PlayerBackgroundStyle.GLOW -> Color.Black
         PlayerBackgroundStyle.GLOW_ANIMATED -> Color.Black
-        PlayerBackgroundStyle.CUSTOM -> Color.Black
         else -> Color.Black
     }
 

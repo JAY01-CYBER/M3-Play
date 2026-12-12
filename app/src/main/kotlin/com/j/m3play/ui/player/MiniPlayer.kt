@@ -1305,42 +1305,6 @@ fun MiniPlayerBackgroundLayer(
                 )
             }
         }
-        PlayerBackgroundStyle.BREATHING_BLUR -> {
-            val infiniteTransition = rememberInfiniteTransition(label = "breathe")
-            val scale by infiniteTransition.animateFloat(
-                initialValue = 1.0f,
-                targetValue = 1.25f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(10000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "scale_anim"
-            )
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(mediaMetadata?.thumbnailUrl)
-                        .size(100, 100)
-                        .allowHardware(false)
-                        .build(),
-                    contentDescription = "Breathing Blur Background",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .appBlur(radius = 100.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.4f))
-                )
-            }
-        }
         PlayerBackgroundStyle.BLUR -> {
             AsyncImage(
                 model = ImageRequest.Builder(context)
@@ -1354,50 +1318,6 @@ fun MiniPlayerBackgroundLayer(
                 modifier = Modifier.fillMaxSize().appBlur(100.dp)
             )
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
-        }
-        PlayerBackgroundStyle.BLUR_GRADIENT -> {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(mediaMetadata?.thumbnailUrl)
-                    .size(100, 100)
-                    .crossfade(true)
-                    .allowHardware(false)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().appBlur(100.dp)
-            )
-            Box(modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.0f to Color.Black.copy(alpha = 0.6f),
-                    0.4f to Color.Black.copy(alpha = 0.3f),
-                    1.0f to Color.Black.copy(alpha = 0.7f)
-                )
-            ))
-        }
-        PlayerBackgroundStyle.APPLE_MUSIC -> {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(mediaMetadata?.thumbnailUrl)
-                    .size(128, 128)
-                    .allowHardware(false)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().appBlur(150.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.05f),
-                                Color.Black.copy(alpha = 0.65f)
-                            )
-                        )
-                    )
-            )
         }
         PlayerBackgroundStyle.LIVE_MESH -> {
             val infiniteTransition = rememberInfiniteTransition(label = "liveMesh")
