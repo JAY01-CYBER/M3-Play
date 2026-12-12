@@ -161,6 +161,13 @@ fun HomeScreen(
     val keepListening by viewModel.keepListening.collectAsState()
     val communityPlaylists by viewModel.communityPlaylists.collectAsState(initial = emptyList())
     val homePage by viewModel.homePage.collectAsState()
+    val fallbackYtQuickPicks = remember(homePage) {
+        val sections = homePage?.sections.orEmpty()
+        val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
+        val primarySongs = ytQuickSection?.items?.filterIsInstance<SongItem>().orEmpty()
+        val extraSongs = sections.flatMap { it.items }.filterIsInstance<SongItem>()
+        (primarySongs + extraSongs).distinctBy { it.id }.take(20)
+    }
     val selectedChip by viewModel.selectedChip.collectAsState()
 
     val isLoading: Boolean by viewModel.isLoading.collectAsState()
@@ -286,13 +293,6 @@ fun HomeScreen(
                     }
 
                     val localQuickPicks = quickPicks.orEmpty().distinctBy { it.id }
-                    val fallbackYtQuickPicks = remember(homePage) {
-                        val sections = homePage?.sections.orEmpty()
-                        val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
-                        val primarySongs = ytQuickSection?.items?.filterIsInstance<SongItem>().orEmpty()
-                        val extraSongs = sections.flatMap { it.items }.filterIsInstance<SongItem>()
-                        (primarySongs + extraSongs).distinctBy { it.id }.take(20)
-                    }
 
                     if (localQuickPicks.isNotEmpty() || fallbackYtQuickPicks.isNotEmpty()) {
                         item(key = "quick_picks_title", contentType = "title") {
