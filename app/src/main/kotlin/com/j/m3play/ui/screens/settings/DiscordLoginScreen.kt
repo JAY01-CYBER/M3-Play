@@ -28,6 +28,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -102,8 +104,8 @@ fun DiscordLoginScreen(navController: NavController) {
     ) { padding ->
         AndroidView(
             modifier = Modifier
-                .padding(padding)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
+                .padding(top = padding.calculateTopPadding())
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
                 .fillMaxSize(),
             factory = { context ->
                 WebView(context).apply {
