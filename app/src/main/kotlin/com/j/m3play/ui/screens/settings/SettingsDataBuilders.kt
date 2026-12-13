@@ -61,14 +61,6 @@ fun buildSettingsGroups(
                     onClick = { resetSearch(); navController.navigate("settings/player") },
                 ),
                 SettingsItem(
-                    icon = painterResource(R.drawable.play),
-                    title = "Audio engine logs",
-                    subtitle = "Native playback diagnostics",
-                    accentColor = MaterialTheme.colorScheme.tertiary,
-                    keywords = listOf("audio logs", "glossy", "native", "ffmpeg", "oboe", "diagnostics", "debug"),
-                    onClick = { resetSearch(); navController.navigate("settings/audio_diagnostics") },
-                ),
-                SettingsItem(
                     icon = painterResource(R.drawable.language),
                     title = stringResource(R.string.content),
                     subtitle = stringResource(R.string.content_language),
