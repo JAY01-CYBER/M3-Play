@@ -292,6 +292,73 @@ fun HomeScreen(
                         }
                     }
 
+
+                    item(key = "greeting", contentType = "greeting") {
+                        val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+                        TimeGreetingCard(
+                            onMixClick = {
+                                val picks = quickPicks ?: emptyList()
+
+                                if (picks.isNotEmpty()) {
+                                    val seedSong = when (currentHour) {
+                                        in 4..11 -> picks.firstOrNull()
+                                        in 12..16 -> picks.getOrNull(picks.size / 3) ?: picks.random()
+                                        in 17..20 -> picks.getOrNull(picks.size / 2) ?: picks.random()
+                                        else -> picks.lastOrNull() ?: picks.random()
+                                    }
+
+                                    seedSong?.let { song ->
+                                        playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                                    }
+                                } else {
+                                    fallbackYtQuickPicks.firstOrNull()?.let { ytSong ->
+                                        playerConnection.playQueue(YouTubeQueue.radio(ytSong.toMediaMetadata()))
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    item(key = "quick_actions", contentType = "actions") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ActionCard(
+                                title = "Liked",
+                                icon = R.drawable.favorite,
+                                iconTint = Color(0xFF673AB7),
+                                onClick = { runCatching { navController.navigate("auto_playlist/liked") } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ActionCard(
+                                title = "Downloads",
+                                icon = R.drawable.download,
+                                iconTint = Color(0xFF1976D2),
+                                onClick = { runCatching { navController.navigate("auto_playlist/downloaded") } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ActionCard(
+                                title = "History",
+                                icon = R.drawable.history,
+                                iconTint = Color(0xFF388E3C),
+                                onClick = { runCatching { navController.navigate("history") } },
+                                modifier = Modifier.weight(1f)
+                            )
+                            ActionCard(
+                                title = if (isLoggedIn) "Account" else "Library",
+                                icon = if (isLoggedIn) R.drawable.person else R.drawable.library_music,
+                                iconTint = Color(0xFFFF5722),
+                                onClick = {
+                                    if (isLoggedIn) runCatching { navController.navigate("account") }
+                                    else runCatching { navController.navigate("library") }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
                     val localQuickPicks = quickPicks.orEmpty().distinctBy { it.id }
 
                     if (localQuickPicks.isNotEmpty() || fallbackYtQuickPicks.isNotEmpty()) {
@@ -407,72 +474,6 @@ fun HomeScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-
-                    item(key = "greeting", contentType = "greeting") {
-                        val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-
-                        TimeGreetingCard(
-                            onMixClick = {
-                                val picks = quickPicks ?: emptyList()
-
-                                if (picks.isNotEmpty()) {
-                                    val seedSong = when (currentHour) {
-                                        in 4..11 -> picks.firstOrNull()
-                                        in 12..16 -> picks.getOrNull(picks.size / 3) ?: picks.random()
-                                        in 17..20 -> picks.getOrNull(picks.size / 2) ?: picks.random()
-                                        else -> picks.lastOrNull() ?: picks.random()
-                                    }
-
-                                    seedSong?.let { song ->
-                                        playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
-                                    }
-                                } else {
-                                    fallbackYtQuickPicks.firstOrNull()?.let { ytSong ->
-                                        playerConnection.playQueue(YouTubeQueue.radio(ytSong.toMediaMetadata()))
-                                    }
-                                }
-                            }
-                        )
-                    }
-
-                    item(key = "quick_actions", contentType = "actions") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ActionCard(
-                                title = "Liked",
-                                icon = R.drawable.favorite,
-                                iconTint = Color(0xFF673AB7),
-                                onClick = { runCatching { navController.navigate("auto_playlist/liked") } },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ActionCard(
-                                title = "Downloads",
-                                icon = R.drawable.download,
-                                iconTint = Color(0xFF1976D2),
-                                onClick = { runCatching { navController.navigate("auto_playlist/downloaded") } },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ActionCard(
-                                title = "History",
-                                icon = R.drawable.history,
-                                iconTint = Color(0xFF388E3C),
-                                onClick = { runCatching { navController.navigate("history") } },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ActionCard(
-                                title = if (isLoggedIn) "Account" else "Library",
-                                icon = if (isLoggedIn) R.drawable.person else R.drawable.library_music,
-                                iconTint = Color(0xFFFF5722),
-                                onClick = {
-                                    if (isLoggedIn) runCatching { navController.navigate("account") }
-                                    else runCatching { navController.navigate("library") }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
 
