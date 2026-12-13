@@ -10,24 +10,38 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,17 +51,13 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuItemColors
-import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,288 +68,440 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.j.m3play.ui.screens.Screens
-import com.j.m3play.ui.theme.LocalBlurEnabled
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
+
+private data class ExpressiveFabAction(
+    val title: String,
+    val icon: ImageVector,
+    val badgeContainer: Color,
+    val badgeContent: Color,
+    val onClick: () -> Unit,
+)
 
 @Composable
 fun FloatingNavigationToolbar(
     items: List<Screens>,
-    slim: Boolean = false, 
+    slim: Boolean = false,
     pureBlack: Boolean,
     modifier: Modifier = Modifier,
     backdrop: Backdrop,
-    accentColor: Color = MaterialTheme.colorScheme.primary, 
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     isSelected: (Screens) -> Boolean,
     onItemClick: (Screens, Boolean) -> Unit,
     onIdentifyClick: () -> Unit,
     onMoodClick: () -> Unit,
     onShuffleClick: () -> Unit,
 ) {
-    val toolbarContainerColor = floatingToolbarContainerColor(pureBlack = pureBlack)
-    val liquidEffectsEnabled = LocalBlurEnabled.current
-    val fabGlassSurfaceColor = Color.White.copy(alpha = 0.10f)
-    val toolbarColors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-        toolbarContainerColor = if (LocalBlurEnabled.current) Color.Transparent else toolbarContainerColor,
-    )
-    
+    @Suppress("UNUSED_VARIABLE")
+    val unusedBackdrop = backdrop
+
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var fabMenuExpanded by rememberSaveable { mutableStateOf(false) }
 
-    BoxWithConstraints(
+    val barHeight = if (slim) 56.dp else 64.dp
+    val fabSize = if (slim) 50.dp else 56.dp
+    val barPadding = if (slim) 5.dp else 6.dp
+    val islandGap = if (slim) 8.dp else 10.dp
+
+    val pillContainerColor = if (pureBlack) {
+        Color(0xFF101013)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+    val pillRimBrush = if (pureBlack) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.20f),
+                Color.White.copy(alpha = 0.06f),
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.16f),
+            )
+        )
+    }
+
+    val pillTopSheen = if (pureBlack) {
+        Brush.verticalGradient(
+            listOf(
+                accentColor.copy(alpha = 0.08f),
+                Color.Transparent,
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.06f),
+                Color.Transparent,
+            )
+        )
+    }
+
+    Row(
         modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center,
+        horizontalArrangement = Arrangement.spacedBy(islandGap, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        HorizontalFloatingToolbar(
-            expanded = true,
-            floatingActionButton = {
-                Box {
-                    FloatingToolbarDefaults.VibrantFloatingActionButton(
-                        onClick = { fabMenuExpanded = !fabMenuExpanded },
-                        shape = CircleShape,
-                        modifier = Modifier.drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { CircleShape },
-                            effects = {
-                                if (liquidEffectsEnabled) {
-                                    blur(16.dp.toPx())
-                                    lens(10.dp.toPx(), 14.dp.toPx(), chromaticAberration = false)
-                                }
-                            },
-                            highlight = {
-                                if (liquidEffectsEnabled) Highlight.Default.copy(alpha = 0.48f)
-                                else Highlight.Default.copy(alpha = 0f)
-                            },
-                            shadow = { Shadow(alpha = if (liquidEffectsEnabled) 0.14f else 0f) },
-                            onDrawSurface = {
-                                drawRect(fabGlassSurfaceColor)
-                            },
+        // Primary Material 3 Expressive Floating Pill Dock
+        Surface(
+            shape = CircleShape,
+            color = pillContainerColor,
+            shadowElevation = if (pureBlack) 2.dp else 6.dp,
+            tonalElevation = if (pureBlack) 0.dp else 3.dp,
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .height(barHeight)
+                .border(BorderStroke(1.dp, pillRimBrush), CircleShape),
+        ) {
+            Row(
+                modifier = Modifier
+                    .background(pillTopSheen)
+                    .padding(horizontal = barPadding + 2.dp, vertical = barPadding),
+                horizontalArrangement = Arrangement.spacedBy(if (slim) 4.dp else 6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { screen ->
+                    val selected = isSelected(screen)
+                    ExpressiveNavigationPillItem(
+                        screen = screen,
+                        selected = selected,
+                        pureBlack = pureBlack,
+                        slim = slim,
+                        accentColor = accentColor,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (fabMenuExpanded) fabMenuExpanded = false
+                            onItemClick(screen, selected)
+                        },
+                    )
+                }
+            }
+        }
+
+        // Companion Material 3 Expressive Morphing FAB + Staggered Floating Action Menu
+        Box(contentAlignment = Alignment.Center) {
+            val fabCornerRadius by animateDpAsState(
+                targetValue = if (fabMenuExpanded) fabSize / 2 else 20.dp,
+                animationSpec = spring(
+                    dampingRatio = 0.72f,
+                    stiffness = 420f,
+                ),
+                label = "expressive_fab_corner",
+            )
+            val fabShape = RoundedCornerShape(fabCornerRadius)
+
+            val fabContainerColor by animateColorAsState(
+                targetValue = when {
+                    fabMenuExpanded -> MaterialTheme.colorScheme.primary
+                    pureBlack -> Color(0xFF16161A)
+                    else -> MaterialTheme.colorScheme.tertiaryContainer
+                },
+                animationSpec = tween(durationMillis = 220),
+                label = "expressive_fab_container",
+            )
+            val fabContentColor by animateColorAsState(
+                targetValue = when {
+                    fabMenuExpanded -> MaterialTheme.colorScheme.onPrimary
+                    pureBlack -> Color.White
+                    else -> MaterialTheme.colorScheme.onTertiaryContainer
+                },
+                animationSpec = tween(durationMillis = 220),
+                label = "expressive_fab_content",
+            )
+
+            val fabInteraction = remember { MutableInteractionSource() }
+            val fabPressed by fabInteraction.collectIsPressedAsState()
+            val fabScale by animateFloatAsState(
+                targetValue = if (fabPressed) 0.90f else 1f,
+                animationSpec = spring(
+                    dampingRatio = 0.65f,
+                    stiffness = 480f,
+                ),
+                label = "expressive_fab_scale",
+            )
+
+            val iconRotation by animateFloatAsState(
+                targetValue = if (fabMenuExpanded) 90f else 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "expressive_fab_rotation",
+            )
+
+            Surface(
+                shape = fabShape,
+                color = fabContainerColor,
+                contentColor = fabContentColor,
+                shadowElevation = if (pureBlack) 2.dp else 6.dp,
+                tonalElevation = if (pureBlack) 0.dp else 4.dp,
+                modifier = Modifier
+                    .size(fabSize)
+                    .scale(fabScale)
+                    .border(
+                        BorderStroke(
+                            1.dp,
+                            if (pureBlack) Color.White.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
                         ),
-                        containerColor = if (liquidEffectsEnabled) Color.Transparent else floatingToolbarFabContainerColor(pureBlack = pureBlack),
-                        contentColor = if (liquidEffectsEnabled) Color.White else floatingToolbarFabContentColor(pureBlack = pureBlack),
+                        fabShape
+                    )
+                    .clip(fabShape)
+                    .clickable(
+                        interactionSource = fabInteraction,
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            fabMenuExpanded = !fabMenuExpanded
+                        },
+                    ),
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(
+                        imageVector = if (fabMenuExpanded) Icons.Rounded.Close else Icons.Rounded.MoreVert,
+                        contentDescription = "Quick Actions",
+                        modifier = Modifier
+                            .size(24.dp)
+                            .rotate(iconRotation),
+                    )
+                }
+            }
+
+            if (fabMenuExpanded) {
+                val popupOffsetY = -with(density) { (fabSize + 12.dp).roundToPx() }
+                val actions = listOf(
+                    ExpressiveFabAction(
+                        title = "Identify Music",
+                        icon = Icons.Rounded.Search,
+                        badgeContainer = MaterialTheme.colorScheme.primaryContainer,
+                        badgeContent = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = {
+                            fabMenuExpanded = false
+                            onIdentifyClick()
+                        },
+                    ),
+                    ExpressiveFabAction(
+                        title = "Mood & Genres",
+                        icon = Icons.Rounded.List,
+                        badgeContainer = MaterialTheme.colorScheme.secondaryContainer,
+                        badgeContent = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = {
+                            fabMenuExpanded = false
+                            onMoodClick()
+                        },
+                    ),
+                    ExpressiveFabAction(
+                        title = "Shuffle",
+                        icon = Icons.Rounded.PlayArrow,
+                        badgeContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                        badgeContent = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = {
+                            fabMenuExpanded = false
+                            onShuffleClick()
+                        },
+                    ),
+                )
+
+                Popup(
+                    alignment = Alignment.BottomEnd,
+                    offset = IntOffset(x = 0, y = popupOffsetY),
+                    onDismissRequest = { fabMenuExpanded = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    var menuVisible by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) { menuVisible = true }
+
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(bottom = 2.dp),
                     ) {
-                        // Rotation + Icon Morphing Animation add kiya
-                        val rotation by animateFloatAsState(
-                            targetValue = if (fabMenuExpanded) 90f else 0f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
-                            ),
-                            label = "fab_rotation"
-                        )
-                        Icon(
-                            imageVector = if (fabMenuExpanded) Icons.Rounded.Close else Icons.Rounded.MoreVert, 
-                            contentDescription = "More Options",
-                            modifier = Modifier.rotate(rotation)
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = fabMenuExpanded,
-                        onDismissRequest = { fabMenuExpanded = false },
-                        shape = RoundedCornerShape(16.dp), 
-                        containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
-                        tonalElevation = 8.dp, 
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Identify Music") },
-                            onClick = { 
-                                fabMenuExpanded = false 
-                                onIdentifyClick() 
-                            },
-                            leadingIcon = {
-                                Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
-                            },
-                            colors = getMenuColors(pureBlack)
-                        )
-
-                        DropdownMenuItem(
-                            text = { Text("Mood & Genres") },
-                            onClick = { 
-                                fabMenuExpanded = false 
-                                onMoodClick() 
-                            },
-                            leadingIcon = {
-                                Icon(imageVector = Icons.Rounded.List, contentDescription = null)
-                            },
-                            colors = getMenuColors(pureBlack)
-                        )
-
-                        DropdownMenuItem(
-                            text = { Text("Shuffle") },
-                            onClick = { 
-                                fabMenuExpanded = false 
-                                onShuffleClick() 
-                            },
-                            leadingIcon = {
-                                Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
-                            },
-                            colors = getMenuColors(pureBlack)
-                        )
+                        actions.forEachIndexed { index, action ->
+                            val reverseDelay = (actions.size - 1 - index) * 35
+                            AnimatedVisibility(
+                                visible = menuVisible,
+                                enter = fadeIn(animationSpec = tween(180, delayMillis = reverseDelay)) +
+                                    scaleIn(
+                                        initialScale = 0.82f,
+                                        transformOrigin = TransformOrigin(1f, 1f),
+                                        animationSpec = spring(
+                                            dampingRatio = 0.72f,
+                                            stiffness = 420f,
+                                        ),
+                                    ) +
+                                    slideInVertically(
+                                        initialOffsetY = { it / 2 },
+                                        animationSpec = spring(
+                                            dampingRatio = 0.75f,
+                                            stiffness = 400f,
+                                        ),
+                                    ),
+                                exit = fadeOut(animationSpec = tween(120)) + scaleOut(targetScale = 0.85f),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (pureBlack) Color(0xFF141418) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    shadowElevation = 8.dp,
+                                    tonalElevation = 6.dp,
+                                    modifier = Modifier
+                                        .border(
+                                            BorderStroke(
+                                                1.dp,
+                                                if (pureBlack) Color.White.copy(alpha = 0.16f)
+                                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                            ),
+                                            CircleShape
+                                        )
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            action.onClick()
+                                        },
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(start = 8.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(CircleShape)
+                                                .background(action.badgeContainer),
+                                        ) {
+                                            Icon(
+                                                imageVector = action.icon,
+                                                contentDescription = null,
+                                                tint = action.badgeContent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = action.title,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            },
-            modifier = Modifier
-                .widthIn(max = 480.dp)
-                .drawBackdrop(
-                    backdrop = backdrop,
-                    shape = { RoundedCornerShape(32.dp) },
-                    effects = {
-                        if (liquidEffectsEnabled) {
-                            blur(18.dp.toPx())
-                            lens(12.dp.toPx(), 16.dp.toPx(), chromaticAberration = false)
-                        }
-                    },
-                    highlight = {
-                        if (liquidEffectsEnabled) Highlight.Default.copy(alpha = 0.46f)
-                        else Highlight.Default.copy(alpha = 0f)
-                    },
-                    shadow = {
-                        if (liquidEffectsEnabled) Shadow(alpha = 0.16f)
-                        else Shadow(alpha = 0f)
-                    },
-                    innerShadow = {
-                        if (liquidEffectsEnabled) InnerShadow(radius = 6.dp, alpha = 0.12f)
-                        else InnerShadow(radius = 0.dp, alpha = 0f)
-                    },
-                    onDrawSurface = {
-                        // Neutral charcoal glass avoids inheriting strong wallpaper/theme hues.
-                        drawRect(Color.Black.copy(alpha = 0.28f))
-                        drawRect(Color.White.copy(alpha = 0.045f))
-                    },
-                )
-                .clip(RoundedCornerShape(32.dp)),
-            colors = toolbarColors,
-        ) {
-            items.forEach { screen ->
-                val selected = isSelected(screen)
-
-                FloatingNavigationToolbarItem(
-                    screen = screen,
-                    selected = selected,
-                    pureBlack = pureBlack,
-                    slim = slim, 
-                    backdrop = backdrop,
-                    onClick = { onItemClick(screen, selected) },
-                )
             }
         }
     }
 }
 
 @Composable
-private fun getMenuColors(pureBlack: Boolean): MenuItemColors {
-    return MenuDefaults.itemColors(
-        textColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface,
-        leadingIconColor = if (pureBlack) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun FloatingNavigationToolbarItem(
+private fun ExpressiveNavigationPillItem(
     screen: Screens,
     selected: Boolean,
     pureBlack: Boolean,
     slim: Boolean,
-    backdrop: Backdrop,
+    accentColor: Color,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
-    val blurEnabled = LocalBlurEnabled.current
+    val pillShape = CircleShape
+    val itemHeight = if (slim) 44.dp else 50.dp
+
     val containerColor by animateColorAsState(
         targetValue = when {
-            selected -> floatingToolbarSelectedItemContainerColor(pureBlack = pureBlack)
+            selected && pureBlack -> accentColor.copy(alpha = 0.22f)
+            selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> Color.Transparent
         },
-        label = "",
+        animationSpec = spring(
+            dampingRatio = 0.82f,
+            stiffness = 420f,
+        ),
+        label = "expressive_nav_item_bg",
     )
+
     val contentColor by animateColorAsState(
         targetValue = when {
-            selected -> if (blurEnabled) Color.White else floatingToolbarSelectedItemContentColor(pureBlack = pureBlack)
-            else -> if (blurEnabled) Color.White.copy(alpha = 0.84f) else floatingToolbarItemContentColor(pureBlack = pureBlack)
+            selected && pureBlack -> Color.White
+            selected -> MaterialTheme.colorScheme.onSecondaryContainer
+            pureBlack -> Color.White.copy(alpha = 0.72f)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        label = "",
+        animationSpec = tween(durationMillis = 200),
+        label = "expressive_nav_item_fg",
     )
-    
+
+    val selectionBorderColor by animateColorAsState(
+        targetValue = when {
+            selected && pureBlack -> accentColor.copy(alpha = 0.50f)
+            selected -> MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f)
+            else -> Color.Transparent
+        },
+        animationSpec = tween(durationMillis = 200),
+        label = "expressive_nav_item_border",
+    )
+
+    val iconPopScale by animateFloatAsState(
+        targetValue = if (selected) 1.07f else 1.0f,
+        animationSpec = spring(
+            dampingRatio = 0.58f,
+            stiffness = 420f,
+        ),
+        label = "expressive_nav_icon_pop",
+    )
+
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.91f else 1f,
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
+            dampingRatio = 0.65f,
+            stiffness = 480f,
         ),
-        label = "",
+        label = "expressive_nav_press_scale",
     )
-    
+
     val showLabel = selected && !slim
-    // Read CompositionLocals here; Backdrop draw callbacks are not composable.
-    // Keep the selected lens surface neutral instead of inheriting accent/theme hues.
-    val selectedSurfaceColor = Color.White.copy(alpha = 0.14f)
 
     Row(
         modifier = Modifier
-            .scale(scale)
-            .animateContentSize()
-            .clip(shape)
-            .then(
-                if (selected) {
-                    Modifier.drawBackdrop(
-                        backdrop = backdrop,
-                        shape = { shape },
-                        effects = {
-                            if (blurEnabled) {
-                                blur(12.dp.toPx())
-                                lens(8.dp.toPx(), 12.dp.toPx(), chromaticAberration = false)
-                            }
-                        },
-                        highlight = {
-                            if (blurEnabled) Highlight.Default.copy(alpha = 0.55f)
-                            else Highlight.Default.copy(alpha = 0f)
-                        },
-                        shadow = { Shadow(alpha = if (blurEnabled) 0.12f else 0f) },
-                        innerShadow = {
-                            if (blurEnabled) InnerShadow(radius = 5.dp, alpha = 0.13f)
-                            else InnerShadow(radius = 0.dp, alpha = 0f)
-                        },
-                        layerBlock = {
-                            val press = if (isPressed) 1f else 0f
-                            val stretch = 1f + 0.035f * press
-                            scaleX = stretch
-                            scaleY = 1f - 0.015f * press
-                        },
-                        onDrawSurface = {
-                            drawRect(selectedSurfaceColor)
-                            drawRect(Color.White.copy(alpha = if (blurEnabled) 0.035f else 0f))
-                        },
-                    )
-                } else {
-                    Modifier.background(color = containerColor, shape = shape)
-                }
-            )
+            .height(itemHeight)
+            .scale(pressScale)
+            .clip(pillShape)
+            .background(color = containerColor, shape = pillShape)
+            .border(BorderStroke(1.dp, selectionBorderColor), pillShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .widthIn(min = 48.dp)
-            .padding(
-                horizontal = if (showLabel) 16.dp else 12.dp,
-                vertical = 12.dp,
-            ),
+            .widthIn(min = itemHeight)
+            .padding(horizontal = if (showLabel) 16.dp else 13.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -347,30 +509,40 @@ private fun FloatingNavigationToolbarItem(
             painter = painterResource(if (selected) screen.iconIdActive else screen.iconIdInactive),
             contentDescription = stringResource(screen.titleId),
             tint = contentColor,
+            modifier = Modifier
+                .size(if (slim) 22.dp else 23.dp)
+                .scale(iconPopScale),
         )
 
-        if (showLabel) {
-            Spacer(modifier = Modifier.size(8.dp))
-            Text(
-                text = stringResource(screen.titleId),
-                color = contentColor,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        AnimatedVisibility(
+            visible = showLabel,
+            enter = expandHorizontally(
+                animationSpec = spring(
+                    dampingRatio = 0.74f,
+                    stiffness = 380f,
+                ),
+                expandFrom = Alignment.Start,
+            ) + fadeIn(animationSpec = tween(180, delayMillis = 40)),
+            exit = shrinkHorizontally(
+                animationSpec = spring(
+                    dampingRatio = 0.85f,
+                    stiffness = 460f,
+                ),
+                shrinkTowards = Alignment.Start,
+            ) + fadeOut(animationSpec = tween(110)),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(screen.titleId),
+                    color = contentColor,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
-
-@Composable
-private fun floatingToolbarContainerColor(pureBlack: Boolean): Color = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
-@Composable
-private fun floatingToolbarFabContainerColor(pureBlack: Boolean): Color = if (pureBlack) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.tertiaryContainer
-@Composable
-private fun floatingToolbarFabContentColor(pureBlack: Boolean): Color = if (pureBlack) Color.White else MaterialTheme.colorScheme.onTertiaryContainer
-@Composable
-private fun floatingToolbarSelectedItemContainerColor(pureBlack: Boolean): Color = if (pureBlack) Color.White.copy(alpha = 0.12f) else MaterialTheme.colorScheme.secondaryContainer
-@Composable
-private fun floatingToolbarSelectedItemContentColor(pureBlack: Boolean): Color = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSecondaryContainer
-@Composable
-private fun floatingToolbarItemContentColor(pureBlack: Boolean): Color = if (pureBlack) Color.White.copy(alpha = 0.82f) else MaterialTheme.colorScheme.onSurfaceVariant
