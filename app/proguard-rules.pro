@@ -134,3 +134,18 @@
 
 ## Retain useful crash line numbers with the mapping artifact.
 -keepattributes SourceFile,LineNumberTable
+
+# R8 Full Mode safe preservation for reflection, serialization, and UI libraries
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keepclassmembers class * {
+    @kotlinx.serialization.SerialName <fields>;
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keepclassmembers class **$Companion {
+    *** serializer(...);
+}
+-keepclassmembers class * {
+    *** Companion;
+}
+-keep class com.kyant.backdrop.** { *; }
+-keep class dev.chrisbanes.haze.** { *; }

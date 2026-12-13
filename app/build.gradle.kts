@@ -152,6 +152,10 @@ android {
             excludes += "META-INF/NOTICE.md"
             excludes += "META-INF/CONTRIBUTORS.md"
             excludes += "META-INF/LICENSE.md"
+            excludes += "META-INF/*.version"
+            excludes += "META-INF/maven/**"
+            excludes += "META-INF/proguard/**"
+            excludes += "DebugProbesKt.bin"
         }
     }
 }
