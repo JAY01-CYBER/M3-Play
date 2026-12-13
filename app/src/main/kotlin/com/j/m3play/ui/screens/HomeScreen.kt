@@ -70,6 +70,21 @@ import com.j.m3play.utils.rememberPreference
 import com.j.m3play.viewmodels.HomeViewModel
 import java.util.Calendar
 
+private sealed interface WeightedHomeSection {
+    val id: String
+
+    data object MetroSpeedDial : WeightedHomeSection { override val id = "metro_speed_dial" }
+    data object SpeedDial : WeightedHomeSection { override val id = "speed_dial" }
+    data object KeepListening : WeightedHomeSection { override val id = "keep_listening" }
+    data object FromTheCommunity : WeightedHomeSection { override val id = "from_the_community" }
+    data object AccountPlaylists : WeightedHomeSection { override val id = "account_playlists" }
+    data object ForgottenFavorites : WeightedHomeSection { override val id = "forgotten_favorites" }
+    data object SimilarRecommendations : WeightedHomeSection { override val id = "similar_recommendations" }
+    data class FeedSection(val index: Int, val section: HomePage.Section) : WeightedHomeSection {
+        override val id = "feed_${section.title}_$index"
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun GlossyCarouselCard(
@@ -178,6 +193,10 @@ fun HomeScreen(
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val (disableBlur) = rememberPreference(DisableBlurKey, false)
     val (showHomeCategoryChips) = rememberPreference(ShowHomeCategoryChipsKey, true)
+    val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, true)
+    val homeOrderSeed by viewModel.homeOrderSeed.collectAsState()
+    val accountPlaylists by viewModel.accountPlaylists.collectAsState()
+    val similarRecommendations by viewModel.similarRecommendations.collectAsState()
     
     val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
     val url = if (isLoggedIn) accountImageUrl else null
@@ -477,70 +496,136 @@ fun HomeScreen(
                         }
                     }
 
-                    metroSpeedDialItems.takeIf { it.isNotEmpty() }?.let { items ->
-                        item(key = "metro_speed_dial_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.speed_dial), modifier = Modifier.animateItem()) }
-                        item(key = "metro_speed_dial_section", contentType = "section") { MetroSpeedDialSection(items = items, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic) }
-                    }
-
-                    speedDialSongs.takeIf { it.isNotEmpty() }?.let { songs ->
-                        item(key = "speed_dial_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.speed_dial), modifier = Modifier.animateItem()) }
-                        item(key = "speed_dial_section", contentType = "section") { SpeedDialSection(speedDialSongs = songs, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic) }
-                    }
-
-                    keepListening?.takeIf { it.isNotEmpty() }?.let { items ->
-                        item(key = "keep_listening_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.keep_listening), modifier = Modifier.animateItem()) }
-                        item(key = "keep_listening_section", contentType = "section") { KeepListeningSection(keepListening = items, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
-                    }
-
-                    // --- COMMUNITY PLAYLISTS ---
-                    communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
-                        item(key = "community_title", contentType = "title") { 
-                            NavigationTitle(title = stringResource(R.string.from_the_community), modifier = Modifier.animateItem()) 
-                        }
-                        item(key = "community_row", contentType = "row") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.animateItem()) {
-                                items(items = playlists, key = { it.playlist.id }, contentType = { "community_card" }) { item ->
-                                    CommunityPlaylistCard(
-                                        item = item, 
-                                        onClick = { navController.navigate("online_playlist/${item.playlist.id.removePrefix("VL")}") }, 
-                                        onSongClick = { song: SongItem -> playerConnection.playQueue(YouTubeQueue(song.endpoint ?: WatchEndpoint(videoId = song.id), song.toMediaMetadata())) }, 
-                                        onMenuClick = { song: SongItem -> menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) } }, 
-                                        onSaveClick = { menuState.show { YouTubePlaylistMenu(playlist = item.playlist, coroutineScope = scope, onDismiss = menuState::dismiss) } }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    // ----------------------------------------
-
-                    AccountPlaylistsContainer(viewModel = viewModel, accountName = accountName, accountImageUrl = url, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
-
-                    forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { favorites ->
-                        item(key = "forgotten_favorites_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.forgotten_favorites), modifier = Modifier.animateItem()) }
-                        item(key = "forgotten_favorites_section", contentType = "section") { 
-                            ForgottenFavoritesSection(
-                                forgottenFavorites = favorites, 
-                                mediaMetadata = mediaMetadata, 
-                                isPlaying = isPlaying, 
-                                navController = navController, 
-                                playerConnection = playerConnection, 
-                                menuState = menuState, 
-                                haptic = haptic
-                            ) 
-                        }
-                    }
-
-                    SimilarRecommendationsContainer(viewModel = viewModel, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
-
-                    homePage?.sections
+                    val filteredFeedSections = homePage?.sections
                         ?.filterNot {
                             it.title.contains("listen together", ignoreCase = true) ||
                             it.title.contains("quick picks", ignoreCase = true)
                         }
-                        ?.forEachIndexed { index, section ->
-                            item(key = "section_title_${section.title}_$index", contentType = "title") { HomePageSectionTitle(section = section, navController = navController, modifier = Modifier.animateItem()) }
-                            item(key = "section_content_${section.title}_$index", contentType = "section") { HomePageSectionContent(section = section, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
+                        .orEmpty()
+
+                    val orderedHomeSections = remember(
+                        randomizeHomeOrder,
+                        homeOrderSeed,
+                        metroSpeedDialItems,
+                        speedDialSongs,
+                        keepListening,
+                        communityPlaylists,
+                        accountPlaylists,
+                        forgottenFavorites,
+                        similarRecommendations,
+                        filteredFeedSections,
+                    ) {
+                        val candidates = buildList {
+                            if (metroSpeedDialItems.isNotEmpty()) add(WeightedHomeSection.MetroSpeedDial)
+                            if (speedDialSongs.isNotEmpty()) add(WeightedHomeSection.SpeedDial)
+                            if (!keepListening.isNullOrEmpty()) add(WeightedHomeSection.KeepListening)
+                            if (!communityPlaylists.isNullOrEmpty()) add(WeightedHomeSection.FromTheCommunity)
+                            if (!accountPlaylists.isNullOrEmpty()) add(WeightedHomeSection.AccountPlaylists)
+                            if (!forgottenFavorites.isNullOrEmpty()) add(WeightedHomeSection.ForgottenFavorites)
+                            if (!similarRecommendations.isNullOrEmpty()) add(WeightedHomeSection.SimilarRecommendations)
+                            filteredFeedSections.forEachIndexed { index, section ->
+                                add(WeightedHomeSection.FeedSection(index, section))
+                            }
                         }
+
+                        if (randomizeHomeOrder) {
+                            candidates.sortedByDescending { entry ->
+                                val sectionRandom = kotlin.random.Random(homeOrderSeed + entry.id.hashCode())
+                                val base = when (entry) {
+                                    WeightedHomeSection.MetroSpeedDial,
+                                    WeightedHomeSection.SpeedDial -> 500
+                                    WeightedHomeSection.KeepListening,
+                                    WeightedHomeSection.AccountPlaylists,
+                                    WeightedHomeSection.ForgottenFavorites,
+                                    WeightedHomeSection.FromTheCommunity -> 300
+                                    else -> 100
+                                }
+                                val modifier = when (entry) {
+                                    WeightedHomeSection.MetroSpeedDial,
+                                    WeightedHomeSection.SpeedDial -> sectionRandom.nextInt(-200, 400)
+                                    WeightedHomeSection.KeepListening,
+                                    WeightedHomeSection.AccountPlaylists,
+                                    WeightedHomeSection.ForgottenFavorites,
+                                    WeightedHomeSection.FromTheCommunity -> sectionRandom.nextInt(-100, 400)
+                                    else -> sectionRandom.nextInt(-50, 50)
+                                }
+                                base + modifier
+                            }
+                        } else {
+                            candidates
+                        }
+                    }
+
+                    orderedHomeSections.forEach { entry ->
+                        when (entry) {
+                            WeightedHomeSection.MetroSpeedDial -> {
+                                metroSpeedDialItems.takeIf { it.isNotEmpty() }?.let { items ->
+                                    item(key = "metro_speed_dial_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.speed_dial), modifier = Modifier.animateItem()) }
+                                    item(key = "metro_speed_dial_section", contentType = "section") { MetroSpeedDialSection(items = items, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic) }
+                                }
+                            }
+                            WeightedHomeSection.SpeedDial -> {
+                                speedDialSongs.takeIf { it.isNotEmpty() }?.let { songs ->
+                                    item(key = "speed_dial_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.speed_dial), modifier = Modifier.animateItem()) }
+                                    item(key = "speed_dial_section", contentType = "section") { SpeedDialSection(speedDialSongs = songs, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic) }
+                                }
+                            }
+                            WeightedHomeSection.KeepListening -> {
+                                keepListening?.takeIf { it.isNotEmpty() }?.let { items ->
+                                    item(key = "keep_listening_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.keep_listening), modifier = Modifier.animateItem()) }
+                                    item(key = "keep_listening_section", contentType = "section") { KeepListeningSection(keepListening = items, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
+                                }
+                            }
+                            WeightedHomeSection.FromTheCommunity -> {
+                                communityPlaylists?.takeIf { it.isNotEmpty() }?.let { playlists ->
+                                    item(key = "community_title", contentType = "title") {
+                                        NavigationTitle(title = stringResource(R.string.from_the_community), modifier = Modifier.animateItem())
+                                    }
+                                    item(key = "community_row", contentType = "row") {
+                                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.animateItem()) {
+                                            items(items = playlists, key = { it.playlist.id }, contentType = { "community_card" }) { item ->
+                                                CommunityPlaylistCard(
+                                                    item = item,
+                                                    onClick = { navController.navigate("online_playlist/${item.playlist.id.removePrefix("VL")}") },
+                                                    onSongClick = { song: SongItem -> playerConnection.playQueue(YouTubeQueue(song.endpoint ?: WatchEndpoint(videoId = song.id), song.toMediaMetadata())) },
+                                                    onMenuClick = { song: SongItem -> menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) } },
+                                                    onSaveClick = { menuState.show { YouTubePlaylistMenu(playlist = item.playlist, coroutineScope = scope, onDismiss = menuState::dismiss) } }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            WeightedHomeSection.AccountPlaylists -> {
+                                AccountPlaylistsContainer(viewModel = viewModel, accountName = accountName, accountImageUrl = url, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
+                            }
+                            WeightedHomeSection.ForgottenFavorites -> {
+                                forgottenFavorites?.takeIf { it.isNotEmpty() }?.let { favorites ->
+                                    item(key = "forgotten_favorites_title", contentType = "title") { NavigationTitle(title = stringResource(R.string.forgotten_favorites), modifier = Modifier.animateItem()) }
+                                    item(key = "forgotten_favorites_section", contentType = "section") {
+                                        ForgottenFavoritesSection(
+                                            forgottenFavorites = favorites,
+                                            mediaMetadata = mediaMetadata,
+                                            isPlaying = isPlaying,
+                                            navController = navController,
+                                            playerConnection = playerConnection,
+                                            menuState = menuState,
+                                            haptic = haptic
+                                        )
+                                    }
+                                }
+                            }
+                            WeightedHomeSection.SimilarRecommendations -> {
+                                SimilarRecommendationsContainer(viewModel = viewModel, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
+                            }
+                            is WeightedHomeSection.FeedSection -> {
+                                val index = entry.index
+                                val section = entry.section
+                                item(key = "section_title_${section.title}_$index", contentType = "title") { HomePageSectionTitle(section = section, navController = navController, modifier = Modifier.animateItem()) }
+                                item(key = "section_content_${section.title}_$index", contentType = "section") { HomePageSectionContent(section = section, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
+                            }
+                        }
+                    }
 
                     if (isLoading || homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
                         item(key = "loading_wavy", contentType = "loading") { HomeWavyLoading(modifier = Modifier.animateItem()) }

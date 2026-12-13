@@ -119,6 +119,7 @@ fun ContentSettings(
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, defaultValue = true)
     val (queueLyricsPreloadCount, onQueueLyricsPreloadCountChange) = rememberPreference(QueueLyricsPreloadCountKey, defaultValue = 1)
     val (lengthTop, onLengthTopChange) = rememberPreference(key = TopSize, defaultValue = "50")
+    val (randomizeHomeOrder, onRandomizeHomeOrderChange) = rememberPreference(key = RandomizeHomeOrderKey, defaultValue = true)
     val (quickPicks, onQuickPicksChange) = rememberEnumPreference(key = QuickPicksKey, defaultValue = QuickPicks.QUICK_PICKS)
 
     val topBarHazeState = rememberHazeState()
@@ -458,6 +459,13 @@ fun ContentSettings(
                     elevation = CardDefaults.cardElevation(0.dp)
                 ) {
                     Column(Modifier.padding(vertical = 12.dp)) {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            description = stringResource(R.string.randomize_home_order_desc),
+                            icon = { Icon(painterResource(R.drawable.shuffle), null) },
+                            checked = randomizeHomeOrder,
+                            onCheckedChange = onRandomizeHomeOrderChange,
+                        )
                         EditTextPreference(
                             title = { Text(stringResource(R.string.top_length)) },
                             icon = { Icon(painterResource(R.drawable.trending_up), null) },

@@ -788,4 +788,6 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="lyrics_romanize_hindi">Romanize Hindi lyrics</string>
     <string name="auto_translate_lyrics">Auto-translate lyrics</string>
     <string name="auto_translate_lyrics_desc">Automatically translate non-English lyrics to English</string>
+    <string name="randomize_home_order">Randomize home screen order</string>
+    <string name="randomize_home_order_desc">Randomly reorder home screen sections using weighted priorities</string>
 </resources>

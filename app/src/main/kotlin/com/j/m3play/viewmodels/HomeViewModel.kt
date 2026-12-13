@@ -81,6 +81,7 @@ class HomeViewModel @Inject constructor(
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
     val speedDialSongs = MutableStateFlow<List<Song>>(emptyList())
     val isRandomizing = MutableStateFlow(false)
+    val homeOrderSeed = MutableStateFlow(System.currentTimeMillis())
     val pinnedSpeedDialItems: StateFlow<List<SpeedDialItem>> =
         database.speedDialDao.getAll().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val metroSpeedDialItems: StateFlow<List<YTItem>> =
@@ -650,6 +651,7 @@ if (filled.size < targetSize) {
     }
 
     fun refresh() {
+        homeOrderSeed.value = System.currentTimeMillis()
         if (isRefreshing.value) return
         viewModelScope.launch(Dispatchers.IO) {
             isRefreshing.value = true
