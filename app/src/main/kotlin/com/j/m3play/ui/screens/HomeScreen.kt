@@ -197,6 +197,65 @@ fun HomeScreen(
     val homeOrderSeed by viewModel.homeOrderSeed.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
+    val filteredFeedSections = homePage?.sections
+        ?.filterNot {
+            it.title.contains("listen together", ignoreCase = true) ||
+            it.title.contains("quick picks", ignoreCase = true)
+        }
+        .orEmpty()
+
+    val orderedHomeSections = remember(
+        randomizeHomeOrder,
+        homeOrderSeed,
+        metroSpeedDialItems,
+        speedDialSongs,
+        keepListening,
+        communityPlaylists,
+        accountPlaylists,
+        forgottenFavorites,
+        similarRecommendations,
+        filteredFeedSections,
+    ) {
+        val candidates = buildList {
+            if (metroSpeedDialItems.isNotEmpty()) add(WeightedHomeSection.MetroSpeedDial)
+            if (speedDialSongs.isNotEmpty()) add(WeightedHomeSection.SpeedDial)
+            if (!keepListening.isNullOrEmpty()) add(WeightedHomeSection.KeepListening)
+            if (!communityPlaylists.isNullOrEmpty()) add(WeightedHomeSection.FromTheCommunity)
+            if (!accountPlaylists.isNullOrEmpty()) add(WeightedHomeSection.AccountPlaylists)
+            if (!forgottenFavorites.isNullOrEmpty()) add(WeightedHomeSection.ForgottenFavorites)
+            if (!similarRecommendations.isNullOrEmpty()) add(WeightedHomeSection.SimilarRecommendations)
+            filteredFeedSections.forEachIndexed { index, section ->
+                add(WeightedHomeSection.FeedSection(index, section))
+            }
+        }
+
+        if (randomizeHomeOrder) {
+            candidates.sortedByDescending { entry ->
+                val sectionRandom = kotlin.random.Random(homeOrderSeed + entry.id.hashCode())
+                val base = when (entry) {
+                    WeightedHomeSection.MetroSpeedDial,
+                    WeightedHomeSection.SpeedDial -> 500
+                    WeightedHomeSection.KeepListening,
+                    WeightedHomeSection.AccountPlaylists,
+                    WeightedHomeSection.ForgottenFavorites,
+                    WeightedHomeSection.FromTheCommunity -> 300
+                    else -> 100
+                }
+                val modifier = when (entry) {
+                    WeightedHomeSection.MetroSpeedDial,
+                    WeightedHomeSection.SpeedDial -> sectionRandom.nextInt(-200, 400)
+                    WeightedHomeSection.KeepListening,
+                    WeightedHomeSection.AccountPlaylists,
+                    WeightedHomeSection.ForgottenFavorites,
+                    WeightedHomeSection.FromTheCommunity -> sectionRandom.nextInt(-100, 400)
+                    else -> sectionRandom.nextInt(-50, 50)
+                }
+                base + modifier
+            }
+        } else {
+            candidates
+        }
+    }
     
     val isLoggedIn = remember(innerTubeCookie) { "SAPISID" in parseCookieString(innerTubeCookie) }
     val url = if (isLoggedIn) accountImageUrl else null
@@ -496,65 +555,6 @@ fun HomeScreen(
                         }
                     }
 
-                    val filteredFeedSections = homePage?.sections
-                        ?.filterNot {
-                            it.title.contains("listen together", ignoreCase = true) ||
-                            it.title.contains("quick picks", ignoreCase = true)
-                        }
-                        .orEmpty()
-
-                    val orderedHomeSections = remember(
-                        randomizeHomeOrder,
-                        homeOrderSeed,
-                        metroSpeedDialItems,
-                        speedDialSongs,
-                        keepListening,
-                        communityPlaylists,
-                        accountPlaylists,
-                        forgottenFavorites,
-                        similarRecommendations,
-                        filteredFeedSections,
-                    ) {
-                        val candidates = buildList {
-                            if (metroSpeedDialItems.isNotEmpty()) add(WeightedHomeSection.MetroSpeedDial)
-                            if (speedDialSongs.isNotEmpty()) add(WeightedHomeSection.SpeedDial)
-                            if (!keepListening.isNullOrEmpty()) add(WeightedHomeSection.KeepListening)
-                            if (!communityPlaylists.isNullOrEmpty()) add(WeightedHomeSection.FromTheCommunity)
-                            if (!accountPlaylists.isNullOrEmpty()) add(WeightedHomeSection.AccountPlaylists)
-                            if (!forgottenFavorites.isNullOrEmpty()) add(WeightedHomeSection.ForgottenFavorites)
-                            if (!similarRecommendations.isNullOrEmpty()) add(WeightedHomeSection.SimilarRecommendations)
-                            filteredFeedSections.forEachIndexed { index, section ->
-                                add(WeightedHomeSection.FeedSection(index, section))
-                            }
-                        }
-
-                        if (randomizeHomeOrder) {
-                            candidates.sortedByDescending { entry ->
-                                val sectionRandom = kotlin.random.Random(homeOrderSeed + entry.id.hashCode())
-                                val base = when (entry) {
-                                    WeightedHomeSection.MetroSpeedDial,
-                                    WeightedHomeSection.SpeedDial -> 500
-                                    WeightedHomeSection.KeepListening,
-                                    WeightedHomeSection.AccountPlaylists,
-                                    WeightedHomeSection.ForgottenFavorites,
-                                    WeightedHomeSection.FromTheCommunity -> 300
-                                    else -> 100
-                                }
-                                val modifier = when (entry) {
-                                    WeightedHomeSection.MetroSpeedDial,
-                                    WeightedHomeSection.SpeedDial -> sectionRandom.nextInt(-200, 400)
-                                    WeightedHomeSection.KeepListening,
-                                    WeightedHomeSection.AccountPlaylists,
-                                    WeightedHomeSection.ForgottenFavorites,
-                                    WeightedHomeSection.FromTheCommunity -> sectionRandom.nextInt(-100, 400)
-                                    else -> sectionRandom.nextInt(-50, 50)
-                                }
-                                base + modifier
-                            }
-                        } else {
-                            candidates
-                        }
-                    }
 
                     orderedHomeSections.forEach { entry ->
                         when (entry) {
