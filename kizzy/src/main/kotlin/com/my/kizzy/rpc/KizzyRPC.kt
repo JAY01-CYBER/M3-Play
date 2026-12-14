@@ -290,7 +290,8 @@ open class KizzyRPC(rawToken: String, private val injectedLogger: KizzyLogger? =
             }.bodyAsText()
             val json = JSONObject(response)
             val username = json.getString("username")
-            val name = json.optString("global_name", username)
+            val rawGlobal = if (json.isNull("global_name")) "" else json.optString("global_name", "")
+            val name = rawGlobal.ifBlank { username }
             client.close()
             UserInfo(username, name)
         }

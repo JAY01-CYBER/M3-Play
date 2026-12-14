@@ -5,9 +5,6 @@
 
 package com.j.m3play.ui.screens.settings
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -29,11 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -43,23 +38,24 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.j.m3play.R
 import com.j.m3play.constants.DiscordTokenKey
-import com.j.m3play.discord.DiscordAuth
-import com.j.m3play.discord.DiscordAuthException
+import com.j.m3play.discord.DiscordAuthManager
 import com.j.m3play.ui.component.IconButton
 import com.j.m3play.ui.utils.backToMain
 import com.j.m3play.utils.rememberPreference
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscordLoginScreen(navController: NavController) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var discordToken by rememberPreference(DiscordTokenKey, "")
-    var isAuthorizing by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+    val discordToken by rememberPreference(DiscordTokenKey, "")
+    val isAuthorizing by DiscordAuthManager.isAuthorizing.collectAsState()
+    val errorMessage by DiscordAuthManager.lastError.collectAsState()
+
+    LaunchedEffect(discordToken) {
+        if (discordToken.isNotBlank()) {
+            navController.navigateUp()
+        }
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -105,7 +101,7 @@ fun DiscordLoginScreen(navController: NavController) {
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (errorMessage != null) {
+                    if (!errorMessage.isNullOrBlank()) {
                         Text(
                             text = errorMessage!!,
                             style = MaterialTheme.typography.bodySmall,
@@ -114,27 +110,7 @@ fun DiscordLoginScreen(navController: NavController) {
                     }
                     Button(
                         enabled = !isAuthorizing,
-                        onClick = {
-                            val activity = context.findActivity() ?: return@Button
-                            isAuthorizing = true
-                            errorMessage = null
-                            scope.launch {
-                                try {
-                                    val result = withContext(Dispatchers.IO) {
-                                        DiscordAuth().authorize(activity)
-                                    }
-                                    discordToken = result.accessToken
-                                    com.my.kizzy.repository.KizzyRepository.setGlobalToken(result.accessToken)
-                                    navController.navigateUp()
-                                } catch (_: DiscordAuthException.UserCancelled) {
-                                    // User closed Custom Tab
-                                } catch (e: Exception) {
-                                    errorMessage = e.message ?: "Discord authorization failed"
-                                } finally {
-                                    isAuthorizing = false
-                                }
-                            }
-                        },
+                        onClick = { DiscordAuthManager.startLogin(context) },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (isAuthorizing) {
@@ -149,10 +125,4 @@ fun DiscordLoginScreen(navController: NavController) {
             }
         }
     }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

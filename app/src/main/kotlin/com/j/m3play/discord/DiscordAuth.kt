@@ -1,8 +1,6 @@
 /*
  * M3Play — Music, thoughtfully crafted.
  * SPDX-License-Identifier: GPL-3.0-only
- *
- * Ported from Glossy Discord OAuth PKCE architecture.
  */
 
 package com.j.m3play.discord
@@ -10,14 +8,20 @@ package com.j.m3play.discord
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.util.Base64
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import androidx.datastore.preferences.core.edit
 import com.j.m3play.BuildConfig
+import com.j.m3play.constants.DiscordTokenKey
+import com.j.m3play.constants.EnableDiscordRPCKey
+import com.j.m3play.utils.dataStore
+import com.my.kizzy.repository.KizzyRepository
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.forms.submitForm
 import io.ktor.client.statement.HttpResponse
@@ -25,7 +29,14 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.parameters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import timber.log.Timber
 import java.io.IOException
@@ -49,6 +60,62 @@ sealed class DiscordAuthException(message: String, cause: Throwable? = null) : E
     class InvalidGrant(message: String = "Invalid or expired grant") : DiscordAuthException(message)
     class StateMismatch : DiscordAuthException("OAuth state mismatch")
     class NoBrowser(message: String = "No browser available") : DiscordAuthException(message)
+}
+
+object DiscordAuthManager {
+    private const val TAG = "DiscordAuthManager"
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val _isAuthorizing = MutableStateFlow(false)
+    val isAuthorizing: StateFlow<Boolean> = _isAuthorizing.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    fun clearError() {
+        _lastError.value = null
+    }
+
+    fun startLogin(context: Context, onSuccess: (() -> Unit)? = null) {
+        if (_isAuthorizing.value) return
+        val activity = context.findActivity()
+        if (activity == null) {
+            _lastError.value = "Unable to open browser from current screen."
+            return
+        }
+        val appContext = context.applicationContext
+        _lastError.value = null
+        _isAuthorizing.value = true
+
+        scope.launch {
+            try {
+                val result = DiscordAuth().authorize(activity)
+                val cleanToken = result.accessToken.trim().removeSurrounding("\"")
+                KizzyRepository.setGlobalToken(cleanToken)
+                appContext.dataStore.edit { prefs ->
+                    prefs[DiscordTokenKey] = cleanToken
+                    if (prefs[EnableDiscordRPCKey] == null) {
+                        prefs[EnableDiscordRPCKey] = true
+                    }
+                }
+                Timber.tag(TAG).i("Discord OAuth succeeded and token saved (len=%d)", cleanToken.length)
+                onSuccess?.invoke()
+            } catch (_: DiscordAuthException.UserCancelled) {
+                Timber.tag(TAG).i("Discord OAuth cancelled by user")
+            } catch (e: Exception) {
+                Timber.tag(TAG).e(e, "Discord OAuth failed")
+                _lastError.value = e.message ?: "Discord authorization failed"
+            } finally {
+                _isAuthorizing.value = false
+            }
+        }
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
+    }
 }
 
 class DiscordAuth(
@@ -167,11 +234,19 @@ class DiscordAuth(
             )
         }
 
-        val errorCode = runCatching { JSONObject(body).optString("error", "") }.getOrDefault("")
-        if (status == HttpStatusCode.BadRequest && errorCode == "invalid_grant") {
-            throw DiscordAuthException.InvalidGrant()
+        val errorDesc = runCatching {
+            val errObj = JSONObject(body)
+            val err = errObj.optString("error", "")
+            val desc = errObj.optString("error_description", "")
+            listOf(err, desc).filter { it.isNotBlank() }.joinToString(": ")
+        }.getOrDefault("")
+
+        if (status == HttpStatusCode.BadRequest && errorDesc.startsWith("invalid_grant")) {
+            throw DiscordAuthException.InvalidGrant(errorDesc.ifBlank { "Invalid or expired grant" })
         }
-        throw DiscordAuthException.NetworkFailure(IOException("HTTP ${status.value}: $body"))
+        throw DiscordAuthException.NetworkFailure(
+            IOException("Discord OAuth HTTP ${status.value}${if (errorDesc.isNotBlank()) " ($errorDesc)" else ""}")
+        )
     }
 
     private fun buildAuthorizeUrl(
@@ -220,7 +295,7 @@ class DiscordAuth(
             }
         }
 
-        private fun defaultClient(): HttpClient = HttpClient(CIO) {
+        private fun defaultClient(): HttpClient = HttpClient(OkHttp) {
             install(HttpTimeout) {
                 requestTimeoutMillis = 15_000L
                 connectTimeoutMillis = 10_000L

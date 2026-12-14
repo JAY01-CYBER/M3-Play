@@ -51,6 +51,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import com.j.m3play.discord.DiscordAuth
+import com.j.m3play.discord.DiscordAuthManager
 import com.j.m3play.discord.DiscordAuthException
 import com.my.kizzy.rpc.KizzyRPC
 import kotlinx.coroutines.*
@@ -220,7 +221,14 @@ fun DiscordSettings(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.windowInsetsPadding(
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                ),
+            )
+        },
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
@@ -276,57 +284,73 @@ fun DiscordSettings(
             }
 
             item {
-                Material3SettingsGroup(
-                    title = stringResource(R.string.account),
-                    items = listOf(
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.discord),
-                            title = { Text(if (isLoggedIn) discordName else stringResource(R.string.not_logged_in)) },
-                            description = if (discordUsername.isNotEmpty()) { { Text("@$discordUsername") } } else null,
-                            trailingContent = {
-                                if (isLoggedIn) {
-                                    OutlinedButton(onClick = { showLogoutConfirm = true }) { Text(stringResource(R.string.action_logout)) }
-                                } else {
-                                    var isAuthorizing by remember { mutableStateOf(false) }
-                                    OutlinedButton(
-                                        enabled = !isAuthorizing,
-                                        onClick = {
-                                            val activity = context.findActivity()
-                                            if (activity == null) {
-                                                navController.navigate("settings/discord/login")
-                                                return@OutlinedButton
-                                            }
-                                            isAuthorizing = true
-                                            coroutineScope.launch {
-                                                try {
-                                                    val result = withContext(Dispatchers.IO) {
-                                                        DiscordAuth().authorize(activity)
-                                                    }
-                                                    discordToken = result.accessToken
-                                                    com.my.kizzy.repository.KizzyRepository.setGlobalToken(result.accessToken)
-                                                    snackbarHostState.showSnackbar("Discord connected")
-                                                } catch (_: DiscordAuthException.UserCancelled) {
-                                                    // User dismissed browser tab
-                                                } catch (e: Exception) {
-                                                    Timber.tag("DiscordSettings").e(e, "Discord OAuth failed")
-                                                    snackbarHostState.showSnackbar(e.message ?: "Discord login failed")
-                                                } finally {
-                                                    isAuthorizing = false
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        if (isAuthorizing) {
-                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                val isAuthorizing by DiscordAuthManager.isAuthorizing.collectAsState()
+                val authError by DiscordAuthManager.lastError.collectAsState()
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Material3SettingsGroup(
+                        title = stringResource(R.string.account),
+                        items = listOf(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.discord),
+                                title = {
+                                    Text(
+                                        if (isLoggedIn) {
+                                            discordName.ifBlank { discordUsername.ifBlank { "Discord Connected" } }
                                         } else {
-                                            Text(stringResource(R.string.action_login))
+                                            stringResource(R.string.not_logged_in)
+                                        }
+                                    )
+                                },
+                                description = if (isLoggedIn && discordUsername.isNotEmpty()) {
+                                    { Text("@$discordUsername") }
+                                } else {
+                                    null
+                                },
+                                trailingContent = {
+                                    if (isLoggedIn) {
+                                        OutlinedButton(onClick = { showLogoutConfirm = true }) {
+                                            Text(stringResource(R.string.action_logout))
+                                        }
+                                    } else {
+                                        OutlinedButton(
+                                            enabled = !isAuthorizing,
+                                            onClick = { DiscordAuthManager.startLogin(context) },
+                                        ) {
+                                            if (isAuthorizing) {
+                                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            } else {
+                                                Text(stringResource(R.string.action_login))
+                                            }
                                         }
                                     }
                                 }
-                            }
+                            )
                         )
                     )
-                )
+
+                    if (!authError.isNullOrBlank() && !isLoggedIn) {
+                        Card(
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Text(
+                                    text = authError!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                                TextButton(
+                                    onClick = { DiscordAuthManager.clearError() },
+                                    modifier = Modifier.align(Alignment.End),
+                                ) {
+                                    Text(stringResource(R.string.dismiss))
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             item {

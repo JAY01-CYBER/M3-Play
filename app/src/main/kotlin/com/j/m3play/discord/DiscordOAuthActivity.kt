@@ -1,13 +1,12 @@
 /*
  * M3Play — Music, thoughtfully crafted.
  * SPDX-License-Identifier: GPL-3.0-only
- *
- * Ported from Glossy Discord OAuth architecture.
  */
 
 package com.j.m3play.discord
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -46,9 +45,18 @@ class DiscordOAuthActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Timber.tag(TAG).i("OAuthActivity: onCreate with intent=%s", intent?.action)
+        handleCallbackIntent(intent)
+    }
 
-        val uri = intent?.data ?: run {
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        handleCallbackIntent(intent)
+    }
+
+    private fun handleCallbackIntent(callbackIntent: Intent?) {
+        Timber.tag(TAG).i("OAuthActivity: handling intent=%s", callbackIntent?.action)
+
+        val uri = callbackIntent?.data ?: run {
             Timber.tag(TAG).w("OAuthActivity: no URI in intent")
             finish()
             return
