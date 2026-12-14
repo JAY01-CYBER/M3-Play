@@ -790,4 +790,19 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="auto_translate_lyrics_desc">Automatically translate non-English lyrics to English</string>
     <string name="randomize_home_order">Randomize home screen order</string>
     <string name="randomize_home_order_desc">Randomly reorder home screen sections using weighted priorities</string>
+    <string name="lyrics_romanize_japanese">Romanize Japanese lyrics</string>
+    <string name="lyrics_romanize_korean">Romanize Korean lyrics</string>
+    <string name="lyrics_romanize_punjabi">Romanize Punjabi lyrics</string>
+    <string name="lyrics_romanize_russian">Romanize Russian lyrics</string>
+    <string name="lyrics_romanize_ukrainian">Romanize Ukrainian lyrics</string>
+    <string name="lyrics_romanize_serbian">Romanize Serbian lyrics</string>
+    <string name="lyrics_romanize_bulgarian">Romanize Bulgarian lyrics</string>
+    <string name="lyrics_romanize_belarusian">Romanize Belarusian lyrics</string>
+    <string name="lyrics_romanize_kyrgyz">Romanize Kyrgyz lyrics</string>
+    <string name="lyrics_romanize_macedonian">Romanize Macedonian lyrics</string>
+    <string name="lyrics_romanize_as_main">Romanize as main</string>
+    <string name="lyrics_romanize_as_main_desc">Show romanized lyrics as primary line and original script below</string>
+    <string name="line_by_line_option_title">Detect Cyrillic by line</string>
+    <string name="line_by_line_option_desc">Detect Cyrillic language per line instead of across the whole song</string>
+    <string name="lyrics_romanize_all_languages">Romanize all languages</string>
 </resources>

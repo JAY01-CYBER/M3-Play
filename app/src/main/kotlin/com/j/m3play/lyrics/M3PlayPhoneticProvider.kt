@@ -24,7 +24,6 @@ import com.mocharealm.accompanist.lyrics.phonetics.CjkPhoneticProfile
 import com.mocharealm.accompanist.lyrics.phonetics.FormatOptions
 import com.mocharealm.accompanist.lyrics.phonetics.LanguageHint
 import com.mocharealm.accompanist.lyrics.phonetics.LanguageResult
-import com.mocharealm.accompanist.lyrics.phonetics.PackLoader
 import com.mocharealm.accompanist.lyrics.phonetics.ParseOptions
 import com.mocharealm.accompanist.lyrics.phonetics.ParseWorkspace
 import com.mocharealm.accompanist.lyrics.phonetics.PassthroughStyle
@@ -46,8 +45,23 @@ import java.util.Locale
 
 /** Thread-safe shared dictionary packs; each parse uses its own workspace. */
 object M3PlayPhoneticProvider : PhoneticProvider {
+    val ALL_CYRILLIC_LANGUAGES: Set<String> = setOf(
+        "Russian",
+        "Ukrainian",
+        "Serbian",
+        "Bulgarian",
+        "Belarusian",
+        "Kyrgyz",
+        "Macedonian",
+    )
+
     @Volatile private var loader: SharedPackLoader? = null
+    @Volatile var enableJapanese: Boolean = true
+    @Volatile var enableHangul: Boolean = true
     @Volatile var enableDevanagari: Boolean = true
+    @Volatile var enableGurmukhi: Boolean = true
+    @Volatile var enabledCyrillicLanguages: Set<String> = ALL_CYRILLIC_LANGUAGES
+    @Volatile var songCyrillicLanguage: String? = null
 
     fun initialize(context: Context) {
         if (loader != null) return
@@ -74,6 +88,10 @@ object M3PlayPhoneticProvider : PhoneticProvider {
         Transliterator.getInstance("Devanagari-Latin; Latin-ASCII")
     }
 
+    private val gurmukhiTransliterator by lazy {
+        runCatching { Transliterator.getInstance("Gurmukhi-Latin; Latin-ASCII") }.getOrNull()
+    }
+
     private val delegate: PhoneticProvider by lazy {
         val packs = checkNotNull(loader) {
             "Call M3PlayPhoneticProvider.initialize(applicationContext) before using phonetics."
@@ -87,7 +105,15 @@ object M3PlayPhoneticProvider : PhoneticProvider {
             ),
             defaultLocale = ReadingLocale.MANDARIN_CN,
         )
-        val engine = PhoneticEngine(profiles = listOf(cjk, HangulProfile, DevanagariProfile))
+        val engine = PhoneticEngine(
+            profiles = listOf(
+                cjk,
+                HangulProfile,
+                DevanagariProfile,
+                GurmukhiProfile,
+                CyrillicProfile,
+            )
+        )
         val formatter = AsciiFormatter(
             FormatOptions(passthrough = PassthroughStyle.OMIT),
             formatters = listOf(
@@ -109,6 +135,25 @@ object M3PlayPhoneticProvider : PhoneticProvider {
                                 .lowercase(Locale.ROOT)
                         }
                 },
+                object : PronunciationFormatter {
+                    override val notation: String = "m3play-gurmukhi"
+                    override fun format(pronunciation: Pronunciation, options: FormatOptions): String {
+                        val raw = pronunciation.units.joinToString("") { it.value }
+                        val icu = gurmukhiTransliterator ?: return raw
+                        return synchronized(icu) {
+                            icu.transliterate(raw).lowercase(Locale.ROOT)
+                        }
+                    }
+                },
+                object : PronunciationFormatter {
+                    override val notation: String = "m3play-cyrillic"
+                    override fun format(pronunciation: Pronunciation, options: FormatOptions): String =
+                        LyricsUtils.romanizeCyrillicLineSync(
+                            text = pronunciation.units.joinToString("") { it.value },
+                            enabledLanguages = enabledCyrillicLanguages,
+                            preferredLanguage = songCyrillicLanguage,
+                        )?.lowercase(Locale.ROOT).orEmpty()
+                },
             ),
         )
 
@@ -124,6 +169,9 @@ object M3PlayPhoneticProvider : PhoneticProvider {
             }
 
             override fun resolve(request: PhoneticRequest): PhoneticResponse {
+                if (!enableJapanese && LyricsUtils.isJapanese(request.text) && !LyricsUtils.isChinese(request.text)) {
+                    return PhoneticResponse(null, emptyList())
+                }
                 val parsed = engine.parse(
                     request.text,
                     ParseOptions(
@@ -166,7 +214,7 @@ object M3PlayPhoneticProvider : PhoneticProvider {
 
     private object HangulProfile : PhoneticProfile {
         override fun matches(codePoint: Int): Boolean =
-            com.mocharealm.accompanist.lyrics.phonetics.isHangulCodePoint(codePoint)
+            enableHangul && com.mocharealm.accompanist.lyrics.phonetics.isHangulCodePoint(codePoint)
 
         override fun resolve(
             text: String,
@@ -207,6 +255,56 @@ object M3PlayPhoneticProvider : PhoneticProvider {
                     languageTag = "hi",
                 ),
                 sourceIds = listOf("m3play-android-icu"),
+            )
+            return LanguageResult(
+                listOf(PhoneticSpan(range, null, Resolution.RESOLVED, reading, listOf(reading)))
+            )
+        }
+    }
+
+    private object GurmukhiProfile : PhoneticProfile {
+        override fun matches(codePoint: Int): Boolean =
+            enableGurmukhi && codePoint in 0x0A00..0x0A7F
+
+        override fun resolve(
+            text: String,
+            range: TextRange,
+            options: ParseOptions,
+            workspace: ParseWorkspace,
+        ): LanguageResult {
+            val reading = ReadingCandidate(
+                Pronunciation(
+                    locale = null,
+                    units = listOf(ReadingUnit(range.textIn(text), sourceRange = range)),
+                    notation = "m3play-gurmukhi",
+                    languageTag = "pa",
+                ),
+                sourceIds = listOf("m3play-android-icu"),
+            )
+            return LanguageResult(
+                listOf(PhoneticSpan(range, null, Resolution.RESOLVED, reading, listOf(reading)))
+            )
+        }
+    }
+
+    private object CyrillicProfile : PhoneticProfile {
+        override fun matches(codePoint: Int): Boolean =
+            enabledCyrillicLanguages.isNotEmpty() && codePoint in 0x0400..0x04FF
+
+        override fun resolve(
+            text: String,
+            range: TextRange,
+            options: ParseOptions,
+            workspace: ParseWorkspace,
+        ): LanguageResult {
+            val reading = ReadingCandidate(
+                Pronunciation(
+                    locale = null,
+                    units = listOf(ReadingUnit(range.textIn(text), sourceRange = range)),
+                    notation = "m3play-cyrillic",
+                    languageTag = "ru",
+                ),
+                sourceIds = listOf("m3play-cyrillic-map"),
             )
             return LanguageResult(
                 listOf(PhoneticSpan(range, null, Resolution.RESOLVED, reading, listOf(reading)))

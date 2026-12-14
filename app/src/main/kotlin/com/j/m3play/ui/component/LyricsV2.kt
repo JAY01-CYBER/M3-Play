@@ -43,9 +43,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.constants.LyricsClickKey
-import com.j.m3play.constants.LyricsRomanizeJapaneseKey
+import com.j.m3play.constants.LyricsRomanizeAsMainKey
+import com.j.m3play.constants.LyricsRomanizeBelarusianKey
+import com.j.m3play.constants.LyricsRomanizeBulgarianKey
+import com.j.m3play.constants.LyricsRomanizeCyrillicByLineKey
 import com.j.m3play.constants.LyricsRomanizeHindiKey
+import com.j.m3play.constants.LyricsRomanizeJapaneseKey
 import com.j.m3play.constants.LyricsRomanizeKoreanKey
+import com.j.m3play.constants.LyricsRomanizeKyrgyzKey
+import com.j.m3play.constants.LyricsRomanizeMacedonianKey
+import com.j.m3play.constants.LyricsRomanizePunjabiKey
+import com.j.m3play.constants.LyricsRomanizeRussianKey
+import com.j.m3play.constants.LyricsRomanizeSerbianKey
+import com.j.m3play.constants.LyricsRomanizeUkrainianKey
+import com.j.m3play.lyrics.LyricsUtils
 import com.j.m3play.constants.TranslateLyricsKey
 import com.j.m3play.constants.LyricsTextSizeKey
 import com.j.m3play.constants.PlayerBackgroundStyle
@@ -109,8 +120,32 @@ fun LyricsV2(
     val (romanizeJapanesePref) = rememberPreference(LyricsRomanizeJapaneseKey, defaultValue = true)
     val (romanizeKoreanPref) = rememberPreference(LyricsRomanizeKoreanKey, defaultValue = true)
     val (romanizeHindiPref) = rememberPreference(LyricsRomanizeHindiKey, defaultValue = true)
+    val (romanizePunjabiPref) = rememberPreference(LyricsRomanizePunjabiKey, defaultValue = true)
+    val (romanizeRussianPref) = rememberPreference(LyricsRomanizeRussianKey, defaultValue = true)
+    val (romanizeUkrainianPref) = rememberPreference(LyricsRomanizeUkrainianKey, defaultValue = true)
+    val (romanizeSerbianPref) = rememberPreference(LyricsRomanizeSerbianKey, defaultValue = true)
+    val (romanizeBulgarianPref) = rememberPreference(LyricsRomanizeBulgarianKey, defaultValue = true)
+    val (romanizeBelarusianPref) = rememberPreference(LyricsRomanizeBelarusianKey, defaultValue = true)
+    val (romanizeKyrgyzPref) = rememberPreference(LyricsRomanizeKyrgyzKey, defaultValue = true)
+    val (romanizeMacedonianPref) = rememberPreference(LyricsRomanizeMacedonianKey, defaultValue = true)
+    val (romanizeAsMainPref) = rememberPreference(LyricsRomanizeAsMainKey, defaultValue = false)
+    val (romanizeCyrillicByLinePref) = rememberPreference(LyricsRomanizeCyrillicByLineKey, defaultValue = false)
     val (translateLyricsPref) = rememberPreference(TranslateLyricsKey, defaultValue = true)
-    M3PlayPhoneticProvider.enableDevanagari = romanizeHindiPref
+
+    val enabledCyrillicLanguages = remember(
+        romanizeRussianPref, romanizeUkrainianPref, romanizeSerbianPref,
+        romanizeBulgarianPref, romanizeBelarusianPref, romanizeKyrgyzPref, romanizeMacedonianPref,
+    ) {
+        buildSet {
+            if (romanizeRussianPref) add("Russian")
+            if (romanizeUkrainianPref) add("Ukrainian")
+            if (romanizeSerbianPref) add("Serbian")
+            if (romanizeBulgarianPref) add("Bulgarian")
+            if (romanizeBelarusianPref) add("Belarusian")
+            if (romanizeKyrgyzPref) add("Kyrgyz")
+            if (romanizeMacedonianPref) add("Macedonian")
+        }
+    }
     val rawPlayerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
     val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
     val textColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
@@ -158,12 +193,48 @@ fun LyricsV2(
         )
     }
 
+    val songCyrillicLanguage = remember(lyricsText, romanizeCyrillicByLinePref, enabledCyrillicLanguages) {
+        if (romanizeCyrillicByLinePref || enabledCyrillicLanguages.isEmpty()) null
+        else LyricsUtils.detectCyrillicLanguage(lyricsText)
+    }
+
+    M3PlayPhoneticProvider.enableJapanese = romanizeJapanesePref
+    M3PlayPhoneticProvider.enableHangul = romanizeKoreanPref
+    M3PlayPhoneticProvider.enableDevanagari = romanizeHindiPref
+    M3PlayPhoneticProvider.enableGurmukhi = romanizePunjabiPref
+    M3PlayPhoneticProvider.enabledCyrillicLanguages = enabledCyrillicLanguages
+    M3PlayPhoneticProvider.songCyrillicLanguage = songCyrillicLanguage
+
+    val romanizeConfigKey = listOf(
+        romanizeJapanesePref, romanizeKoreanPref, romanizeHindiPref, romanizePunjabiPref,
+        enabledCyrillicLanguages, romanizeAsMainPref, romanizeCyrillicByLinePref,
+    )
+
     val isSynced = isSyncedLyrics(lyricsText) && parsedEntries.any { it.time >= 0L }
     if (!isSynced) {
+        LaunchedEffect(parsedEntries, romanizeConfigKey) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                parsedEntries.forEach { entry ->
+                    if (entry.text.isNotBlank()) {
+                        val value = when {
+                            romanizeJapanesePref && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
+                            romanizeKoreanPref && isKorean(entry.text) -> romanizeKorean(entry.text)
+                            romanizeHindiPref && isHindi(entry.text) -> romanizeHindi(entry.text)
+                            romanizePunjabiPref && LyricsUtils.isPunjabi(entry.text) -> LyricsUtils.romanizePunjabi(entry.text)
+                            enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(entry.text) ->
+                                LyricsUtils.romanizeCyrillicLineSync(entry.text, enabledCyrillicLanguages, songCyrillicLanguage)?.lowercase(java.util.Locale.ROOT)
+                            else -> null
+                        }
+                        entry.romanizedTextFlow.value = value
+                    }
+                }
+            }
+        }
         PlainLyricsFallback(
             entries = parsedEntries,
             color = textColor,
             textSize = lyricsTextSize,
+            romanizeAsMain = romanizeAsMainPref,
             modifier = modifier,
             onLineLongClick = { index ->
                 if (mediaMetadata != null) {
@@ -180,21 +251,26 @@ fun LyricsV2(
     // kept a line highlighted until the next line even after its vocal ended.
     // Preserve real word timings only; fabricated word timings cause false karaoke highlights.
     val entriesWithWords = parsedEntries
-    LaunchedEffect(entriesWithWords, romanizeJapanesePref, romanizeKoreanPref, romanizeHindiPref) {
-        if (romanizeJapanesePref || romanizeKoreanPref || romanizeHindiPref) {
+    LaunchedEffect(entriesWithWords, romanizeConfigKey) {
+        if (romanizeJapanesePref || romanizeKoreanPref || romanizeHindiPref || romanizePunjabiPref || enabledCyrillicLanguages.isNotEmpty()) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 entriesWithWords.forEach { entry ->
-                    if (entry.text.isNotBlank() && entry.romanizedTextFlow.value == null) {
+                    if (entry.text.isNotBlank()) {
                         val value = when {
                             romanizeJapanesePref && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
                             romanizeKoreanPref && isKorean(entry.text) -> romanizeKorean(entry.text)
                             romanizeHindiPref && isHindi(entry.text) -> romanizeHindi(entry.text)
+                            romanizePunjabiPref && LyricsUtils.isPunjabi(entry.text) -> LyricsUtils.romanizePunjabi(entry.text)
+                            enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(entry.text) ->
+                                LyricsUtils.romanizeCyrillicLineSync(entry.text, enabledCyrillicLanguages, songCyrillicLanguage)?.lowercase(java.util.Locale.ROOT)
                             else -> null
                         }
-                        if (value != null) entry.romanizedTextFlow.value = value
+                        entry.romanizedTextFlow.value = value
                     }
                 }
             }
+        } else {
+            entriesWithWords.forEach { it.romanizedTextFlow.value = null }
         }
     }
 
@@ -271,10 +347,47 @@ fun LyricsV2(
     val syncedLyrics by androidx.compose.runtime.produceState(
         initialValue = baseSyncedLyrics,
         key1 = baseSyncedLyrics,
+        key2 = romanizeConfigKey,
     ) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            runCatching { baseSyncedLyrics.withPhonetics(M3PlayPhoneticProvider) }
+            val enriched = runCatching { baseSyncedLyrics.withPhonetics(M3PlayPhoneticProvider) }
                 .getOrDefault(baseSyncedLyrics)
+            if (!romanizeAsMainPref) {
+                enriched
+            } else {
+                SyncedLyrics(
+                    lines = enriched.lines.map { line ->
+                        when (line) {
+                            is SyncedLine -> {
+                                val rom = line.phonetic?.takeIf { it.isNotBlank() && it != line.content }
+                                if (rom != null) line.copy(content = rom, phonetic = line.content) else line
+                            }
+                            is UncheckedSyncedLine -> {
+                                val rom = line.phonetic?.takeIf { it.isNotBlank() && it != line.content }
+                                if (rom != null) line.copy(content = rom, phonetic = line.content) else line
+                            }
+                            is KaraokeLine.MainKaraokeLine -> {
+                                val orig = line.syllables.joinToString("") { it.content }
+                                val rom = line.phonetic?.takeIf { it.isNotBlank() && it != orig }
+                                if (rom != null) {
+                                    SyncedLine(
+                                        content = rom,
+                                        translation = line.translation,
+                                        start = line.start,
+                                        end = line.end,
+                                        phonetic = orig,
+                                        languageTag = line.languageTag,
+                                    )
+                                } else line
+                            }
+                            else -> line
+                        }
+                    },
+                    title = enriched.title,
+                    id = enriched.id,
+                    artists = enriched.artists,
+                )
+            }
         }
     }
     if (syncedLyrics.lines.isEmpty()) {
@@ -282,6 +395,7 @@ fun LyricsV2(
             entries = entriesWithWords,
             color = textColor,
             textSize = lyricsTextSize,
+            romanizeAsMain = romanizeAsMainPref,
             modifier = modifier,
             onLineLongClick = { index ->
                 if (mediaMetadata != null) {
@@ -387,6 +501,7 @@ private fun PlainLyricsFallback(
     entries: List<LyricsEntry>,
     color: Color,
     textSize: Float,
+    romanizeAsMain: Boolean = false,
     modifier: Modifier,
     onLineLongClick: (Int) -> Unit = {},
 ) {
@@ -397,6 +512,9 @@ private fun PlainLyricsFallback(
         items(entries.size) { index ->
             val entry = entries[index]
             val rom by entry.romanizedTextFlow.collectAsState()
+            val hasRom = !rom.isNullOrBlank()
+            val primaryText = if (romanizeAsMain && hasRom) rom!! else entry.text
+            val secondaryText = if (romanizeAsMain && hasRom) entry.text else rom
             androidx.compose.foundation.layout.Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -407,14 +525,14 @@ private fun PlainLyricsFallback(
                     .padding(horizontal = 20.dp, vertical = 6.dp),
             ) {
                 Text(
-                    entry.text,
+                    primaryText,
                     color = color,
                     fontSize = textSize.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 )
-                if (!rom.isNullOrBlank()) {
-                    Text(rom!!, color = color.copy(alpha = 0.55f), fontSize = (textSize * 0.55f).sp)
+                if (!secondaryText.isNullOrBlank()) {
+                    Text(secondaryText, color = color.copy(alpha = 0.55f), fontSize = (textSize * 0.55f).sp)
                 }
             }
         }
@@ -513,6 +631,8 @@ private fun inferLyricsLanguageTag(text: String): String? = when {
     isJapanese(text) -> "ja"
     isKorean(text) -> "ko"
     isHindi(text) -> "hi"
+    LyricsUtils.isPunjabi(text) -> "pa"
+    LyricsUtils.isCyrillic(text) -> "ru"
     isChinese(text) -> {
         val locale = java.util.Locale.getDefault()
         if (locale.country.equals("TW", ignoreCase = true) || locale.country.equals("HK", ignoreCase = true)) "zh-TW"

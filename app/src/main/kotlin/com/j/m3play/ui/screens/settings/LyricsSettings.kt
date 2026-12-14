@@ -33,6 +33,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -102,9 +104,19 @@ fun LyricsSettings(
     val (lyricsLineSpacing, onLyricsLineSpacingChange) = rememberPreference(LyricsLineSpacingKey, 1.3f)
 
     // Romanization & Translation preferences
+    val (lyricsRomanizeAsMain, onLyricsRomanizeAsMainChange) = rememberPreference(LyricsRomanizeAsMainKey, false)
+    val (lyricsRomanizeCyrillicByLine, onLyricsRomanizeCyrillicByLineChange) = rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
     val (lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange) = rememberPreference(LyricsRomanizeJapaneseKey, true)
     val (lyricsRomanizeKorean, onLyricsRomanizeKoreanChange) = rememberPreference(LyricsRomanizeKoreanKey, true)
     val (lyricsRomanizeHindi, onLyricsRomanizeHindiChange) = rememberPreference(LyricsRomanizeHindiKey, true)
+    val (lyricsRomanizePunjabi, onLyricsRomanizePunjabiChange) = rememberPreference(LyricsRomanizePunjabiKey, true)
+    val (lyricsRomanizeRussian, onLyricsRomanizeRussianChange) = rememberPreference(LyricsRomanizeRussianKey, true)
+    val (lyricsRomanizeUkrainian, onLyricsRomanizeUkrainianChange) = rememberPreference(LyricsRomanizeUkrainianKey, true)
+    val (lyricsRomanizeSerbian, onLyricsRomanizeSerbianChange) = rememberPreference(LyricsRomanizeSerbianKey, true)
+    val (lyricsRomanizeBulgarian, onLyricsRomanizeBulgarianChange) = rememberPreference(LyricsRomanizeBulgarianKey, true)
+    val (lyricsRomanizeBelarusian, onLyricsRomanizeBelarusianChange) = rememberPreference(LyricsRomanizeBelarusianKey, true)
+    val (lyricsRomanizeKyrgyz, onLyricsRomanizeKyrgyzChange) = rememberPreference(LyricsRomanizeKyrgyzKey, true)
+    val (lyricsRomanizeMacedonian, onLyricsRomanizeMacedonianChange) = rememberPreference(LyricsRomanizeMacedonianKey, true)
     val (translateLyrics, onTranslateLyricsChange) = rememberPreference(TranslateLyricsKey, true)
     val (phoneticWifiOnly, onPhoneticWifiOnlyChange) = rememberPreference(PhoneticPacksWifiOnlyKey, false)
 
@@ -376,83 +388,133 @@ fun LyricsSettings(
 
             // --- 2. ROMANIZATION & TRANSLATION ---
             item {
+                val romanizeLanguageItems = listOf(
+                    Triple(R.string.lyrics_romanize_japanese, lyricsRomanizeJapanese, onLyricsRomanizeJapaneseChange),
+                    Triple(R.string.lyrics_romanize_korean, lyricsRomanizeKorean, onLyricsRomanizeKoreanChange),
+                    Triple(R.string.lyrics_romanize_hindi, lyricsRomanizeHindi, onLyricsRomanizeHindiChange),
+                    Triple(R.string.lyrics_romanize_punjabi, lyricsRomanizePunjabi, onLyricsRomanizePunjabiChange),
+                    Triple(R.string.lyrics_romanize_russian, lyricsRomanizeRussian, onLyricsRomanizeRussianChange),
+                    Triple(R.string.lyrics_romanize_ukrainian, lyricsRomanizeUkrainian, onLyricsRomanizeUkrainianChange),
+                    Triple(R.string.lyrics_romanize_serbian, lyricsRomanizeSerbian, onLyricsRomanizeSerbianChange),
+                    Triple(R.string.lyrics_romanize_bulgarian, lyricsRomanizeBulgarian, onLyricsRomanizeBulgarianChange),
+                    Triple(R.string.lyrics_romanize_belarusian, lyricsRomanizeBelarusian, onLyricsRomanizeBelarusianChange),
+                    Triple(R.string.lyrics_romanize_kyrgyz, lyricsRomanizeKyrgyz, onLyricsRomanizeKyrgyzChange),
+                    Triple(R.string.lyrics_romanize_macedonian, lyricsRomanizeMacedonian, onLyricsRomanizeMacedonianChange),
+                )
+                val allLanguagesState = when {
+                    romanizeLanguageItems.all { it.second } -> ToggleableState.On
+                    romanizeLanguageItems.none { it.second } -> ToggleableState.Off
+                    else -> ToggleableState.Indeterminate
+                }
+
                 Material3SettingsGroup(
                     title = "Romanization & Translation",
-                    items = listOf(
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = lyricsRomanizeJapanese,
-                                    onCheckedChange = onLyricsRomanizeJapaneseChange,
-                                    thumbContent = {
-                                        Icon(
-                                            painterResource(if (lyricsRomanizeJapanese) R.drawable.check else R.drawable.close),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                    items = buildList {
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.queue_music),
+                                title = { Text(stringResource(R.string.lyrics_romanize_as_main)) },
+                                description = { Text(stringResource(R.string.lyrics_romanize_as_main_desc)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = lyricsRomanizeAsMain,
+                                        onCheckedChange = onLyricsRomanizeAsMainChange,
+                                        thumbContent = {
+                                            Icon(
+                                                painterResource(if (lyricsRomanizeAsMain) R.drawable.check else R.drawable.close),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                },
+                                onClick = { onLyricsRomanizeAsMainChange(!lyricsRomanizeAsMain) },
+                            )
+                        )
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.info),
+                                title = { Text(stringResource(R.string.line_by_line_option_title)) },
+                                description = { Text(stringResource(R.string.line_by_line_option_desc)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = lyricsRomanizeCyrillicByLine,
+                                        onCheckedChange = onLyricsRomanizeCyrillicByLineChange,
+                                        thumbContent = {
+                                            Icon(
+                                                painterResource(if (lyricsRomanizeCyrillicByLine) R.drawable.check else R.drawable.close),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                },
+                                onClick = { onLyricsRomanizeCyrillicByLineChange(!lyricsRomanizeCyrillicByLine) },
+                            )
+                        )
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.language),
+                                title = { Text(stringResource(R.string.lyrics_romanize_all_languages)) },
+                                trailingContent = {
+                                    TriStateCheckbox(
+                                        state = allLanguagesState,
+                                        onClick = {
+                                            val next = allLanguagesState != ToggleableState.On
+                                            romanizeLanguageItems.forEach { (_, _, setter) -> setter(next) }
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    val next = allLanguagesState != ToggleableState.On
+                                    romanizeLanguageItems.forEach { (_, _, setter) -> setter(next) }
+                                },
+                            )
+                        )
+                        romanizeLanguageItems.forEach { (titleRes, checked, onChange) ->
+                            add(
+                                Material3SettingsItem(
+                                    icon = painterResource(R.drawable.lyrics),
+                                    title = { Text(stringResource(titleRes)) },
+                                    trailingContent = {
+                                        Switch(
+                                            checked = checked,
+                                            onCheckedChange = onChange,
+                                            thumbContent = {
+                                                Icon(
+                                                    painterResource(if (checked) R.drawable.check else R.drawable.close),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                                )
+                                            },
                                         )
                                     },
+                                    onClick = { onChange(!checked) },
                                 )
-                            },
-                            onClick = { onLyricsRomanizeJapaneseChange(!lyricsRomanizeJapanese) },
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text(stringResource(R.string.lyrics_romanize_korean)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = lyricsRomanizeKorean,
-                                    onCheckedChange = onLyricsRomanizeKoreanChange,
-                                    thumbContent = {
-                                        Icon(
-                                            painterResource(if (lyricsRomanizeKorean) R.drawable.check else R.drawable.close),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                                        )
-                                    },
-                                )
-                            },
-                            onClick = { onLyricsRomanizeKoreanChange(!lyricsRomanizeKorean) },
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text(stringResource(R.string.lyrics_romanize_hindi)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = lyricsRomanizeHindi,
-                                    onCheckedChange = onLyricsRomanizeHindiChange,
-                                    thumbContent = {
-                                        Icon(
-                                            painterResource(if (lyricsRomanizeHindi) R.drawable.check else R.drawable.close),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                                        )
-                                    },
-                                )
-                            },
-                            onClick = { onLyricsRomanizeHindiChange(!lyricsRomanizeHindi) },
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.translate),
-                            title = { Text(stringResource(R.string.auto_translate_lyrics)) },
-                            description = { Text(stringResource(R.string.auto_translate_lyrics_desc)) },
-                            trailingContent = {
-                                Switch(
-                                    checked = translateLyrics,
-                                    onCheckedChange = onTranslateLyricsChange,
-                                    thumbContent = {
-                                        Icon(
-                                            painterResource(if (translateLyrics) R.drawable.check else R.drawable.close),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                                        )
-                                    },
-                                )
-                            },
-                            onClick = { onTranslateLyricsChange(!translateLyrics) },
-                        ),
-                    ),
+                            )
+                        }
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.translate),
+                                title = { Text(stringResource(R.string.auto_translate_lyrics)) },
+                                description = { Text(stringResource(R.string.auto_translate_lyrics_desc)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = translateLyrics,
+                                        onCheckedChange = onTranslateLyricsChange,
+                                        thumbContent = {
+                                            Icon(
+                                                painterResource(if (translateLyrics) R.drawable.check else R.drawable.close),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                },
+                                onClick = { onTranslateLyricsChange(!translateLyrics) },
+                            )
+                        )
+                    },
                 )
             }
 

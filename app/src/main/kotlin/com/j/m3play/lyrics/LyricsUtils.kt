@@ -584,4 +584,244 @@ object LyricsUtils {
     fun isHindi(text: String): Boolean {
         return text.any { char -> char in '\u0900'..'\u097F' }
     }
+
+    private val gurmukhiIcuTransliterator by lazy {
+        runCatching {
+            android.icu.text.Transliterator.getInstance("Gurmukhi-Latin; Latin-ASCII")
+        }.getOrNull()
+    }
+
+    private val GURMUKHI_ROMAJI_MAP: Map<String, String> = mapOf(
+        "ੳ" to "o", "ਅ" to "a", "ੲ" to "e", "ਸ" to "s", "ਹ" to "h",
+        "ਕ" to "k", "ਖ" to "kh", "ਗ" to "g", "ਘ" to "gh", "ਙ" to "ng",
+        "ਚ" to "ch", "ਛ" to "chh", "ਜ" to "j", "ਝ" to "jh", "ਞ" to "ny",
+        "ਟ" to "t", "ਠ" to "th", "ਡ" to "d", "ਢ" to "dh", "ਣ" to "n",
+        "ਤ" to "t", "ਥ" to "th", "ਦ" to "d", "ਧ" to "dh", "ਨ" to "n",
+        "ਪ" to "p", "ਫ" to "ph", "ਬ" to "b", "ਭ" to "bh", "ਮ" to "m",
+        "ਯ" to "y", "ਰ" to "r", "ਲ" to "l", "ਵ" to "v", "ੜ" to "r",
+        "ਸ਼" to "sh", "ਖ਼" to "kh", "ਗ਼" to "g", "ਜ਼" to "z", "ਫ਼" to "f", "ਲ਼" to "l",
+        "ਾ" to "aa", "ਿ" to "i", "ੀ" to "ee", "ੁ" to "u", "ੂ" to "oo",
+        "ੇ" to "e", "ੈ" to "ai", "ੋ" to "o", "ੌ" to "au",
+        "ੰ" to "n", "ਂ" to "n", "ੱ" to "", "੍" to "", "਼" to "",
+        "ੴ" to "ek onkar",
+        "੦" to "0", "੧" to "1", "੨" to "2", "੩" to "3", "੪" to "4",
+        "੫" to "5", "੬" to "6", "੭" to "7", "੮" to "8", "੯" to "9"
+    )
+
+    suspend fun romanizePunjabi(text: String): String = withContext(Dispatchers.Default) {
+        val icu = gurmukhiIcuTransliterator
+        if (icu != null) {
+            synchronized(icu) {
+                icu.transliterate(text).lowercase(java.util.Locale.ROOT)
+            }
+        } else {
+            val sb = StringBuilder(text.length)
+            for (ch in text) {
+                val s = ch.toString()
+                sb.append(GURMUKHI_ROMAJI_MAP[s] ?: s)
+            }
+            sb.toString().lowercase(java.util.Locale.ROOT)
+        }
+    }
+
+    fun isPunjabi(text: String): Boolean {
+        return text.any { char -> char in '\u0A00'..'\u0A7F' }
+    }
+
+    private val GENERAL_CYRILLIC_ROMAJI_MAP: Map<String, String> = mapOf(
+        "А" to "A", "Б" to "B", "В" to "V", "Г" to "G", "Ґ" to "G", "Д" to "D",
+        "Ѓ" to "Gj", "Ђ" to "Dj", "Е" to "E", "Ё" to "Yo", "Є" to "Ye", "Ж" to "Zh",
+        "З" to "Z", "Ѕ" to "Dz", "И" to "I", "І" to "I", "Ї" to "Yi", "Й" to "Y",
+        "Ј" to "J", "К" to "K", "Л" to "L", "Љ" to "Lj", "М" to "M", "Н" to "N",
+        "Њ" to "Nj", "О" to "O", "П" to "P", "Р" to "R", "С" to "S", "Т" to "T",
+        "Ћ" to "Cj", "У" to "U", "Ў" to "U", "Ф" to "F", "Х" to "Kh", "Ц" to "Ts",
+        "Ч" to "Ch", "Џ" to "Dzh", "Ш" to "Sh", "Щ" to "Shch", "Ъ" to "", "Ы" to "Y",
+        "Ь" to "", "Э" to "E", "Ю" to "Yu", "Я" to "Ya", "Ќ" to "Kj",
+        "Ң" to "Ng", "Ү" to "U", "Ө" to "O",
+        "а" to "a", "б" to "b", "в" to "v", "г" to "g", "ґ" to "g", "д" to "d",
+        "ѓ" to "gj", "ђ" to "dj", "е" to "e", "ё" to "yo", "є" to "ye", "ж" to "zh",
+        "з" to "z", "ѕ" to "dz", "и" to "i", "і" to "i", "ї" to "yi", "й" to "y",
+        "ј" to "j", "к" to "k", "л" to "l", "љ" to "lj", "м" to "m", "н" to "n",
+        "њ" to "nj", "о" to "o", "п" to "p", "р" to "r", "с" to "s", "т" to "t",
+        "ћ" to "cj", "у" to "u", "ў" to "u", "ф" to "f", "х" to "kh", "ц" to "ts",
+        "ч" to "ch", "џ" to "dzh", "ш" to "sh", "щ" to "shch", "ъ" to "", "ы" to "y",
+        "ь" to "", "э" to "e", "ю" to "yu", "я" to "ya", "ќ" to "kj",
+        "ң" to "ng", "ү" to "u", "ө" to "o"
+    )
+
+    private val UKRAINIAN_ROMAJI_MAP: Map<String, String> = mapOf(
+        "Г" to "H", "г" to "h",
+        "Ґ" to "G", "ґ" to "g",
+        "Е" to "E", "е" to "e",
+        "Є" to "Ye", "є" to "ye",
+        "И" to "Y", "и" to "y",
+        "І" to "I", "і" to "i",
+        "Ї" to "Yi", "ї" to "yi",
+        "Й" to "Y", "й" to "y",
+        "Х" to "Kh", "х" to "kh",
+        "Щ" to "Shch", "щ" to "shch",
+        "Ю" to "Yu", "ю" to "yu",
+        "Я" to "Ya", "я" to "ya"
+    )
+
+    private val SERBIAN_ROMAJI_MAP: Map<String, String> = mapOf(
+        "Ђ" to "Dj", "ђ" to "dj",
+        "Ж" to "Zh", "ж" to "zh",
+        "Ј" to "J", "ј" to "j",
+        "Љ" to "Lj", "љ" to "lj",
+        "Њ" to "Nj", "њ" to "nj",
+        "Ћ" to "C", "ћ" to "c",
+        "Х" to "H", "х" to "h",
+        "Ц" to "C", "ц" to "c",
+        "Ч" to "Ch", "ч" to "ch",
+        "Џ" to "Dz", "џ" to "dz",
+        "Ш" to "Sh", "ш" to "sh"
+    )
+
+    private val BULGARIAN_ROMAJI_MAP: Map<String, String> = mapOf(
+        "Ж" to "Zh", "ж" to "zh",
+        "Й" to "Y", "й" to "y",
+        "Х" to "H", "х" to "h",
+        "Ц" to "Ts", "ц" to "ts",
+        "Ч" to "Ch", "ч" to "ch",
+        "Ш" to "Sh", "ш" to "sh",
+        "Щ" to "Sht", "щ" to "sht",
+        "Ъ" to "A", "ъ" to "a",
+        "Ю" to "Yu", "ю" to "yu",
+        "Я" to "Ya", "я" to "ya"
+    )
+
+    private val BELARUSIAN_ROMAJI_MAP: Map<String, String> = mapOf(
+        "Г" to "H", "г" to "h",
+        "Ё" to "Yo", "ё" to "yo",
+        "І" to "I", "і" to "i",
+        "Й" to "Y", "й" to "y",
+        "Ў" to "U", "ў" to "u",
+        "Х" to "Kh", "х" to "kh",
+        "Ц" to "Ts", "ц" to "ts",
+        "Ч" to "Ch", "ч" to "ch",
+        "Ш" to "Sh", "ш" to "sh",
+        "Ы" to "Y", "ы" to "y",
+        "Э" to "E", "э" to "e",
+        "Ю" to "Yu", "ю" to "yu",
+        "Я" to "Ya", "я" to "ya"
+    )
+
+    private val KYRGYZ_ROMAJI_MAP: Map<String, String> = mapOf(
+        "Ң" to "Ng", "ң" to "ng",
+        "Ү" to "U", "ү" to "u",
+        "Ө" to "O", "ө" to "o",
+        "Ж" to "J", "ж" to "j",
+        "Й" to "Y", "й" to "y",
+        "Х" to "Kh", "х" to "kh",
+        "Ц" to "Ts", "ц" to "ts",
+        "Ч" to "Ch", "ч" to "ch",
+        "Ш" to "Sh", "ш" to "sh",
+        "Щ" to "Shch", "щ" to "shch",
+        "Ы" to "Y", "ы" to "y",
+        "Э" to "E", "э" to "e",
+        "Ю" to "Yu", "ю" to "yu",
+        "Я" to "Ya", "я" to "ya"
+    )
+
+    private val MACEDONIAN_ROMAJI_MAP: Map<String, String> = mapOf(
+        "Ѓ" to "Gj", "ѓ" to "gj",
+        "Ж" to "Zh", "ж" to "zh",
+        "Ѕ" to "Dz", "ѕ" to "dz",
+        "Ј" to "J", "ј" to "j",
+        "Љ" to "Lj", "љ" to "lj",
+        "Њ" to "Nj", "њ" to "nj",
+        "Ќ" to "Kj", "ќ" to "kj",
+        "Х" to "H", "х" to "h",
+        "Ц" to "C", "ц" to "c",
+        "Ч" to "Ch", "ч" to "ch",
+        "Џ" to "Dz", "џ" to "dz",
+        "Ш" to "Sh", "ш" to "sh"
+    )
+
+    fun isCyrillic(text: String): Boolean = text.any { it in '\u0400'..'\u04FF' }
+
+    fun isUkrainian(text: String): Boolean =
+        isCyrillic(text) && text.any { it in "єіїґЄІЇҐ" }
+
+    fun isBelarusian(text: String): Boolean =
+        isCyrillic(text) && text.any { it in "ўЎ" } && text.none { it in "єїґЄЇҐ" }
+
+    fun isSerbian(text: String): Boolean =
+        isCyrillic(text) && text.any { it in "ђћЂЋ" }
+
+    fun isMacedonian(text: String): Boolean =
+        isCyrillic(text) && text.any { it in "ѓѕќЃЅЌ" }
+
+    fun isKyrgyz(text: String): Boolean =
+        isCyrillic(text) && text.any { it in "ңүөҢҮӨ" }
+
+    fun isBulgarian(text: String): Boolean =
+        isCyrillic(text) &&
+            text.none { it in "єіїґўђћѓѕќңүөыэёЄІЇҐЎЂЋЃЅЌҢҮӨЫЭЁ" } &&
+            text.any { it in "ъЪ" }
+
+    fun isRussian(text: String): Boolean =
+        isCyrillic(text) &&
+            !isUkrainian(text) &&
+            !isBelarusian(text) &&
+            !isSerbian(text) &&
+            !isMacedonian(text) &&
+            !isKyrgyz(text)
+
+    fun detectCyrillicLanguage(text: String): String? = when {
+        !isCyrillic(text) -> null
+        isUkrainian(text) -> "Ukrainian"
+        isBelarusian(text) -> "Belarusian"
+        isSerbian(text) -> "Serbian"
+        isMacedonian(text) -> "Macedonian"
+        isKyrgyz(text) -> "Kyrgyz"
+        isBulgarian(text) -> "Bulgarian"
+        else -> "Russian"
+    }
+
+    fun romanizeCyrillicSync(text: String, language: String? = null): String {
+        val resolved = language ?: detectCyrillicLanguage(text) ?: "Russian"
+        val langMap = when (resolved) {
+            "Ukrainian" -> UKRAINIAN_ROMAJI_MAP
+            "Serbian" -> SERBIAN_ROMAJI_MAP
+            "Bulgarian" -> BULGARIAN_ROMAJI_MAP
+            "Belarusian" -> BELARUSIAN_ROMAJI_MAP
+            "Kyrgyz" -> KYRGYZ_ROMAJI_MAP
+            "Macedonian" -> MACEDONIAN_ROMAJI_MAP
+            else -> emptyMap()
+        }
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            val s = ch.toString()
+            sb.append(langMap[s] ?: GENERAL_CYRILLIC_ROMAJI_MAP[s] ?: s)
+        }
+        return sb.toString()
+    }
+
+    fun romanizeCyrillicLineSync(
+        text: String,
+        enabledLanguages: Set<String>,
+        preferredLanguage: String? = null,
+    ): String? {
+        if (!isCyrillic(text) || enabledLanguages.isEmpty()) return null
+        val detected = preferredLanguage ?: detectCyrillicLanguage(text)
+        val chosen = when {
+            detected != null && detected in enabledLanguages -> detected
+            "Russian" in enabledLanguages && isRussian(text) -> "Russian"
+            "Ukrainian" in enabledLanguages && isUkrainian(text) -> "Ukrainian"
+            "Serbian" in enabledLanguages && isSerbian(text) -> "Serbian"
+            "Bulgarian" in enabledLanguages && isBulgarian(text) -> "Bulgarian"
+            "Belarusian" in enabledLanguages && isBelarusian(text) -> "Belarusian"
+            "Kyrgyz" in enabledLanguages && isKyrgyz(text) -> "Kyrgyz"
+            "Macedonian" in enabledLanguages && isMacedonian(text) -> "Macedonian"
+            else -> enabledLanguages.firstOrNull()
+        } ?: return null
+        return romanizeCyrillicSync(text, chosen)
+    }
+
+    suspend fun romanizeCyrillic(text: String, language: String? = null): String =
+        withContext(Dispatchers.Default) {
+            romanizeCyrillicSync(text, language)
+        }
 }

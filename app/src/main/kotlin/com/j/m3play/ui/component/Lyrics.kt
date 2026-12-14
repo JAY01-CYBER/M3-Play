@@ -158,9 +158,20 @@ import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
 import com.j.m3play.constants.DarkModeKey
 import com.j.m3play.constants.LyricsClickKey
-import com.j.m3play.constants.LyricsRomanizeJapaneseKey
+import com.j.m3play.constants.LyricsRomanizeAsMainKey
+import com.j.m3play.constants.LyricsRomanizeBelarusianKey
+import com.j.m3play.constants.LyricsRomanizeBulgarianKey
+import com.j.m3play.constants.LyricsRomanizeCyrillicByLineKey
 import com.j.m3play.constants.LyricsRomanizeHindiKey
+import com.j.m3play.constants.LyricsRomanizeJapaneseKey
 import com.j.m3play.constants.LyricsRomanizeKoreanKey
+import com.j.m3play.constants.LyricsRomanizeKyrgyzKey
+import com.j.m3play.constants.LyricsRomanizeMacedonianKey
+import com.j.m3play.constants.LyricsRomanizePunjabiKey
+import com.j.m3play.constants.LyricsRomanizeRussianKey
+import com.j.m3play.constants.LyricsRomanizeSerbianKey
+import com.j.m3play.constants.LyricsRomanizeUkrainianKey
+import com.j.m3play.lyrics.LyricsUtils
 import com.j.m3play.constants.LyricsScrollKey
 import com.j.m3play.constants.LyricsTextPositionKey
 import com.j.m3play.constants.LyricsAnimationStyle
@@ -466,6 +477,33 @@ fun Lyrics(
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
     val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
+    val romanizePunjabiLyrics by rememberPreference(LyricsRomanizePunjabiKey, true)
+    val romanizeRussianLyrics by rememberPreference(LyricsRomanizeRussianKey, true)
+    val romanizeUkrainianLyrics by rememberPreference(LyricsRomanizeUkrainianKey, true)
+    val romanizeSerbianLyrics by rememberPreference(LyricsRomanizeSerbianKey, true)
+    val romanizeBulgarianLyrics by rememberPreference(LyricsRomanizeBulgarianKey, true)
+    val romanizeBelarusianLyrics by rememberPreference(LyricsRomanizeBelarusianKey, true)
+    val romanizeKyrgyzLyrics by rememberPreference(LyricsRomanizeKyrgyzKey, true)
+    val romanizeMacedonianLyrics by rememberPreference(LyricsRomanizeMacedonianKey, true)
+    val romanizeAsMain by rememberPreference(LyricsRomanizeAsMainKey, false)
+    val romanizeCyrillicByLine by rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
+
+    val enabledCyrillicLanguages = remember(
+        romanizeRussianLyrics, romanizeUkrainianLyrics, romanizeSerbianLyrics,
+        romanizeBulgarianLyrics, romanizeBelarusianLyrics, romanizeKyrgyzLyrics, romanizeMacedonianLyrics,
+    ) {
+        buildSet {
+            if (romanizeRussianLyrics) add("Russian")
+            if (romanizeUkrainianLyrics) add("Ukrainian")
+            if (romanizeSerbianLyrics) add("Serbian")
+            if (romanizeBulgarianLyrics) add("Bulgarian")
+            if (romanizeBelarusianLyrics) add("Belarusian")
+            if (romanizeKyrgyzLyrics) add("Kyrgyz")
+            if (romanizeMacedonianLyrics) add("Macedonian")
+        }
+    }
+    val anyRomanizationEnabled = romanizeJapaneseLyrics || romanizeKoreanLyrics ||
+        romanizeHindiLyrics || romanizePunjabiLyrics || enabledCyrillicLanguages.isNotEmpty()
     val scope = rememberCoroutineScope()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -495,47 +533,22 @@ fun Lyrics(
             val parsedLines = parseLyrics(lyrics)
             parsedLines.map { entry ->
                 val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
-                if (romanizeJapaneseLyrics) {
-                    if (isJapanese(entry.text) && !isChinese(entry.text)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
+                if (anyRomanizationEnabled && entry.text.isNotBlank()) {
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        try {
+                            val songCyrillic = if (romanizeCyrillicByLine || enabledCyrillicLanguages.isEmpty()) null
+                            else LyricsUtils.detectCyrillicLanguage(lyrics)
+                            newEntry.romanizedTextFlow.value = when {
+                                romanizeJapaneseLyrics && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
+                                romanizeKoreanLyrics && isKorean(entry.text) -> romanizeKorean(entry.text)
+                                romanizeHindiLyrics && isHindi(entry.text) -> romanizeHindi(entry.text)
+                                romanizePunjabiLyrics && LyricsUtils.isPunjabi(entry.text) -> LyricsUtils.romanizePunjabi(entry.text)
+                                enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(entry.text) ->
+                                    LyricsUtils.romanizeCyrillicLineSync(entry.text, enabledCyrillicLanguages, songCyrillic)?.lowercase(java.util.Locale.ROOT)
+                                else -> null
                             }
-                        }
-                    }
-                }
-                if (romanizeKoreanLyrics) {
-                    if (isKorean(entry.text)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
-                        }
-                    }
-                }
-                if (romanizeHindiLyrics) {
-                    if (isHindi(entry.text)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeHindi(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
-                        }
-                    }
-                }
-                if (romanizeHindiLyrics) {
-                    if (isHindi(entry.text)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeHindi(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
+                        } catch (e: Exception) {
+                            com.j.m3play.utils.reportException(e)
                         }
                     }
                 }
@@ -544,29 +557,25 @@ fun Lyrics(
                 // Spacer ke sath custom line add ki
                 listOf(LyricsEntry.HEAD_LYRICS_ENTRY, providerEntry) + it
             }
-        } else if (isTtml(lyrics)) {
-            val parsedLines = parseTtml(lyrics, mediaMetadata?.duration)
+        } else if (parsedLines.isNotEmpty()) {
             parsedLines.map { entry ->
                 val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
-                if (romanizeJapaneseLyrics) {
-                    if (isJapanese(entry.text) && !isChinese(entry.text)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
+                if (anyRomanizationEnabled && entry.text.isNotBlank()) {
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        try {
+                            val songCyrillic = if (romanizeCyrillicByLine || enabledCyrillicLanguages.isEmpty()) null
+                            else LyricsUtils.detectCyrillicLanguage(lyrics)
+                            newEntry.romanizedTextFlow.value = when {
+                                romanizeJapaneseLyrics && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
+                                romanizeKoreanLyrics && isKorean(entry.text) -> romanizeKorean(entry.text)
+                                romanizeHindiLyrics && isHindi(entry.text) -> romanizeHindi(entry.text)
+                                romanizePunjabiLyrics && LyricsUtils.isPunjabi(entry.text) -> LyricsUtils.romanizePunjabi(entry.text)
+                                enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(entry.text) ->
+                                    LyricsUtils.romanizeCyrillicLineSync(entry.text, enabledCyrillicLanguages, songCyrillic)?.lowercase(java.util.Locale.ROOT)
+                                else -> null
                             }
-                        }
-                    }
-                }
-                if (romanizeKoreanLyrics) {
-                    if (isKorean(entry.text)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
+                        } catch (e: Exception) {
+                            com.j.m3play.utils.reportException(e)
                         }
                     }
                 }
@@ -578,36 +587,22 @@ fun Lyrics(
         } else {
             lyrics.lines().mapIndexed { index, line ->
                 val newEntry = LyricsEntry(index * 100L, line)
-                if (romanizeJapaneseLyrics) {
-                    if (isJapanese(line) && !isChinese(line)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeJapanese(line)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
+                if (anyRomanizationEnabled && line.isNotBlank()) {
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        try {
+                            val songCyrillic = if (romanizeCyrillicByLine || enabledCyrillicLanguages.isEmpty()) null
+                            else LyricsUtils.detectCyrillicLanguage(lyrics)
+                            newEntry.romanizedTextFlow.value = when {
+                                romanizeJapaneseLyrics && isJapanese(line) && !isChinese(line) -> romanizeJapanese(line)
+                                romanizeKoreanLyrics && isKorean(line) -> romanizeKorean(line)
+                                romanizeHindiLyrics && isHindi(line) -> romanizeHindi(line)
+                                romanizePunjabiLyrics && LyricsUtils.isPunjabi(line) -> LyricsUtils.romanizePunjabi(line)
+                                enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(line) ->
+                                    LyricsUtils.romanizeCyrillicLineSync(line, enabledCyrillicLanguages, songCyrillic)?.lowercase(java.util.Locale.ROOT)
+                                else -> null
                             }
-                        }
-                    }
-                }
-                if (romanizeKoreanLyrics) {
-                    if (isKorean(line)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeKorean(line)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
-                        }
-                    }
-                }
-                if (romanizeHindiLyrics) {
-                    if (isHindi(line)) {
-                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeHindi(line)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
+                        } catch (e: Exception) {
+                            com.j.m3play.utils.reportException(e)
                         }
                     }
                 }
@@ -986,15 +981,19 @@ fun Lyrics(
                             }
                         }
 
-                        val hasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
+                        val rawHasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
                         val romanizedText: String? =
-                            if (romanizeJapaneseLyrics || romanizeKoreanLyrics || romanizeHindiLyrics) {
+                            if (anyRomanizationEnabled) {
                                 val value by item.romanizedTextFlow.collectAsState()
                                 value
                             } else {
                                 null
                             }
-                        val hasRomanization = remember(romanizedText) { romanizedText != null }
+                        val showRomanizedAsMain = romanizeAsMain && !romanizedText.isNullOrBlank()
+                        val primaryDisplayText = if (showRomanizedAsMain) romanizedText!! else item.text
+                        val secondaryDisplayText = if (showRomanizedAsMain) item.text else romanizedText
+                        val hasWordTimings = if (showRomanizedAsMain) false else rawHasWordTimings
+                        val hasRomanization = remember(secondaryDisplayText) { !secondaryDisplayText.isNullOrBlank() }
 
                         val effectiveAnimationStyle = lyricsAnimationStyle
 
@@ -1002,11 +1001,11 @@ fun Lyrics(
                             isSelectionModeActive
 
                         if (effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
-                            val isCjk = remember(item.text) {
-                                isChinese(item.text) || isJapanese(item.text) || isKorean(item.text)
+                            val isCjk = remember(primaryDisplayText) {
+                                isChinese(primaryDisplayText) || isJapanese(primaryDisplayText) || isKorean(primaryDisplayText)
                             }
 
-                            val wordsToRender = remember(item.words, item.text, item.time, lines.size, index, lineIsRtl, isCjk) {
+                            val wordsToRender = remember(item.words, primaryDisplayText, item.time, lines.size, index, lineIsRtl, isCjk) {
                                 if (hasWordTimings && item.words != null) {
                                     val baseWords = item.words.filter { it.text.isNotBlank() }
                                     baseWords.flatMapIndexed { idx, word ->
@@ -1068,9 +1067,9 @@ fun Lyrics(
                                     val lineDuration = (nextLineTime - item.time).coerceAtLeast(100L)
                                     
                                     val splitWords = if (isCjk) {
-                                        item.text.map { it.toString() }
+                                        primaryDisplayText.map { it.toString() }
                                     } else {
-                                        item.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                        primaryDisplayText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                     }
                                     val lengths = splitWords.mapIndexed { idx, wordText ->
                                         val prevText = splitWords.getOrNull(idx - 1)
@@ -1170,7 +1169,7 @@ fun Lyrics(
                         } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.APPLE) {
                             if (!isActiveLine || reduceMotionDuringScroll) {
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lineColor,
                                     textAlign = alignment,
@@ -1249,7 +1248,7 @@ fun Lyrics(
                         } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.FADE) {
                             if (!isActiveLine || reduceMotionDuringScroll) {
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lineColor,
                                     textAlign = alignment,
@@ -1326,7 +1325,7 @@ fun Lyrics(
                                                     } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.GLOW) {
                             if (!isActiveLine || reduceMotionDuringScroll) {
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lineColor,
                                     textAlign = alignment,
@@ -1464,7 +1463,7 @@ fun Lyrics(
                                             fontWeight = if (hasRomanization) FontWeight.Bold else FontWeight.ExtraBold
                                         )
                                     ) {
-                                        append(item.text)
+                                        append(primaryDisplayText)
                                     }
                                 }
 
@@ -1477,7 +1476,7 @@ fun Lyrics(
                             } else if (hasLinePassed) {
 
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lyricsBaseColor,
                                     textAlign = alignment,
@@ -1487,7 +1486,7 @@ fun Lyrics(
                             } else {
 
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = if (!isActiveLine) lineColor else lyricsBaseColor.copy(alpha = 0.35f),
                                     textAlign = alignment,
@@ -1654,7 +1653,7 @@ fun Lyrics(
                                         )
                                     )
                                 ) {
-                                    append(item.text)
+                                    append(primaryDisplayText)
                                 }
                             }
 
@@ -1710,7 +1709,7 @@ fun Lyrics(
                                         brush = slideBrush
                                     )
                                 ) {
-                                    append(item.text)
+                                    append(primaryDisplayText)
                                 }
                             }
 
@@ -1761,7 +1760,7 @@ fun Lyrics(
                                         if (idx < item.words.size - 1) append(" ")
                                     }
                                 }
-                            } else AnnotatedString(item.text)
+                            } else AnnotatedString(primaryDisplayText)
 
                             Text(
                                 text = styledText,
@@ -1806,7 +1805,7 @@ fun Lyrics(
                                         if (idx < item.words.size - 1) append(" ")
                                     }
                                 }
-                            } else AnnotatedString(item.text)
+                            } else AnnotatedString(primaryDisplayText)
 
                             Text(
                                 text = styledText,
@@ -1818,10 +1817,10 @@ fun Lyrics(
                                 modifier = Modifier
                             )
                         }
-                        if (romanizeJapaneseLyrics || romanizeKoreanLyrics || romanizeHindiLyrics) {
+                        if (anyRomanizationEnabled) {
 
                             val romanizedFontSize = 16.sp
-                            romanizedText?.let { romanized ->
+                            secondaryDisplayText?.let { romanized ->
 
                                 if (hasWordTimings && item.words != null && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
 
