@@ -46,7 +46,7 @@ import java.util.Locale
 
 /** Thread-safe shared dictionary packs; each parse uses its own workspace. */
 object M3PlayPhoneticProvider : PhoneticProvider {
-    @Volatile private var loader: PackLoader? = null
+    @Volatile private var loader: SharedPackLoader? = null
     @Volatile var enableDevanagari: Boolean = true
 
     fun initialize(context: Context) {
@@ -55,6 +55,14 @@ object M3PlayPhoneticProvider : PhoneticProvider {
             if (loader == null) {
                 loader = SharedPackLoader(AndroidPackLoader(context.applicationContext))
             }
+        }
+    }
+
+    fun invalidatePackCache(packName: String? = null) {
+        if (packName == null) {
+            loader?.evictAll()
+        } else {
+            loader?.evict(packName)
         }
     }
 
