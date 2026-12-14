@@ -76,7 +76,9 @@ object DiscordPresenceManager {
         _lastRpcEndTime.value = end
     }
 
-    suspend fun getOrCreateRpc(context: Context, token: String): DiscordRPC {
+    suspend fun getOrCreateRpc(context: Context, rawToken: String): DiscordRPC {
+        val token = rawToken.trim().removeSurrounding("\"")
+        com.my.kizzy.repository.KizzyRepository.setGlobalToken(token)
         if (rpcInstance == null || rpcToken != token) {
             try {
                 rpcInstance?.stopActivity()
@@ -121,27 +123,26 @@ object DiscordPresenceManager {
                     return@withLock true
                 }
 
-                // 1. Fetching se pehle ka exact time record kiya
-                val fetchStartTime = System.currentTimeMillis()
-
-                try {
-                    withTimeout(8_000L) {
-                        DiscordImageResolver.resolveImagesForSong(context, song)
-                    }
-                } catch (e: Exception) {
-                    Timber.tag(logTag).v(e, "image resolution for presence failed or timed out")
-                }
-
-                // 2. Calculate kiya ki network/image delay kitna hua
-                val timeTakenForImage = System.currentTimeMillis() - fetchStartTime
-                
-                // 3. Purane positionMs mein delay time add kar diya (Sync fix)
-                val adjustedPositionMs = positionMs + timeTakenForImage
-
                 val rpc = getOrCreateRpc(context, token)
-                
-                // 4. Ab DiscordRPC ko adjusted exact time bheja
-                val result = rpc.updateSong(song, adjustedPositionMs, isPaused)
+                val hadCachedImages = DiscordImageResolver.getCachedImages(song.song.id) != null
+
+                // Send presence immediately without blocking on artwork network resolution
+                val initialSendStart = System.currentTimeMillis()
+                var result = rpc.updateSong(song, positionMs, isPaused)
+
+                if (result.isSuccess && !hadCachedImages) {
+                    val resolved = runCatching {
+                        withTimeoutOrNull(4_000L) {
+                            DiscordImageResolver.resolveImagesForSong(context, song)
+                        }
+                    }.getOrNull()
+
+                    if (resolved != null && (resolved.thumbnailResolvedId != null || resolved.artistResolvedId != null)) {
+                        val elapsed = System.currentTimeMillis() - initialSendStart
+                        result = rpc.updateSong(song, positionMs + elapsed, isPaused)
+                    }
+                }
+                val adjustedPositionMs = positionMs
                 
                 if (result.isSuccess) {
                     consecutiveFailures = 0
@@ -276,8 +277,8 @@ object DiscordPresenceManager {
             return false
         }
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-            Timber.tag(logTag).w("restart skipped (too many consecutive failures: %d)", consecutiveFailures)
-            return false
+            Timber.tag(logTag).w("resetting consecutiveFailures (%d) before restart", consecutiveFailures)
+            consecutiveFailures = 0
         }
 
         val ctx = lastStartContext

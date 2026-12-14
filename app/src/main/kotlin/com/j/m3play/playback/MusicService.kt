@@ -888,10 +888,8 @@ class MusicService :
 
         currentSong.debounce(300).collect(scope) { song ->
             updateNotification()
-            if (song != null && player.playWhenReady && player.playbackState == Player.STATE_READY) {
+            if (song != null) {
                 ensurePresenceManager()
-            } else {
-                discordRpc?.closeRPC()
             }
         }
 
@@ -1084,35 +1082,16 @@ class MusicService :
         }
 
         dataStore.data
-            .map { it[DiscordTokenKey] to (it[EnableDiscordRPCKey] ?: true) }
+            .map { (it[DiscordTokenKey]?.trim()?.removeSurrounding("\"") ?: "") to (it[EnableDiscordRPCKey] ?: true) }
             .debounce(300)
             .distinctUntilChanged()
             .collectLatest(scope) { (key, enabled) ->
-                val newRpc =
-                    withContext(Dispatchers.IO) {
-                        if (!key.isNullOrBlank() && enabled) {
-                            runCatching { DiscordRPC(this@MusicService, key) }
-                                .onFailure { Timber.tag("MusicService").e(it, "failed to create DiscordRPC client") }
-                                .getOrNull()
-                        } else {
-                            null
-                        }
-                    }
-
-                try {
-                    if (discordRpc?.isRpcRunning() == true) {
-                        withContext(Dispatchers.IO) { discordRpc?.closeRPC() }
-                    }
-                } catch (_: Exception) {}
-                discordRpc = newRpc
-
-                if (discordRpc != null) {
-                    if (player.playbackState == Player.STATE_READY && player.playWhenReady) {
-                        currentSong.value?.let {
-                            ensurePresenceManager()
-                        }
-                    }
+                com.my.kizzy.repository.KizzyRepository.setGlobalToken(key.takeIf { enabled })
+                if (key.isNotBlank() && enabled) {
+                    lastPresenceToken = null
+                    ensurePresenceManager()
                 } else {
+                    lastPresenceToken = null
                     try { DiscordPresenceManager.stop() } catch (_: Exception) {}
                 }
             }
@@ -1361,7 +1340,7 @@ class MusicService :
         if (DiscordPresenceManager.isRunning() && lastPresenceToken != null) return
 
         scope.launch {
-            if (!dataStore.get(EnableDiscordRPCKey, false)) {
+            if (!dataStore.get(EnableDiscordRPCKey, true)) {
                 if (DiscordPresenceManager.isRunning()) {
                     Timber.tag("MusicService").d("Discord RPC disabled → stopping presence manager")
                     try { DiscordPresenceManager.stop() } catch (_: Exception) {}
