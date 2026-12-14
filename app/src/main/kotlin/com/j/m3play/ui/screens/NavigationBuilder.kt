@@ -84,6 +84,8 @@ import com.j.m3play.ui.screens.settings.CustomizeBackground
 import com.j.m3play.ui.screens.settings.BackupAndRestore
 import com.j.m3play.ui.screens.settings.ChangelogScreen
 import com.j.m3play.ui.screens.settings.ContentSettings
+import com.j.m3play.ui.screens.settings.LyricsSettings
+import com.j.m3play.ui.screens.settings.NetworkSettings
 import com.j.m3play.ui.screens.settings.DarkMode
 import com.j.m3play.ui.screens.settings.DiscordLoginScreen
 import com.j.m3play.ui.screens.settings.DiscordSettings
