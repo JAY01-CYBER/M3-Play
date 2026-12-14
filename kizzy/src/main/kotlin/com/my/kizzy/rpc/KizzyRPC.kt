@@ -34,8 +34,12 @@ import java.util.logging.Logger
 /**
  * Modified by Koiverse
  */
-open class KizzyRPC(private val token: String, private val injectedLogger: KizzyLogger? = null) {
-    private val kizzyRepository = KizzyRepository()
+open class KizzyRPC(rawToken: String, private val injectedLogger: KizzyLogger? = null) {
+    private val token = rawToken.trim().removeSurrounding("\"")
+    init {
+        KizzyRepository.setGlobalToken(token)
+    }
+    private val kizzyRepository = KizzyRepository(tokenProvider = { token })
     private val discordWebSocket = DiscordWebSocket(token)
     private var platform: String? = null
     private val logTag = "RPC"
@@ -280,7 +284,7 @@ open class KizzyRPC(private val token: String, private val injectedLogger: Kizzy
         suspend fun getUserInfo(token: String): Result<UserInfo> = runCatching {
             val client = HttpClient()
             val response = client.get("https://discord.com/api/v9/users/@me") {
-                header("Authorization", token)
+                header("Authorization", token.trim().removeSurrounding("\""))
             }.bodyAsText()
             val json = JSONObject(response)
             val username = json.getString("username")

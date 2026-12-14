@@ -6,13 +6,6 @@
  * Existing copyright and attribution notices are preserved below.
  */
 
-/*
- * M3Play - Modern Music Player
- *
- * Copyright (c) 2026 JAY01-CYBER
- * Signature: M3PLAY::GENERAL::V1
- */
-
 package com.my.kizzy.gateway
 
 import com.my.kizzy.gateway.entities.Heartbeat
@@ -51,29 +44,60 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Level
 import java.util.logging.Level.INFO
 import java.util.logging.Logger
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Modified by Koiverse
- */
 open class DiscordWebSocket(
-    private val token: String,
+    token: String,
+    private val appId: String = "1165706613961789445",
 ) : CoroutineScope {
+    private val cleanToken = token.trim().removeSurrounding("\"")
     private val gatewayUrl = "wss://gateway.discord.gg/?v=10&encoding=json"
+
+    @Volatile
     private var websocket: DefaultClientWebSocketSession? = null
+
+    @Volatile
     private var sequence = 0
+
+    @Volatile
     private var sessionId: String? = null
+
+    @Volatile
     private var heartbeatInterval = 0L
+
+    @Volatile
     private var resumeGatewayUrl: String? = null
+
+    @Volatile
     private var heartbeatJob: Job? = null
+
+    @Volatile
     private var connected = false
-    private var client: HttpClient = HttpClient {
+
+    @Volatile
+    private var manuallyClosed = false
+
+    @Volatile
+    private var reconnectAttempts = 0
+
+    private val connecting = AtomicBoolean(false)
+    private val scopeJob = SupervisorJob()
+
+    private val client: HttpClient = HttpClient {
         install(WebSockets)
     }
     private val json = Json {
@@ -82,31 +106,38 @@ open class DiscordWebSocket(
     }
 
     override val coroutineContext: CoroutineContext
-        get() = SupervisorJob() + Dispatchers.Default
+        get() = scopeJob + Dispatchers.Default
 
     fun connect() {
+        if (manuallyClosed) return
+        if (isSocketConnectedToAccount() || !connecting.compareAndSet(false, true)) return
+
         launch {
             try {
                 Logger.getLogger("Kizzy").log(INFO, "Gateway: Connect called")
                 val url = resumeGatewayUrl ?: gatewayUrl
-                websocket = client.webSocketSession(url)
+                val session = client.webSocketSession(url)
+                websocket = session
+                connecting.set(false)
 
-                // start receiving messages
-                websocket!!.incoming.receiveAsFlow()
+                session.incoming.receiveAsFlow()
                     .collect {
                         when (it) {
                             is Frame.Text -> {
                                 val jsonString = it.readText()
                                 onMessage(json.decodeFromString(jsonString))
                             }
-
                             else -> {}
                         }
                     }
                 handleClose()
             } catch (e: Exception) {
-                Logger.getLogger("Kizzy").log(INFO, "Gateway: ${e.message}")
-                close()
+                connecting.set(false)
+                connected = false
+                Logger.getLogger("Kizzy").log(INFO, "Gateway: Connect error: ${e.message}")
+                if (!manuallyClosed) {
+                    scheduleReconnect(resetSession = false)
+                }
             }
         }
     }
@@ -114,26 +145,53 @@ open class DiscordWebSocket(
     private suspend fun handleClose() {
         heartbeatJob?.cancel()
         connected = false
-        val close = websocket?.closeReason?.await()
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Closed with code: ${close?.code}, reason: ${close?.message},  can_reconnect: ${close?.code?.toInt() == 4000}")
-        if (close?.code?.toInt() == 4000) {
-            delay(200.milliseconds)
-            connect()
-        } else
-            close()
+        val close = runCatching { websocket?.closeReason?.await() }.getOrNull()
+        val code = close?.code?.toInt() ?: 1006
+        Logger.getLogger("Kizzy").log(INFO, "Gateway: Closed with code: $code, reason: ${close?.message}")
+
+        if (manuallyClosed) return
+
+        // Fatal Discord close codes where reconnecting with the same token/config is invalid
+        val fatalCodes = setOf(4004, 4010, 4011, 4012, 4013, 4014)
+        if (code in fatalCodes) {
+            sessionId = null
+            resumeGatewayUrl = null
+            sequence = 0
+            return
+        }
+
+        val nonResumableCodes = setOf(1000, 4003, 4007, 4009)
+        scheduleReconnect(resetSession = code in nonResumableCodes)
+    }
+
+    private suspend fun scheduleReconnect(resetSession: Boolean) {
+        if (manuallyClosed) return
+        if (resetSession) {
+            sessionId = null
+            resumeGatewayUrl = null
+            sequence = 0
+        }
+        if (reconnectAttempts >= 7) {
+            Logger.getLogger("Kizzy").log(INFO, "Gateway: Max reconnect attempts reached")
+            reconnectAttempts = 0
+            return
+        }
+        reconnectAttempts++
+        val base = (1000L * (1L shl (reconnectAttempts - 1))).coerceAtMost(30_000L)
+        val jitter = abs(Random.nextLong((base / 4).coerceAtLeast(1L)))
+        delay((base + jitter).milliseconds)
+        connect()
     }
 
     private suspend fun onMessage(payload: Payload) {
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Received op:${payload.op}, seq:${payload.s}, event :${payload.t}")
-
         payload.s?.let {
-            sequence = it
+            if (it > 0) sequence = it
         }
         when (payload.op) {
             DISPATCH -> payload.handleDispatch()
             HEARTBEAT -> sendHeartBeat()
             RECONNECT -> reconnectWebSocket()
-            INVALID_SESSION -> handleInvalidSession()
+            INVALID_SESSION -> payload.handleInvalidSession()
             HELLO -> payload.handleHello()
             else -> {}
         }
@@ -144,82 +202,91 @@ open class DiscordWebSocket(
             "READY" -> {
                 val ready = json.decodeFromJsonElement<Ready>(this.d!!)
                 sessionId = ready.sessionId
-                resumeGatewayUrl = ready.resumeGatewayUrl + "/?v=10&encoding=json"
-                Logger.getLogger("Kizzy").log(INFO, "Gateway: resume_gateway_url updated to $resumeGatewayUrl")
-                Logger.getLogger("Kizzy").log(INFO, "Gateway: session_id updated to $sessionId")
+                resumeGatewayUrl = ready.resumeGatewayUrl?.trimEnd('/')?.plus("/?v=10&encoding=json")
+                reconnectAttempts = 0
+                Logger.getLogger("Kizzy").log(INFO, "Gateway: READY session_id=$sessionId")
                 connected = true
-                return
             }
-
             "RESUMED" -> {
+                reconnectAttempts = 0
+                connected = true
                 Logger.getLogger("Kizzy").log(INFO, "Gateway: Session Resumed")
             }
-
             else -> {}
         }
     }
 
-    private suspend inline fun handleInvalidSession() {
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Handling Invalid Session")
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending Identify after 150ms")
-        delay(150)
-        sendIdentify()
+    private suspend fun Payload.handleInvalidSession() {
+        val resumable = runCatching { this.d?.jsonPrimitive?.booleanOrNull }.getOrNull() ?: false
+        Logger.getLogger("Kizzy").log(INFO, "Gateway: Handling Invalid Session (resumable=$resumable)")
+        if (!resumable) {
+            sessionId = null
+            resumeGatewayUrl = null
+            sequence = 0
+        }
+        delay(1000.milliseconds)
+        if (resumable && !sessionId.isNullOrBlank()) {
+            sendResume()
+        } else {
+            sendIdentify()
+        }
     }
 
-    private suspend inline fun Payload.handleHello() {
+    private suspend fun Payload.handleHello() {
         if (sequence > 0 && !sessionId.isNullOrBlank()) {
             sendResume()
         } else {
             sendIdentify()
         }
         heartbeatInterval = json.decodeFromJsonElement<Heartbeat>(this.d!!).heartbeatInterval
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Setting heartbeatInterval= $heartbeatInterval")
+        Logger.getLogger("Kizzy").log(INFO, "Gateway: Setting heartbeatInterval=$heartbeatInterval")
         startHeartbeatJob(heartbeatInterval)
     }
 
     private suspend fun sendHeartBeat() {
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending $HEARTBEAT with seq: $sequence")
-        send(
-            op = HEARTBEAT,
-            d = if (sequence == 0) "null" else sequence.toString(),
-        )
+        val seqElement: JsonElement = if (sequence > 0) JsonPrimitive(sequence) else JsonNull
+        sendRaw(op = HEARTBEAT, d = seqElement)
     }
 
-    private suspend inline fun reconnectWebSocket() {
-        websocket?.close(
-            CloseReason(
-                code = 4000,
-                message = "Attempting to reconnect"
+    private suspend fun reconnectWebSocket() {
+        runCatching {
+            websocket?.close(
+                CloseReason(
+                    code = 4000,
+                    message = "Attempting to reconnect",
+                )
             )
-        )
+        }
     }
 
     private suspend fun sendIdentify() {
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending $IDENTIFY")
+        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending IDENTIFY")
         send(
             op = IDENTIFY,
-            d = token.toIdentifyPayload()
+            d = cleanToken.toIdentifyPayload(appId),
         )
     }
 
     private suspend fun sendResume() {
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending $RESUME")
+        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending RESUME")
         send(
             op = RESUME,
             d = Resume(
                 seq = sequence,
                 sessionId = sessionId,
-                token = token
-            )
+                token = cleanToken,
+            ),
         )
     }
 
     private fun startHeartbeatJob(interval: Long) {
         heartbeatJob?.cancel()
+        val safeInterval = interval.coerceAtLeast(5_000L)
         heartbeatJob = launch {
-            while (isActive) {
+            while (isActive && !manuallyClosed) {
+                delay(safeInterval)
+                if (!isActive || manuallyClosed) break
                 sendHeartBeat()
-                delay(interval)
             }
         }
     }
@@ -240,6 +307,7 @@ open class DiscordWebSocket(
     suspend fun waitForConnection(timeoutMs: Long = 15000L): Boolean {
         val startTime = System.currentTimeMillis()
         while (!isSocketConnectedToAccount()) {
+            if (manuallyClosed) return false
             if (System.currentTimeMillis() - startTime > timeoutMs) {
                 Logger.getLogger("Kizzy").log(INFO, "Gateway: Connection timeout after ${timeoutMs}ms")
                 return false
@@ -250,46 +318,55 @@ open class DiscordWebSocket(
     }
 
     private suspend inline fun <reified T> send(op: OpCode, d: T?) {
-        if (websocket?.isActive == true) {
+        sendRaw(op = op, d = json.encodeToJsonElement(d))
+    }
+
+    private suspend fun sendRaw(op: OpCode, d: JsonElement) {
+        val ws = websocket
+        if (ws?.isActive == true) {
             val payload = json.encodeToString(
                 Payload(
                     op = op,
-                    d = json.encodeToJsonElement(d),
+                    d = d,
                 )
             )
-            websocket?.send(Frame.Text(payload))
+            ws.send(Frame.Text(payload))
         }
     }
 
     fun close() {
+        manuallyClosed = true
         heartbeatJob?.cancel()
         heartbeatJob = null
-        this.cancel()
         resumeGatewayUrl = null
         sessionId = null
         connected = false
         runBlocking {
-            websocket?.close()
+            runCatching { websocket?.close(CloseReason(CloseReason.Codes.NORMAL, "Closing")) }
             Logger.getLogger("Kizzy").log(Level.SEVERE, "Gateway: Connection to gateway closed")
         }
+        scopeJob.cancel()
+        runCatching { client.close() }
     }
 
     suspend fun sendActivity(presence: Presence): Boolean {
+        if (!isSocketConnectedToAccount() && !manuallyClosed) {
+            connect()
+        }
         val startTime = System.currentTimeMillis()
         val timeout = 15000L
         while (!isSocketConnectedToAccount()) {
-            if (System.currentTimeMillis() - startTime > timeout) {
+            if (manuallyClosed || System.currentTimeMillis() - startTime > timeout) {
                 Logger.getLogger("Kizzy").log(INFO, "Gateway: sendActivity timeout - not connected to account")
                 return false
             }
             delay(50.milliseconds)
         }
-        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending $PRESENCE_UPDATE")
+        Logger.getLogger("Kizzy").log(INFO, "Gateway: Sending PRESENCE_UPDATE")
         send(
             op = PRESENCE_UPDATE,
-            d = presence
+            d = presence,
         )
         return true
     }
-
 }
