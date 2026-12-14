@@ -246,7 +246,7 @@ fun DiscordSettings(
                 .fillMaxSize()
                 .hazeTopBarSource(topBarHazeState)
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-            contentPadding = PaddingValues(bottom = 40.dp, top = 8.dp),
+            contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + 8.dp, bottom = 40.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             
