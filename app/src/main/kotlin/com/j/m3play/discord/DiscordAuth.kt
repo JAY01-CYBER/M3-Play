@@ -56,6 +56,7 @@ data class PkcePair(val verifier: String, val challenge: String)
 
 sealed class DiscordAuthException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class UserCancelled(message: String = "User cancelled authorization") : DiscordAuthException(message)
+    class OAuthCallbackError(val errorCode: String, detail: String) : DiscordAuthException("Discord OAuth error ($detail)")
     class NetworkFailure(cause: Throwable) : DiscordAuthException("Network failure: ${cause.message}", cause)
     class InvalidGrant(message: String = "Invalid or expired grant") : DiscordAuthException(message)
     class StateMismatch : DiscordAuthException("OAuth state mismatch")
@@ -100,6 +101,13 @@ object DiscordAuthManager {
                 }
                 Timber.tag(TAG).i("Discord OAuth succeeded and token saved (len=%d)", cleanToken.length)
                 onSuccess?.invoke()
+            } catch (e: DiscordAuthException.OAuthCallbackError) {
+                Timber.tag(TAG).w(e, "Discord OAuth callback returned error")
+                _lastError.value = if (e.errorCode == "invalid_scope") {
+                    "Discord returned invalid_scope: Enable 'Discord Social SDK -> Getting Started' in Discord Developer Portal for app ${BuildConfig.DISCORD_APP_ID}."
+                } else {
+                    e.message
+                }
             } catch (_: DiscordAuthException.UserCancelled) {
                 Timber.tag(TAG).i("Discord OAuth cancelled by user")
             } catch (e: Exception) {
@@ -135,20 +143,19 @@ class DiscordAuth(
 
         Timber.tag(TAG).i("authorize: launching Custom Tab (clientId=%d)", BuildConfig.DISCORD_APP_ID)
 
-        val customTabsIntent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .build()
-        val intent = customTabsIntent.intent.apply {
-            data = authUrl.toUri()
-            addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-
+        val uri = authUrl.toUri()
         try {
-            activity.startActivity(intent)
-        } catch (e: ActivityNotFoundException) {
-            Timber.tag(TAG).w(e, "authorize: no browser available")
-            throw DiscordAuthException.NoBrowser()
+            val customTabsIntent = CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+            customTabsIntent.launchUrl(activity, uri)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                activity.startActivity(Intent(Intent.ACTION_VIEW, uri))
+            } catch (e: ActivityNotFoundException) {
+                Timber.tag(TAG).w(e, "authorize: no browser available")
+                throw DiscordAuthException.NoBrowser()
+            }
         }
 
         val callback = try {

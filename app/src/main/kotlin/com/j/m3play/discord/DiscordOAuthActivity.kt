@@ -54,8 +54,6 @@ class DiscordOAuthActivity : Activity() {
     }
 
     private fun handleCallbackIntent(callbackIntent: Intent?) {
-        Timber.tag(TAG).i("OAuthActivity: handling intent=%s", callbackIntent?.action)
-
         val uri = callbackIntent?.data ?: run {
             Timber.tag(TAG).w("OAuthActivity: no URI in intent")
             finish()
@@ -65,20 +63,22 @@ class DiscordOAuthActivity : Activity() {
         val code = uri.getQueryParameter("code")
         val state = uri.getQueryParameter("state")
         val error = uri.getQueryParameter("error")
+        val errorDescription = uri.getQueryParameter("error_description")
 
         if (error != null) {
-            Timber.tag(TAG).w("OAuthActivity: error=%s", error)
+            val detail = listOfNotNull(error, errorDescription?.takeIf { it.isNotBlank() }).joinToString(": ")
+            Timber.tag(TAG).w("OAuthActivity: callback error=%s", detail)
             deferred?.completeExceptionally(
-                DiscordAuthException.UserCancelled("Authorization denied: $error")
+                DiscordAuthException.OAuthCallbackError(error, detail)
             )
             finish()
             return
         }
 
-        if (code == null) {
-            Timber.tag(TAG).w("OAuthActivity: missing code")
+        if (code.isNullOrBlank()) {
+            Timber.tag(TAG).w("OAuthActivity: missing code in callback URI")
             deferred?.completeExceptionally(
-                DiscordAuthException.InvalidGrant("Missing authorization code")
+                DiscordAuthException.InvalidGrant("Discord callback did not include an authorization code.")
             )
             finish()
             return
