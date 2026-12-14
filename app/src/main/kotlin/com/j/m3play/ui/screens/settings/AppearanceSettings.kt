@@ -87,13 +87,6 @@ fun AppearanceSettings(
     
     val (defaultOpenTab, onDefaultOpenTabChange) = rememberEnumPreference(DefaultOpenTabKey, NavigationTab.HOME)
     val (playerButtonsStyle, onPlayerButtonsStyleChange) = rememberEnumPreference(PlayerButtonsStyleKey, PlayerButtonsStyle.DEFAULT)
-    val (lyricsPosition, onLyricsPositionChange) = rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
-    val (lyricsAnimation, onLyricsAnimationChange) = rememberEnumPreference<LyricsAnimationStyle>(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE)
-    val (lyricsClick, onLyricsClickChange) = rememberPreference(LyricsClickKey, true)
-    val (lyricsScroll, onLyricsScrollChange) = rememberPreference(LyricsScrollKey, true)
-    val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, 26f)
-    val (lyricsLineSpacing, onLyricsLineSpacingChange) = rememberPreference(LyricsLineSpacingKey, 1.3f)
-    val (useLyricsV2, onUseLyricsV2Change) = rememberPreference(UseLyricsV2Key, true)
     val (sliderStyle, onSliderStyleChange) = rememberEnumPreference(SliderStyleKey, SliderStyle.Standard)
     val (swipeThumbnail, onSwipeThumbnailChange) = rememberPreference(SwipeThumbnailKey, true)
     val (swipeSensitivity, onSwipeSensitivityChange) = rememberPreference(SwipeSensitivityKey, 0.73f)
@@ -121,13 +114,9 @@ fun AppearanceSettings(
     var showMiniPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
     var showPlayerButtonsDialog by rememberSaveable { mutableStateOf(false) }
     var showSliderOptionDialog by rememberSaveable { mutableStateOf(false) }
-    var showLyricsPositionDialog by rememberSaveable { mutableStateOf(false) }
-    var showLyricsAnimationDialog by rememberSaveable { mutableStateOf(false) }
     var showGridSizeDialog by rememberSaveable { mutableStateOf(false) }
     var showDefaultOpenTabDialog by rememberSaveable { mutableStateOf(false) }
     var showDefaultChipDialog by rememberSaveable { mutableStateOf(false) }
-    var showLyricsTextSizeDialog by rememberSaveable { mutableStateOf(false) }
-    var showLyricsLineSpacingDialog by rememberSaveable { mutableStateOf(false) }
     var showSensitivityDialog by rememberSaveable { mutableStateOf(false) }
     var showNavigationBarStyleDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -232,28 +221,6 @@ fun AppearanceSettings(
         )
     }
 
-    if (showLyricsPositionDialog) {
-        EnumDialog(
-            onDismiss = { showLyricsPositionDialog = false },
-            onSelect = { onLyricsPositionChange(it); showLyricsPositionDialog = false },
-            title = stringResource(R.string.lyrics_text_position),
-            current = lyricsPosition,
-            values = LyricsPosition.values().toList(),
-            valueText = { it.name }
-        )
-    }
-
-    if (showLyricsAnimationDialog) {
-        EnumDialog(
-            onDismiss = { showLyricsAnimationDialog = false },
-            onSelect = { onLyricsAnimationChange(it); showLyricsAnimationDialog = false },
-            title = stringResource(R.string.lyrics_animation_style),
-            current = lyricsAnimation,
-            values = LyricsAnimationStyle.values().toList(),
-            valueText = { it.name }
-        )
-    }
-
     if (showDefaultOpenTabDialog) {
         EnumDialog(
             onDismiss = { showDefaultOpenTabDialog = false },
@@ -285,42 +252,6 @@ fun AppearanceSettings(
             values = GridItemSize.values().toList(),
             valueText = { it.name }
         )
-    }
-
-    if (showLyricsTextSizeDialog) {
-        var tempTextSize by remember { mutableFloatStateOf(lyricsTextSize) }
-        DefaultDialog(
-            onDismiss = { showLyricsTextSizeDialog = false },
-            buttons = {
-                TextButton(onClick = { tempTextSize = 26f }) { Text(stringResource(R.string.reset)) }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { showLyricsTextSizeDialog = false }) { Text(stringResource(android.R.string.cancel)) }
-                TextButton(onClick = { onLyricsTextSizeChange(tempTextSize); showLyricsTextSizeDialog = false }) { Text(stringResource(android.R.string.ok)) }
-            }
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                Text(text = "${tempTextSize.roundToInt()} sp", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
-                M3PlaySlider(value = tempTextSize, onValueChange = { tempTextSize = it }, valueRange = 16f..36f, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-
-    if (showLyricsLineSpacingDialog) {
-        var tempLineSpacing by remember { mutableFloatStateOf(lyricsLineSpacing) }
-        DefaultDialog(
-            onDismiss = { showLyricsLineSpacingDialog = false },
-            buttons = {
-                TextButton(onClick = { tempLineSpacing = 1.3f }) { Text(stringResource(R.string.reset)) }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = { showLyricsLineSpacingDialog = false }) { Text(stringResource(android.R.string.cancel)) }
-                TextButton(onClick = { onLyricsLineSpacingChange(tempLineSpacing); showLyricsLineSpacingDialog = false }) { Text(stringResource(android.R.string.ok)) }
-            }
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
-                Text(text = "${String.format("%.1f", tempLineSpacing)}x", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 16.dp))
-                M3PlaySlider(value = tempLineSpacing, onValueChange = { tempLineSpacing = it }, valueRange = 1.0f..2.0f, modifier = Modifier.fillMaxWidth())
-            }
-        }
     }
 
     if (showSensitivityDialog) {
@@ -445,13 +376,6 @@ fun AppearanceSettings(
                             onClick = { showMiniPlayerStyleDialog = true }
                         ))
                         add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.grid_view),
-                            title = { Text(stringResource(R.string.new_library_design)) },
-                            description = { Text(stringResource(R.string.new_library_design_description)) },
-                            trailingContent = { Switch(checked = useNewLibraryDesign, onCheckedChange = onUseNewLibraryDesignChange, thumbContent = { Icon(painterResource(if (useNewLibraryDesign) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onUseNewLibraryDesignChange(!useNewLibraryDesign) }
-                        ))
-                        add(Material3SettingsItem(
                             icon = painterResource(R.drawable.gradient),
                             title = { Text(stringResource(R.string.player_background_style)) },
                             description = { Text(playerBackgroundStyleLabel(playerBackground.takeUnless { it == PlayerBackgroundStyle.LIQUID_GLASS } ?: PlayerBackgroundStyle.DEFAULT)) },
@@ -516,59 +440,15 @@ fun AppearanceSettings(
 
             item {
                 Material3SettingsGroup(
-                    title = stringResource(R.string.lyrics),
+                    title = "Navigation & Library UI",
                     items = listOf(
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text("Lyrics V2 (Experimental)") },
-                            description = { Text("Use the new fluid word-synced lyrics engine") },
-                            trailingContent = { Switch(checked = useLyricsV2, onCheckedChange = onUseLyricsV2Change, thumbContent = { Icon(painterResource(if (useLyricsV2) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onUseLyricsV2Change(!useLyricsV2) }
+                            icon = painterResource(R.drawable.grid_view),
+                            title = { Text(stringResource(R.string.new_library_design)) },
+                            description = { Text(stringResource(R.string.new_library_design_description)) },
+                            trailingContent = { Switch(checked = useNewLibraryDesign, onCheckedChange = onUseNewLibraryDesignChange, thumbContent = { Icon(painterResource(if (useNewLibraryDesign) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                            onClick = { onUseNewLibraryDesignChange(!useNewLibraryDesign) }
                         ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text(stringResource(R.string.lyrics_text_position)) },
-                            description = { Text(lyricsPosition.name) },
-                            onClick = { showLyricsPositionDialog = true }
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.animation),
-                            title = { Text(stringResource(R.string.lyrics_animation_style)) },
-                            description = { Text(lyricsAnimation.name) },
-                            onClick = { showLyricsAnimationDialog = true }
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text(stringResource(R.string.lyrics_click_change)) },
-                            trailingContent = { Switch(checked = lyricsClick, onCheckedChange = onLyricsClickChange, thumbContent = { Icon(painterResource(if (lyricsClick) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onLyricsClickChange(!lyricsClick) }
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.lyrics),
-                            title = { Text(stringResource(R.string.lyrics_auto_scroll)) },
-                            trailingContent = { Switch(checked = lyricsScroll, onCheckedChange = onLyricsScrollChange, thumbContent = { Icon(painterResource(if (lyricsScroll) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onLyricsScrollChange(!lyricsScroll) }
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.text_fields),
-                            title = { Text(stringResource(R.string.lyrics_text_size)) },
-                            description = { Text("${lyricsTextSize.roundToInt()} sp") },
-                            onClick = { showLyricsTextSizeDialog = true }
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.text_fields),
-                            title = { Text(stringResource(R.string.lyrics_line_spacing)) },
-                            description = { Text("${String.format("%.1f", lyricsLineSpacing)}x") },
-                            onClick = { showLyricsLineSpacingDialog = true }
-                        )
-                    )
-                )
-            }
-
-            item {
-                Material3SettingsGroup(
-                    title = stringResource(R.string.misc),
-                    items = listOf(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.nav_bar),
                             title = { Text(stringResource(R.string.default_open_tab)) },
@@ -666,7 +546,6 @@ fun AppearanceSettings(
 
 enum class DarkMode { ON, OFF, AUTO }
 enum class NavigationTab { HOME, SEARCH, LIBRARY }
-enum class LyricsPosition { LEFT, CENTER, RIGHT }
 enum class PlayerTextAlignment { SIDED, CENTER }
 
 private fun playerBackgroundStyleLabel(style: PlayerBackgroundStyle): String = when (style) {

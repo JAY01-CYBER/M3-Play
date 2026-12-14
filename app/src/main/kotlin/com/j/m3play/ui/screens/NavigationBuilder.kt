@@ -360,8 +360,14 @@ fun NavGraphBuilder.navigationBuilder(
     }
     // 👆======================================👆
 
+    composable("settings/lyrics") {
+        LyricsSettings(navController, scrollBehavior)
+    }
     composable("settings/content") {
         ContentSettings(navController, scrollBehavior)
+    }
+    composable("settings/network") {
+        NetworkSettings(navController, scrollBehavior)
     }
     composable("settings/player") {
         PlayerSettings(navController, scrollBehavior)
