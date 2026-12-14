@@ -199,7 +199,7 @@ class DiscordAuth(
         const val DISCORD_OAUTH_AUTHORIZE = "https://discord.com/oauth2/authorize"
         const val DISCORD_OAUTH_TOKEN = "https://discord.com/api/v10/oauth2/token"
         const val DISCORD_SCOPES = "openid sdk.social_layer_presence"
-        const val REDIRECT_URI = "metrolistdiscord://oauth2/callback"
+        const val REDIRECT_URI = "m3playdiscord://oauth2/callback"
         private const val PREFS_NAME = "discord_oauth_meta"
 
         fun saveOAuthMeta(context: Context, result: DiscordAuthResult) {

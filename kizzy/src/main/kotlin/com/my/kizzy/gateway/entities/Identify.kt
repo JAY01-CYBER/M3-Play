@@ -25,7 +25,7 @@ data class Identify(
     val properties: Properties,
 ) {
     companion object {
-        fun String.toIdentifyPayload(appId: String = "1165706613961789445") = Identify(
+        fun String.toIdentifyPayload(appId: String = "1582016652357410889") = Identify(
             token = this.trim().removeSurrounding("\""),
             intents = 0,
             compress = false,

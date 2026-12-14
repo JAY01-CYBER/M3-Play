@@ -92,7 +92,7 @@ class ApiService {
     )
 
     companion object {
-        const val DEFAULT_APPLICATION_ID = "1447278780795064401"
+        const val DEFAULT_APPLICATION_ID = "1582016652357410889"
         const val BASE_URL = "https://metrolist-discord-rpc-api.fullerbread2032.workers.dev"
     }
 }

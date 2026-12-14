@@ -54,7 +54,7 @@ android {
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyId\"")
         // Spotify Android/public clients must use PKCE, not a bundled client secret.
         buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"\"")
-        buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
+        buildConfigField("Long", "DISCORD_APP_ID", "1582016652357410889L")
     }
 
     flavorDimensions += "abi"

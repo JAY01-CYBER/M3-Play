@@ -62,7 +62,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 open class DiscordWebSocket(
     token: String,
-    private val appId: String = "1447278780795064401",
+    private val appId: String = "1582016652357410889",
 ) : CoroutineScope {
     private val cleanToken = token.trim().removeSurrounding("\"").let { raw ->
         if (raw.startsWith("Bearer ", ignoreCase = true) || raw.count { it == '.' } >= 2) raw else "Bearer $raw"
