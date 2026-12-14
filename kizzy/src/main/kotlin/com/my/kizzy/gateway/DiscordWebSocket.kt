@@ -62,9 +62,11 @@ import kotlin.time.Duration.Companion.milliseconds
 
 open class DiscordWebSocket(
     token: String,
-    private val appId: String = "1165706613961789445",
+    private val appId: String = "1447278780795064401",
 ) : CoroutineScope {
-    private val cleanToken = token.trim().removeSurrounding("\"")
+    private val cleanToken = token.trim().removeSurrounding("\"").let { raw ->
+        if (raw.startsWith("Bearer ", ignoreCase = true) || raw.count { it == '.' } >= 2) raw else "Bearer $raw"
+    }
     private val gatewayUrl = "wss://gateway.discord.gg/?v=10&encoding=json"
 
     @Volatile

@@ -47,6 +47,11 @@ import com.j.m3play.ui.utils.backToMain
 import com.j.m3play.utils.makeTimeString
 import com.j.m3play.utils.rememberEnumPreference
 import com.j.m3play.utils.rememberPreference
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import com.j.m3play.discord.DiscordAuth
+import com.j.m3play.discord.DiscordAuthException
 import com.my.kizzy.rpc.KizzyRPC
 import kotlinx.coroutines.*
 import timber.log.Timber
@@ -126,6 +131,8 @@ fun DiscordSettings(
                 TextButton(onClick = { showLogoutConfirm = false }) { Text(stringResource(R.string.logout_confirm_no)) }
                 Button(onClick = {
                     discordName = ""; discordToken = ""; discordUsername = ""
+                    DiscordAuth.clearOAuthMeta(context)
+                    DiscordPresenceManager.stop()
                     showLogoutConfirm = false
                 }) { Text(stringResource(R.string.logout_confirm_yes)) }
             }
@@ -277,8 +284,45 @@ fun DiscordSettings(
                             title = { Text(if (isLoggedIn) discordName else stringResource(R.string.not_logged_in)) },
                             description = if (discordUsername.isNotEmpty()) { { Text("@$discordUsername") } } else null,
                             trailingContent = {
-                                if (isLoggedIn) OutlinedButton(onClick = { showLogoutConfirm = true }) { Text(stringResource(R.string.action_logout)) }
-                                else OutlinedButton(onClick = { navController.navigate("settings/discord/login") }) { Text(stringResource(R.string.action_login)) }
+                                if (isLoggedIn) {
+                                    OutlinedButton(onClick = { showLogoutConfirm = true }) { Text(stringResource(R.string.action_logout)) }
+                                } else {
+                                    var isAuthorizing by remember { mutableStateOf(false) }
+                                    OutlinedButton(
+                                        enabled = !isAuthorizing,
+                                        onClick = {
+                                            val activity = context.findActivity()
+                                            if (activity == null) {
+                                                navController.navigate("settings/discord/login")
+                                                return@OutlinedButton
+                                            }
+                                            isAuthorizing = true
+                                            coroutineScope.launch {
+                                                try {
+                                                    val result = withContext(Dispatchers.IO) {
+                                                        DiscordAuth().authorize(activity)
+                                                    }
+                                                    discordToken = result.accessToken
+                                                    com.my.kizzy.repository.KizzyRepository.setGlobalToken(result.accessToken)
+                                                    snackbarHostState.showSnackbar("Discord connected")
+                                                } catch (_: DiscordAuthException.UserCancelled) {
+                                                    // User dismissed browser tab
+                                                } catch (e: Exception) {
+                                                    Timber.tag("DiscordSettings").e(e, "Discord OAuth failed")
+                                                    snackbarHostState.showSnackbar(e.message ?: "Discord login failed")
+                                                } finally {
+                                                    isAuthorizing = false
+                                                }
+                                            }
+                                        },
+                                    ) {
+                                        if (isAuthorizing) {
+                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Text(stringResource(R.string.action_login))
+                                        }
+                                    }
+                                }
                             }
                         )
                     )
@@ -577,4 +621,10 @@ fun SongProgressBar(progress: Float, currentTime: String, totalTime: String) {
             Text(text = totalTime, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

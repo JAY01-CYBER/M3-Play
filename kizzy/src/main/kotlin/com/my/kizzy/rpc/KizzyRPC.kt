@@ -283,8 +283,10 @@ open class KizzyRPC(rawToken: String, private val injectedLogger: KizzyLogger? =
     companion object {
         suspend fun getUserInfo(token: String): Result<UserInfo> = runCatching {
             val client = HttpClient()
-            val response = client.get("https://discord.com/api/v9/users/@me") {
-                header("Authorization", token.trim().removeSurrounding("\""))
+            val clean = token.trim().removeSurrounding("\"")
+            val authHeader = if (clean.startsWith("Bearer ", ignoreCase = true) || clean.count { it == '.' } >= 2) clean else "Bearer $clean"
+            val response = client.get("https://discord.com/api/v10/users/@me") {
+                header("Authorization", authHeader)
             }.bodyAsText()
             val json = JSONObject(response)
             val username = json.getString("username")

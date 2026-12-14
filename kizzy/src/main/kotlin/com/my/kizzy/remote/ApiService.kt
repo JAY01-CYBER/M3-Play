@@ -51,7 +51,9 @@ class ApiService {
         token: String,
         applicationId: String = DEFAULT_APPLICATION_ID,
     ): String? = runCatching {
-        val cleanToken = token.trim().removeSurrounding("\"")
+        val cleanToken = token.trim().removeSurrounding("\"").let { raw ->
+            if (raw.startsWith("Bearer ", ignoreCase = true) || raw.count { it == '.' } >= 2) raw else "Bearer $raw"
+        }
         if (cleanToken.isBlank() || imageUrl.isBlank()) return@runCatching null
 
         val response = client.post("https://discord.com/api/v9/applications/$applicationId/external-assets") {
@@ -90,7 +92,7 @@ class ApiService {
     )
 
     companion object {
-        const val DEFAULT_APPLICATION_ID = "1165706613961789445"
+        const val DEFAULT_APPLICATION_ID = "1447278780795064401"
         const val BASE_URL = "https://metrolist-discord-rpc-api.fullerbread2032.workers.dev"
     }
 }

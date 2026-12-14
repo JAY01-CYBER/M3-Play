@@ -54,6 +54,7 @@ android {
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyId\"")
         // Spotify Android/public clients must use PKCE, not a bundled client secret.
         buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"\"")
+        buildConfigField("Long", "DISCORD_APP_ID", "1447278780795064401L")
     }
 
     flavorDimensions += "abi"
@@ -188,6 +189,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.gson)
     implementation(libs.activity)
+    implementation("androidx.browser:browser:1.8.0")
     implementation(libs.navigation)
     implementation(libs.hilt.navigation)
     implementation(libs.datastore)
