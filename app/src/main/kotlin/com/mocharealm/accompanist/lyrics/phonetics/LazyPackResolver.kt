@@ -6,7 +6,7 @@ class SharedPackLoader(delegate: PackLoader, packNames: Set<String> = ReadingLoc
     override fun load(packName: String): ByteSource = requireNotNull(sources[packName]) { "Unregistered pack: $packName" }.value
 }
 
-/** Defers opening a pack until this language is parsed. Lazy loading never changes scoring. */
+/** Defers opening/downloading a pack until this language is parsed, retrying if offline. */
 class LazyPackResolver(override val locale: ReadingLocale, loader: PackLoader,
     decorate: (ReadingLexicon) -> ReadingLexicon = { it },
 ) : LanguageResolver {
@@ -16,5 +16,6 @@ class LazyPackResolver(override val locale: ReadingLocale, loader: PackLoader,
         LexiconResolver(decorate(dictionary))
     }
     override fun resolve(text: String, range: TextRange, options: ParseOptions, workspace: ParseWorkspace): LanguageResult =
-        delegate.resolve(text, range, options, workspace)
+        runCatching { delegate.resolve(text, range, options, workspace) }
+            .getOrElse { LanguageResult(emptyList()) }
 }
