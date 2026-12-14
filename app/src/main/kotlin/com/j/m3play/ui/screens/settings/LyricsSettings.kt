@@ -10,15 +10,9 @@ package com.j.m3play.ui.screens.settings
 
 import android.text.format.Formatter
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -27,18 +21,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -83,6 +71,18 @@ import kotlin.math.roundToInt
 
 enum class LyricsPosition { LEFT, CENTER, RIGHT }
 
+private const val V1_ONLY_NOTE = "Unavailable for Lyrics V2 • Available only for Lyrics V1"
+
+private fun preferredProviderLabel(provider: PreferredLyricsProvider): String = when (provider) {
+    PreferredLyricsProvider.LRCLIB -> "LrcLib"
+    PreferredLyricsProvider.KUGOU -> "KuGou"
+    PreferredLyricsProvider.BETTER_LYRICS -> "BetterLyrics"
+    PreferredLyricsProvider.SIMPMUSIC -> "SimpMusic"
+    PreferredLyricsProvider.YOULYPLUS -> "LyricsPlus (YouLy+)"
+    PreferredLyricsProvider.UNISON -> "Unison"
+    PreferredLyricsProvider.PAXSENIX -> "Paxsenix"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LyricsSettings(
@@ -125,6 +125,8 @@ fun LyricsSettings(
     var showLyricsAnimationDialog by rememberSaveable { mutableStateOf(false) }
     var showLyricsTextSizeDialog by rememberSaveable { mutableStateOf(false) }
     var showLyricsLineSpacingDialog by rememberSaveable { mutableStateOf(false) }
+    var showPreferredProviderDialog by rememberSaveable { mutableStateOf(false) }
+    var showPreloadCountDialog by rememberSaveable { mutableStateOf(false) }
 
     // Offline Phonetic Packs Manager state
     var refreshTrigger by remember { mutableIntStateOf(0) }
@@ -199,6 +201,53 @@ fun LyricsSettings(
         }
     }
 
+    if (showPreferredProviderDialog) {
+        EnumDialog(
+            onDismiss = { showPreferredProviderDialog = false },
+            onSelect = { onPreferredProviderChange(it); showPreferredProviderDialog = false },
+            title = stringResource(R.string.set_first_lyrics_provider),
+            current = preferredProvider,
+            values = listOf(
+                PreferredLyricsProvider.LRCLIB,
+                PreferredLyricsProvider.KUGOU,
+                PreferredLyricsProvider.BETTER_LYRICS,
+                PreferredLyricsProvider.SIMPMUSIC,
+                PreferredLyricsProvider.YOULYPLUS,
+                PreferredLyricsProvider.UNISON,
+                PreferredLyricsProvider.PAXSENIX,
+            ),
+            valueText = { preferredProviderLabel(it) },
+        )
+    }
+
+    if (showPreloadCountDialog) {
+        var tempCount by remember { mutableIntStateOf(queueLyricsPreloadCount) }
+        DefaultDialog(
+            onDismiss = { showPreloadCountDialog = false },
+            buttons = {
+                TextButton(onClick = { tempCount = 1 }) { Text(stringResource(R.string.reset)) }
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(onClick = { showPreloadCountDialog = false }) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = { onQueueLyricsPreloadCountChange(tempCount); showPreloadCountDialog = false }) { Text(stringResource(android.R.string.ok)) }
+            },
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+                Text(
+                    text = if (tempCount == 0) "Off" else "$tempCount songs",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+                M3PlaySlider(
+                    value = tempCount.toFloat(),
+                    onValueChange = { tempCount = it.roundToInt() },
+                    valueRange = 0f..10f,
+                    steps = 9,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
     val topBarHazeState = rememberHazeState()
 
     Scaffold(
@@ -231,9 +280,9 @@ fun LyricsSettings(
                 .hazeTopBarSource(topBarHazeState)
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
             contentPadding = PaddingValues(top = paddingValues.calculateTopPadding() + 8.dp, bottom = bottomInsets + 40.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // --- 1. LYRICS DISPLAY & ENGINE ---
+            // --- 1. DISPLAY & ENGINE ---
             item {
                 Material3SettingsGroup(
                     title = "Display & Engine",
@@ -246,7 +295,13 @@ fun LyricsSettings(
                                 Switch(
                                     checked = useLyricsV2,
                                     onCheckedChange = onUseLyricsV2Change,
-                                    thumbContent = { Icon(painterResource(if (useLyricsV2) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) },
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (useLyricsV2) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
                                 )
                             },
                             onClick = { onUseLyricsV2Change(!useLyricsV2) },
@@ -254,25 +309,29 @@ fun LyricsSettings(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.lyrics_text_position)) },
-                            description = { Text(lyricsPosition.name) },
+                            description = { Text(if (useLyricsV2) V1_ONLY_NOTE else lyricsPosition.name) },
+                            enabled = !useLyricsV2,
                             onClick = { showLyricsPositionDialog = true },
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.animation),
                             title = { Text(stringResource(R.string.lyrics_animation_style)) },
-                            description = { Text(lyricsAnimation.name) },
+                            description = { Text(if (useLyricsV2) V1_ONLY_NOTE else lyricsAnimation.name) },
+                            enabled = !useLyricsV2,
                             onClick = { showLyricsAnimationDialog = true },
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.text_fields),
                             title = { Text(stringResource(R.string.lyrics_text_size)) },
-                            description = { Text("${lyricsTextSize.roundToInt()} sp") },
+                            description = { Text(if (useLyricsV2) V1_ONLY_NOTE else "${lyricsTextSize.roundToInt()} sp") },
+                            enabled = !useLyricsV2,
                             onClick = { showLyricsTextSizeDialog = true },
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.text_fields),
                             title = { Text(stringResource(R.string.lyrics_line_spacing)) },
-                            description = { Text("${String.format("%.1f", lyricsLineSpacing)}x") },
+                            description = { Text(if (useLyricsV2) V1_ONLY_NOTE else "${String.format("%.1f", lyricsLineSpacing)}x") },
+                            enabled = !useLyricsV2,
                             onClick = { showLyricsLineSpacingDialog = true },
                         ),
                         Material3SettingsItem(
@@ -282,7 +341,13 @@ fun LyricsSettings(
                                 Switch(
                                     checked = lyricsClick,
                                     onCheckedChange = onLyricsClickChange,
-                                    thumbContent = { Icon(painterResource(if (lyricsClick) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) },
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (lyricsClick) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
                                 )
                             },
                             onClick = { onLyricsClickChange(!lyricsClick) },
@@ -294,7 +359,13 @@ fun LyricsSettings(
                                 Switch(
                                     checked = lyricsScroll,
                                     onCheckedChange = onLyricsScrollChange,
-                                    thumbContent = { Icon(painterResource(if (lyricsScroll) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) },
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (lyricsScroll) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
                                 )
                             },
                             onClick = { onLyricsScrollChange(!lyricsScroll) },
@@ -305,110 +376,134 @@ fun LyricsSettings(
 
             // --- 2. ROMANIZATION & TRANSLATION ---
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = "Romanization & Translation",
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp),
-                )
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-                    elevation = CardDefaults.cardElevation(0.dp),
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        SwitchPreference(
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.lyrics_romanize_japanese)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = lyricsRomanizeJapanese,
-                            onCheckedChange = onLyricsRomanizeJapaneseChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = lyricsRomanizeJapanese,
+                                    onCheckedChange = onLyricsRomanizeJapaneseChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (lyricsRomanizeJapanese) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onLyricsRomanizeJapaneseChange(!lyricsRomanizeJapanese) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.lyrics_romanize_korean)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = lyricsRomanizeKorean,
-                            onCheckedChange = onLyricsRomanizeKoreanChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = lyricsRomanizeKorean,
+                                    onCheckedChange = onLyricsRomanizeKoreanChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (lyricsRomanizeKorean) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onLyricsRomanizeKoreanChange(!lyricsRomanizeKorean) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.lyrics_romanize_hindi)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = lyricsRomanizeHindi,
-                            onCheckedChange = onLyricsRomanizeHindiChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = lyricsRomanizeHindi,
+                                    onCheckedChange = onLyricsRomanizeHindiChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (lyricsRomanizeHindi) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onLyricsRomanizeHindiChange(!lyricsRomanizeHindi) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.translate),
                             title = { Text(stringResource(R.string.auto_translate_lyrics)) },
-                            description = stringResource(R.string.auto_translate_lyrics_desc),
-                            icon = { Icon(painterResource(R.drawable.translate), null) },
-                            checked = translateLyrics,
-                            onCheckedChange = onTranslateLyricsChange,
-                        )
-                    }
-                }
+                            description = { Text(stringResource(R.string.auto_translate_lyrics_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = translateLyrics,
+                                    onCheckedChange = onTranslateLyricsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (translateLyrics) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onTranslateLyricsChange(!translateLyrics) },
+                        ),
+                    ),
+                )
             }
 
-            // --- 3. OFFLINE PHONETIC PACKS MANAGER ---
+            // --- 3. OFFLINE PHONETIC PACKS ---
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = "Offline Phonetic Packs",
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp),
-                )
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-                    elevation = CardDefaults.cardElevation(0.dp),
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.offline),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
+                    items = buildList {
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.offline),
+                                title = { Text("$downloadedCount / ${AndroidPackLoader.ALL_PACKS.size} packs downloaded") },
+                                description = {
+                                    Text(
+                                        if (totalCachedBytes > 0L) {
+                                            "Storage used: ${Formatter.formatShortFileSize(context, totalCachedBytes)}"
+                                        } else {
+                                            "Downloaded on demand when playing CJK lyrics"
+                                        }
+                                    )
+                                },
                             )
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = "$downloadedCount / ${AndroidPackLoader.ALL_PACKS.size} packs downloaded",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = if (totalCachedBytes > 0L) {
-                                        "Storage used: ${Formatter.formatShortFileSize(context, totalCachedBytes)}"
-                                    } else {
-                                        "Downloaded on demand when playing CJK lyrics"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-
-                        SwitchPreference(
-                            title = { Text("Auto-download on Wi-Fi only") },
-                            description = "Pause automatic background pack downloads on mobile data",
-                            icon = { Icon(painterResource(R.drawable.wifi_proxy), null) },
-                            checked = phoneticWifiOnly,
-                            onCheckedChange = { enabled ->
-                                onPhoneticWifiOnlyChange(enabled)
-                                AndroidPackLoader.setWifiOnly(context, enabled)
-                            },
                         )
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.wifi_proxy),
+                                title = { Text("Auto-download on Wi-Fi only") },
+                                description = { Text("Pause automatic background pack downloads on mobile data") },
+                                trailingContent = {
+                                    Switch(
+                                        checked = phoneticWifiOnly,
+                                        onCheckedChange = { enabled ->
+                                            onPhoneticWifiOnlyChange(enabled)
+                                            AndroidPackLoader.setWifiOnly(context, enabled)
+                                        },
+                                        thumbContent = {
+                                            Icon(
+                                                painterResource(if (phoneticWifiOnly) R.drawable.check else R.drawable.close),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    val next = !phoneticWifiOnly
+                                    onPhoneticWifiOnlyChange(next)
+                                    AndroidPackLoader.setWifiOnly(context, next)
+                                },
+                            )
                         )
-
                         AndroidPackLoader.ALL_PACKS.forEach { pack ->
                             val cachedBytes = cachedSizes[pack.packName] ?: 0L
                             val isDownloaded = cachedBytes > 0L
@@ -417,117 +512,102 @@ fun LyricsSettings(
                                 context,
                                 if (isDownloaded) cachedBytes else pack.approxBytes,
                             )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = pack.title,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    Text(
-                                        text = pack.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = when {
-                                            isDownloading -> "Downloading… (~$displaySize)"
-                                            isDownloaded -> "Ready offline • $displaySize"
-                                            else -> "Not downloaded • ~$displaySize"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isDownloaded) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-
-                                Spacer(Modifier.width(12.dp))
-
-                                when {
-                                    isDownloading -> {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.5.dp,
-                                        )
-                                    }
-                                    isDownloaded -> {
-                                        IconButton(
-                                            onClick = {
-                                                AndroidPackLoader.deletePack(context, pack.packName)
-                                                M3PlayPhoneticProvider.invalidatePackCache(pack.packName)
-                                                refreshTrigger++
-                                                Toast.makeText(context, "Removed ${pack.title}", Toast.LENGTH_SHORT).show()
-                                            },
-                                            onLongClick = {},
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.delete),
-                                                contentDescription = "Delete ${pack.title}",
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        }
-                                    }
-                                    else -> {
-                                        IconButton(
-                                            onClick = {
-                                                downloadingPacks[pack.packName] = true
-                                                scope.launch {
-                                                    val result = withContext(Dispatchers.IO) {
-                                                        runCatching {
-                                                            AndroidPackLoader.downloadPack(
-                                                                context = context,
-                                                                packName = pack.packName,
-                                                                bypassWifiCheck = true,
-                                                            )
-                                                            M3PlayPhoneticProvider.invalidatePackCache(pack.packName)
-                                                        }
-                                                    }
-                                                    downloadingPacks.remove(pack.packName)
-                                                    refreshTrigger++
-                                                    if (result.isSuccess) {
-                                                        Toast.makeText(context, "Downloaded ${pack.title}", Toast.LENGTH_SHORT).show()
-                                                    } else {
-                                                        Toast.makeText(
-                                                            context,
-                                                            "Download failed: ${result.exceptionOrNull()?.message ?: "Network error"}",
-                                                            Toast.LENGTH_SHORT,
-                                                        ).show()
-                                                    }
-                                                }
-                                            },
-                                            onLongClick = {},
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.download),
-                                                contentDescription = "Download ${pack.title}",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    }
-                                }
+                            val statusText = when {
+                                isDownloading -> "Downloading… (~$displaySize)"
+                                isDownloaded -> "Ready offline • $displaySize"
+                                else -> "Not downloaded • ~$displaySize"
                             }
-                        }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedButton(
+                            add(
+                                Material3SettingsItem(
+                                    icon = painterResource(R.drawable.language),
+                                    title = { Text(pack.title) },
+                                    description = { Text("${pack.subtitle}
+$statusText") },
+                                    trailingContent = {
+                                        when {
+                                            isDownloading -> {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(24.dp),
+                                                    strokeWidth = 2.5.dp,
+                                                )
+                                            }
+                                            isDownloaded -> {
+                                                IconButton(
+                                                    onClick = {
+                                                        AndroidPackLoader.deletePack(context, pack.packName)
+                                                        M3PlayPhoneticProvider.invalidatePackCache(pack.packName)
+                                                        refreshTrigger++
+                                                        Toast.makeText(context, "Removed ${pack.title}", Toast.LENGTH_SHORT).show()
+                                                    },
+                                                    onLongClick = {},
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.delete),
+                                                        contentDescription = "Delete ${pack.title}",
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                    )
+                                                }
+                                            }
+                                            else -> {
+                                                IconButton(
+                                                    onClick = {
+                                                        downloadingPacks[pack.packName] = true
+                                                        scope.launch {
+                                                            val result = withContext(Dispatchers.IO) {
+                                                                runCatching {
+                                                                    AndroidPackLoader.downloadPack(
+                                                                        context = context,
+                                                                        packName = pack.packName,
+                                                                        bypassWifiCheck = true,
+                                                                    )
+                                                                    M3PlayPhoneticProvider.invalidatePackCache(pack.packName)
+                                                                }
+                                                            }
+                                                            downloadingPacks.remove(pack.packName)
+                                                            refreshTrigger++
+                                                            if (result.isSuccess) {
+                                                                Toast.makeText(context, "Downloaded ${pack.title}", Toast.LENGTH_SHORT).show()
+                                                            } else {
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "Download failed: ${result.exceptionOrNull()?.message ?: "Network error"}",
+                                                                    Toast.LENGTH_SHORT,
+                                                                ).show()
+                                                            }
+                                                        }
+                                                    },
+                                                    onLongClick = {},
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.download),
+                                                        contentDescription = "Download ${pack.title}",
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                )
+                            )
+                        }
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.download),
+                                title = { Text("Download all packs") },
+                                description = {
+                                    Text(
+                                        if (downloadedCount < AndroidPackLoader.ALL_PACKS.size) {
+                                            "Download remaining ${AndroidPackLoader.ALL_PACKS.size - downloadedCount} phonetic pack(s)"
+                                        } else {
+                                            "All phonetic packs are ready offline"
+                                        }
+                                    )
+                                },
+                                enabled = downloadedCount < AndroidPackLoader.ALL_PACKS.size && downloadingPacks.isEmpty(),
                                 onClick = {
                                     val missing = AndroidPackLoader.ALL_PACKS.filter { (cachedSizes[it.packName] ?: 0L) == 0L }
-                                    if (missing.isEmpty()) return@OutlinedButton
+                                    if (missing.isEmpty()) return@Material3SettingsItem
                                     scope.launch {
                                         for (pack in missing) {
                                             if (downloadingPacks[pack.packName] == true) continue
@@ -544,158 +624,204 @@ fun LyricsSettings(
                                         Toast.makeText(context, "Phonetic packs updated", Toast.LENGTH_SHORT).show()
                                     }
                                 },
-                                enabled = downloadedCount < AndroidPackLoader.ALL_PACKS.size && downloadingPacks.isEmpty(),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(painterResource(R.drawable.download), null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Download All")
-                            }
-
-                            OutlinedButton(
+                            )
+                        )
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.delete),
+                                title = { Text("Delete all packs") },
+                                description = { Text("Free up offline dictionary storage") },
+                                enabled = downloadedCount > 0 && downloadingPacks.isEmpty(),
                                 onClick = {
                                     AndroidPackLoader.deleteAllPacks(context)
                                     M3PlayPhoneticProvider.invalidatePackCache(null)
                                     refreshTrigger++
                                     Toast.makeText(context, "Cleared offline phonetic packs", Toast.LENGTH_SHORT).show()
                                 },
-                                enabled = downloadedCount > 0 && downloadingPacks.isEmpty(),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Icon(painterResource(R.drawable.delete), null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Delete All")
-                            }
-                        }
-                    }
-                }
+                            )
+                        )
+                    },
+                )
             }
 
-            // --- 4. LYRICS PROVIDERS & PRIORITY ---
+            // --- 4. PROVIDERS & PRIORITY ---
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = "Providers & Priority",
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp),
-                )
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-                    elevation = CardDefaults.cardElevation(0.dp),
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        ListPreference(
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.set_first_lyrics_provider)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            selectedValue = preferredProvider,
-                            values = listOf(
-                                PreferredLyricsProvider.LRCLIB,
-                                PreferredLyricsProvider.KUGOU,
-                                PreferredLyricsProvider.BETTER_LYRICS,
-                                PreferredLyricsProvider.SIMPMUSIC,
-                                PreferredLyricsProvider.YOULYPLUS,
-                                PreferredLyricsProvider.UNISON,
-                                PreferredLyricsProvider.PAXSENIX,
-                            ),
-                            valueText = {
-                                when (it) {
-                                    PreferredLyricsProvider.LRCLIB -> "LrcLib"
-                                    PreferredLyricsProvider.KUGOU -> "KuGou"
-                                    PreferredLyricsProvider.BETTER_LYRICS -> "BetterLyrics"
-                                    PreferredLyricsProvider.SIMPMUSIC -> "SimpMusic"
-                                    PreferredLyricsProvider.YOULYPLUS -> "LyricsPlus (YouLy+)"
-                                    PreferredLyricsProvider.UNISON -> "Unison"
-                                    PreferredLyricsProvider.PAXSENIX -> "Paxsenix"
-                                }
-                            },
-                            onValueSelected = onPreferredProviderChange,
-                        )
-                        SwitchPreference(
+                            description = { Text(preferredProviderLabel(preferredProvider)) },
+                            onClick = { showPreferredProviderDialog = true },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.enable_lrclib)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableLrclib,
-                            onCheckedChange = onEnableLrclibChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = enableLrclib,
+                                    onCheckedChange = onEnableLrclibChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableLrclib) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableLrclibChange(!enableLrclib) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text("Megalobiz") },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableMegalobiz,
-                            onCheckedChange = onEnableMegalobizChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = enableMegalobiz,
+                                    onCheckedChange = onEnableMegalobizChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableMegalobiz) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableMegalobizChange(!enableMegalobiz) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.enable_kugou)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableKugou,
-                            onCheckedChange = onEnableKugouChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = enableKugou,
+                                    onCheckedChange = onEnableKugouChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableKugou) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableKugouChange(!enableKugou) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.enable_betterlyrics)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableBetterLyrics,
-                            onCheckedChange = onEnableBetterLyricsChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = enableBetterLyrics,
+                                    onCheckedChange = onEnableBetterLyricsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableBetterLyrics) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableBetterLyricsChange(!enableBetterLyrics) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text(stringResource(R.string.enable_simpmusic_lyrics)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableSimpMusicLyrics,
-                            onCheckedChange = onEnableSimpMusicLyricsChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = enableSimpMusicLyrics,
+                                    onCheckedChange = onEnableSimpMusicLyricsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableSimpMusicLyrics) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableSimpMusicLyricsChange(!enableSimpMusicLyrics) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text("Enable YouLyPlus") },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableYouLyPlus,
-                            onCheckedChange = onEnableYouLyPlusChange,
-                        )
-                        SwitchPreference(
+                            trailingContent = {
+                                Switch(
+                                    checked = enableYouLyPlus,
+                                    onCheckedChange = onEnableYouLyPlusChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableYouLyPlus) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableYouLyPlusChange(!enableYouLyPlus) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
                             title = { Text("Unison") },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = enableUnison,
-                            onCheckedChange = onEnableUnisonChange,
-                        )
-                    }
-                }
+                            trailingContent = {
+                                Switch(
+                                    checked = enableUnison,
+                                    onCheckedChange = onEnableUnisonChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableUnison) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableUnisonChange(!enableUnison) },
+                        ),
+                    ),
+                )
             }
 
             // --- 5. QUEUE PRELOADING ---
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = "Queue Preloading",
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp),
-                )
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-                    elevation = CardDefaults.cardElevation(0.dp),
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        SwitchPreference(
-                            title = { Text(stringResource(R.string.preload_queue_lyrics)) },
-                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                            checked = preloadQueueLyricsEnabled,
-                            onCheckedChange = onPreloadQueueLyricsEnabledChange,
+                    items = buildList {
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.lyrics),
+                                title = { Text(stringResource(R.string.preload_queue_lyrics)) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = preloadQueueLyricsEnabled,
+                                        onCheckedChange = onPreloadQueueLyricsEnabledChange,
+                                        thumbContent = {
+                                            Icon(
+                                                painterResource(if (preloadQueueLyricsEnabled) R.drawable.check else R.drawable.close),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                },
+                                onClick = { onPreloadQueueLyricsEnabledChange(!preloadQueueLyricsEnabled) },
+                            )
                         )
-                        AnimatedVisibility(
-                            visible = preloadQueueLyricsEnabled,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            NumberPickerPreference(
-                                title = { Text(stringResource(R.string.queue_lyrics_preload_count)) },
-                                icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                                value = queueLyricsPreloadCount,
-                                onValueChange = onQueueLyricsPreloadCountChange,
-                                minValue = 0,
-                                maxValue = 10,
-                                valueText = { if (it == 0) "Off" else it.toString() },
+                        if (preloadQueueLyricsEnabled) {
+                            add(
+                                Material3SettingsItem(
+                                    icon = painterResource(R.drawable.lyrics),
+                                    title = { Text(stringResource(R.string.queue_lyrics_preload_count)) },
+                                    description = { Text(if (queueLyricsPreloadCount == 0) "Off" else queueLyricsPreloadCount.toString()) },
+                                    onClick = { showPreloadCountDialog = true },
+                                )
                             )
                         }
-                    }
-                }
+                    },
+                )
             }
         }
     }
