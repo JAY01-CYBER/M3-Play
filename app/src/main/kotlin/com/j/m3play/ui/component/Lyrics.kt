@@ -552,12 +552,53 @@ fun Lyrics(
                         }
                     }
                 }
+                newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeKoreanLyrics) {
+                    if (isKorean(entry.text)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeHindiLyrics) {
+                    if (isHindi(entry.text)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeHindi(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeHindiLyrics) {
+                    if (isHindi(entry.text)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeHindi(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
                 newEntry
             }.let {
                 // Spacer ke sath custom line add ki
                 listOf(LyricsEntry.HEAD_LYRICS_ENTRY, providerEntry) + it
             }
-        } else if (parsedLines.isNotEmpty()) {
+        } else if (isTtml(lyrics)) {
+            val parsedLines = parseTtml(lyrics, mediaMetadata?.duration)
             parsedLines.map { entry ->
                 val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
                 if (anyRomanizationEnabled && entry.text.isNotBlank()) {
@@ -576,6 +617,24 @@ fun Lyrics(
                             }
                         } catch (e: Exception) {
                             com.j.m3play.utils.reportException(e)
+                        }
+                    }
+                }
+                newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeKoreanLyrics) {
+                    if (isKorean(entry.text)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
                         }
                     }
                 }
@@ -603,6 +662,35 @@ fun Lyrics(
                             }
                         } catch (e: Exception) {
                             com.j.m3play.utils.reportException(e)
+                        }
+                    }
+                }
+                newEntry.romanizedTextFlow.value = romanizeJapanese(line)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeKoreanLyrics) {
+                    if (isKorean(line)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeKorean(line)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
+                        }
+                    }
+                }
+                if (romanizeHindiLyrics) {
+                    if (isHindi(line)) {
+                        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                            try {
+                                newEntry.romanizedTextFlow.value = romanizeHindi(line)
+                            } catch (e: Exception) {
+                                com.j.m3play.utils.reportException(e)
+                            }
                         }
                     }
                 }

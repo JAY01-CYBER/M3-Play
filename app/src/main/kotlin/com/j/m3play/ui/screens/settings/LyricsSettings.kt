@@ -584,8 +584,7 @@ fun LyricsSettings(
                                 Material3SettingsItem(
                                     icon = painterResource(R.drawable.language),
                                     title = { Text(pack.title) },
-                                    description = { Text("${pack.subtitle}
-$statusText") },
+                                    description = { Text("${pack.subtitle}\n$statusText") },
                                     trailingContent = {
                                         when {
                                             isDownloading -> {
