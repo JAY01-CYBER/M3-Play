@@ -98,11 +98,6 @@ fun DiscordSettings(
 
     val isLoggedIn = remember(discordToken) { discordToken.isNotEmpty() }
 
-    LaunchedEffect(discordRPC, activityStatusSelection, platformSelection, activityType, nameSource, detailsSource, stateSource) {
-        if (discordRPC && discordToken.isNotBlank()) {
-            DiscordPresenceManager.requestImmediateSync(debounceMs = 200L)
-        }
-    }
 
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showActivityStatusDialog by remember { mutableStateOf(false) }
@@ -122,6 +117,12 @@ fun DiscordSettings(
     val (detailsSource, onDetailsSourceChange) = rememberEnumPreference(DiscordActivityDetailsKey, ActivitySource.SONG)
     val (stateSource, onStateSourceChange) = rememberEnumPreference(DiscordActivityStateKey, ActivitySource.ARTIST)
     val (activityType, onActivityTypeChange) = rememberPreference(DiscordActivityTypeKey, "LISTENING")
+
+    LaunchedEffect(discordRPC, activityStatusSelection, platformSelection, activityType, nameSource, detailsSource, stateSource) {
+        if (discordRPC && discordToken.isNotBlank()) {
+            DiscordPresenceManager.requestImmediateSync(debounceMs = 200L)
+        }
+    }
     var showActivityTypeDialog by remember { mutableStateOf(false) }
 
     var showNameSourceDialog by remember { mutableStateOf(false) }
