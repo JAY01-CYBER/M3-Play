@@ -1090,6 +1090,7 @@ class MusicService :
                 if (key.isNotBlank() && enabled) {
                     lastPresenceToken = null
                     ensurePresenceManager()
+                    DiscordPresenceManager.requestImmediateSync(debounceMs = 150L)
                 } else {
                     lastPresenceToken = null
                     try { DiscordPresenceManager.stop() } catch (_: Exception) {}
@@ -4169,6 +4170,15 @@ class MusicService :
             }
         }
         ensurePresenceManager()
+        if (events.containsAny(
+                Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_MEDIA_METADATA_CHANGED,
+                Player.EVENT_POSITION_DISCONTINUITY,
+            )
+        ) {
+            DiscordPresenceManager.requestImmediateSync(debounceMs = 200L)
+        }
 
         // 🟢 FIX FOR WIDGET LIKE ICON UPDATES REALTIME 🟢
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -5336,7 +5346,7 @@ class MusicService :
         const val PERSISTENT_AUTOMIX_FILE = "persistent_automix.data"
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"
         const val MAX_CONSECUTIVE_ERR = 5
-        const val MIN_PRESENCE_UPDATE_INTERVAL = 20_000L
+        const val MIN_PRESENCE_UPDATE_INTERVAL = 1_500L
     }
 }
 

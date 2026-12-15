@@ -1,66 +1,63 @@
 /*
  * M3Play — Music, thoughtfully crafted.
  * SPDX-License-Identifier: GPL-3.0-only
- *
- * This file is part of M3Play. See the repository LICENSE for terms.
- * Existing copyright and attribution notices are preserved below.
- */
-
-/*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │  Signature: M3PLAY::UI::EXPRESSIVE::V1     │
- * ╰────────────────────────────────────────────╯
  */
 
 package com.j.m3play.ui.screens.settings
 
 import android.content.Context
-import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.j.m3play.db.entities.Song
-import com.j.m3play.utils.DiscordRPC
 import com.j.m3play.utils.DiscordImageResolver
+import com.j.m3play.utils.DiscordRPC
+import com.my.kizzy.repository.KizzyRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 object DiscordPresenceManager {
     private val started = AtomicBoolean(false)
     private var scope: CoroutineScope? = null
     private var job: Job? = null
+    private var immediateSyncJob: Job? = null
+    private var imageJob: Job? = null
     private var lifecycleObserver: LifecycleEventObserver? = null
     private var rpcInstance: DiscordRPC? = null
     private var rpcToken: String? = null
     private val logTag = "DiscordPresenceManager"
 
-    // Stored start parameters so we can restart the updater later.
-    // We intentionally store the application Context (or whatever the caller passed) — callers
-    // should prefer passing an Application context to avoid leaking Activities.
     private var lastStartContext: Context? = null
     private var lastToken: String? = null
     private var lastSongProvider: (() -> Song?)? = null
     private var lastPositionProvider: (() -> Long)? = null
     private var lastIsPausedProvider: (() -> Boolean)? = null
     private var lastIntervalProvider: (() -> Long)? = null
-    private var lastPresenceUpdateTime = 0L
-    private const val MIN_PRESENCE_UPDATE_INTERVAL = 20_000L // 20 seconds debounce
+
     private var consecutiveFailures = 0
     private const val MAX_CONSECUTIVE_FAILURES = 3
     private var lastRestartTime = 0L
-    private const val MIN_RESTART_INTERVAL = 30_000L 
-    private var lastFailedRestartDueToParams = 0L
-    private const val FAILED_RESTART_LOCKOUT = 60_000L
+    private const val MIN_RESTART_INTERVAL = 15_000L
 
-    // Last successful RPC timestamps (nullable).
-    // Exposed as StateFlow so Compose can observe changes.
+    private val syncGeneration = AtomicLong(0L)
+    private val rpcMutex = Mutex()
+
     private val _lastRpcStartTime = MutableStateFlow<Long?>(null)
     val lastRpcStartTimeFlow = _lastRpcStartTime.asStateFlow()
     val lastRpcStartTime: Long? get() = _lastRpcStartTime.value
@@ -68,9 +65,7 @@ object DiscordPresenceManager {
     private val _lastRpcEndTime = MutableStateFlow<Long?>(null)
     val lastRpcEndTimeFlow = _lastRpcEndTime.asStateFlow()
     val lastRpcEndTime: Long? get() = _lastRpcEndTime.value
-    private val rpcMutex = Mutex()
 
-    /** Public helper to update the last RPC timestamps from callers. */
     fun setLastRpcTimestamps(start: Long?, end: Long?) {
         _lastRpcStartTime.value = start
         _lastRpcEndTime.value = end
@@ -78,29 +73,16 @@ object DiscordPresenceManager {
 
     suspend fun getOrCreateRpc(context: Context, rawToken: String): DiscordRPC {
         val token = rawToken.trim().removeSurrounding("\"")
-        com.my.kizzy.repository.KizzyRepository.setGlobalToken(token)
+        KizzyRepository.setGlobalToken(token)
         if (rpcInstance == null || rpcToken != token) {
-            try {
-                rpcInstance?.stopActivity()
-            } catch (ex: Exception) {
-                Timber.tag(logTag).v(ex, "failed to stopActivity on previous RPC instance")
-            }
-
-            try {
-                rpcInstance?.closeRPC()
-            } catch (ex: Exception) {
-                Timber.tag(logTag).v(ex, "failed to close previous RPC instance")
-            }
-
-            rpcInstance = DiscordRPC(context, token)
+            runCatching { rpcInstance?.stopActivity() }
+            runCatching { rpcInstance?.closeRPC() }
+            rpcInstance = DiscordRPC(context.applicationContext, token)
             rpcToken = token
         }
         return rpcInstance!!
     }
 
-    /**
-     * Core updater: update or clear Discord presence.
-     */
     suspend fun updatePresence(
         context: Context,
         token: String,
@@ -108,6 +90,9 @@ object DiscordPresenceManager {
         positionMs: Long,
         isPaused: Boolean,
     ): Boolean = withContext(Dispatchers.IO) {
+        val generation = syncGeneration.incrementAndGet()
+        imageJob?.cancel()
+
         rpcMutex.withLock {
             try {
                 if (token.isBlank()) {
@@ -115,146 +100,158 @@ object DiscordPresenceManager {
                     return@withLock false
                 }
 
+                val rpc = getOrCreateRpc(context, token)
+
                 if (song == null) {
-                    val rpc = getOrCreateRpc(context, token)
                     rpc.stopActivity()
-                    Timber.tag(logTag).d("cleared presence (no song)")
                     consecutiveFailures = 0
                     return@withLock true
                 }
 
-                val rpc = getOrCreateRpc(context, token)
                 val hadCachedImages = DiscordImageResolver.getCachedImages(song.song.id) != null
+                val sendStart = System.currentTimeMillis()
+                val result = rpc.updateSong(
+                    song = song,
+                    currentPlaybackTimeMillis = positionMs,
+                    isPaused = isPaused,
+                    skipImageNetworkResolve = !hadCachedImages,
+                )
 
-                // Send presence immediately without blocking on artwork network resolution
-                val initialSendStart = System.currentTimeMillis()
-                var result = rpc.updateSong(song, positionMs, isPaused)
-
-                if (result.isSuccess && !hadCachedImages) {
-                    val resolved = runCatching {
-                        withTimeoutOrNull(4_000L) {
-                            DiscordImageResolver.resolveImagesForSong(context, song)
-                        }
-                    }.getOrNull()
-
-                    if (resolved != null && (resolved.thumbnailResolvedId != null || resolved.artistResolvedId != null)) {
-                        val elapsed = System.currentTimeMillis() - initialSendStart
-                        result = rpc.updateSong(song, positionMs + elapsed, isPaused)
-                    }
-                }
-                val adjustedPositionMs = positionMs
-                
                 if (result.isSuccess) {
                     consecutiveFailures = 0
-                    Timber.tag(logTag).d(
-                        "updatePresence success (song=%s, paused=%s)",
-                        song.song.title,
-                        isPaused
-                    )
-
                     if (!isPaused) {
                         val now = System.currentTimeMillis()
-                        // Use the adjusted position here too for UI sync
-                        val calculatedStartTime = now - adjustedPositionMs
-                        val calculatedEndTime = calculatedStartTime + song.song.duration * 1000L
-                        setLastRpcTimestamps(calculatedStartTime, calculatedEndTime)
+                        val calcStart = now - positionMs
+                        val calcEnd = calcStart + song.song.duration * 1000L
+                        setLastRpcTimestamps(calcStart, calcEnd)
+                    }
+
+                    if (!hadCachedImages) {
+                        val activeScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                        imageJob = activeScope.launch {
+                            if (syncGeneration.get() != generation) return@launch
+                            val resolved = runCatching {
+                                withTimeoutOrNull(4_500L) {
+                                    DiscordImageResolver.resolveImagesForSong(context.applicationContext, song)
+                                }
+                            }.getOrNull() ?: return@launch
+
+                            if (syncGeneration.get() != generation) return@launch
+                            if (resolved.thumbnailResolvedId != null || resolved.artistResolvedId != null) {
+                                rpcMutex.withLock {
+                                    if (syncGeneration.get() != generation) return@withLock
+                                    val elapsed = System.currentTimeMillis() - sendStart
+                                    runCatching {
+                                        rpc.updateSong(
+                                            song = song,
+                                            currentPlaybackTimeMillis = positionMs + elapsed,
+                                            isPaused = isPaused,
+                                            skipImageNetworkResolve = false,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     true
                 } else {
                     consecutiveFailures++
-                    Timber.tag(logTag).w("updatePresence failed silently — updateSong returned failure (consecutive=%d)", consecutiveFailures)
+                    Timber.tag(logTag).w("updatePresence failed (consecutive=%d)", consecutiveFailures)
                     false
                 }
             } catch (ex: Exception) {
                 consecutiveFailures++
-                Timber.tag(logTag).e(ex, "updatePresence failed (consecutive=%d)", consecutiveFailures)
+                Timber.tag(logTag).e(ex, "updatePresence exception (consecutive=%d)", consecutiveFailures)
                 false
             }
         }
     }
 
-    /**
-     * Start background updater.
-     */
+    fun requestImmediateSync(debounceMs: Long = 200L) {
+        val ctx = lastStartContext ?: return
+        val token = lastToken ?: return
+        val songProv = lastSongProvider ?: return
+        val posProv = lastPositionProvider ?: return
+        val pausedProv = lastIsPausedProvider ?: return
+
+        immediateSyncJob?.cancel()
+        val activeScope = scope ?: CoroutineScope(SupervisorJob() + Dispatchers.IO).also { scope = it }
+        immediateSyncJob = activeScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            val (song, position, isPaused) = withContext(Dispatchers.Main) {
+                Triple(songProv(), posProv(), pausedProv())
+            }
+            val success = updatePresence(
+                context = ctx,
+                token = token,
+                song = song,
+                positionMs = position,
+                isPaused = isPaused,
+            )
+            if (!success && consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                restart()
+            }
+        }
+    }
+
     fun start(
         context: Context,
         token: String,
         songProvider: () -> Song?,
         positionProvider: () -> Long,
         isPausedProvider: () -> Boolean,
-        intervalProvider: () -> Long
+        intervalProvider: () -> Long,
     ) {
-        lastStartContext = context
+        lastStartContext = context.applicationContext
         lastToken = token
         lastSongProvider = songProvider
         lastPositionProvider = positionProvider
         lastIsPausedProvider = isPausedProvider
         lastIntervalProvider = intervalProvider
 
-        if (started.getAndSet(true)) return
+        if (started.getAndSet(true)) {
+            requestImmediateSync(debounceMs = 0L)
+            return
+        }
 
         resetFailureCount()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         job = scope!!.launch {
-            // Perform an immediate first update (or at the first second of the interval).
             try {
-                // switch to Main for player access
                 val (firstSong, firstPosition, firstIsPaused) = withContext(Dispatchers.Main) {
                     Triple(songProvider(), positionProvider(), isPausedProvider())
                 }
-
-                // Try resolving and persisting image URLs before update so DiscordRPC can use saved artwork immediately.
-                try {
-                    firstSong?.let { song ->
-                        DiscordImageResolver.resolveImagesForSong(context, song)
-                    }
-                } catch (e: Exception) {
-                    Timber.tag(logTag).v(e, "initial image resolution failed")
-                }
-
-                // Run the first update immediately
-                try {
-                    val firstResult = updatePresence(
-                        context = context,
-                        token = token,
-                        song = firstSong,
-                        positionMs = firstPosition,
-                        isPaused = firstIsPaused,
-                    )
-                    Timber.tag(logTag).d("initial updatePresence result=%s songId=%s", firstResult, firstSong?.song?.id)
-                } catch (e: Exception) {
-                    Timber.tag(logTag).e(e, "initial updatePresence failed")
-                }
+                updatePresence(
+                    context = context.applicationContext,
+                    token = token,
+                    song = firstSong,
+                    positionMs = firstPosition,
+                    isPaused = firstIsPaused,
+                )
             } catch (e: Exception) {
-                Timber.tag(logTag).e(e, "initial first-run failed")
+                Timber.tag(logTag).e(e, "initial updatePresence failed")
             }
 
             while (isActive) {
+                val delayMs = intervalProvider()
+                if (delayMs <= 0L) break
+                delay(delayMs)
                 try {
-                    // switch to Main for player access
                     val (song, position, isPaused) = withContext(Dispatchers.Main) {
                         Triple(songProvider(), positionProvider(), isPausedProvider())
                     }
-
-                    val success = updatePresence(
-                        context = context,
+                    updatePresence(
+                        context = context.applicationContext,
                         token = token,
                         song = song,
                         positionMs = position,
                         isPaused = isPaused,
                     )
-
-                    // optional: handle `success` if needed
                 } catch (e: CancellationException) {
-                    Timber.tag(logTag).d("updater cancelled")
                     break
                 } catch (e: Exception) {
-                    Timber.tag(logTag).e(e, "loop error → ${e.message}")
+                    Timber.tag(logTag).e(e, "periodic loop error")
                 }
-
-                val delayMs = intervalProvider()
-                if (delayMs <= 0L) break
-                delay(delayMs)
             }
         }
 
@@ -266,51 +263,27 @@ object DiscordPresenceManager {
         ProcessLifecycleOwner.get().lifecycle.addObserver(lifecycleObserver!!)
     }
 
-    /**
-     * Restart the manager using the most recent parameters passed to `start()`.
-     * Returns true if restart was scheduled, false if there were no stored parameters or too many recent failures.
-     */
     fun restart(): Boolean {
         val now = System.currentTimeMillis()
-        if (now - lastRestartTime < MIN_RESTART_INTERVAL) {
-            Timber.tag(logTag).w("restart skipped (too soon since last restart, wait %dms)", MIN_RESTART_INTERVAL - (now - lastRestartTime))
-            return false
-        }
-        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-            Timber.tag(logTag).w("resetting consecutiveFailures (%d) before restart", consecutiveFailures)
-            consecutiveFailures = 0
-        }
-
-        val ctx = lastStartContext
-        val token = lastToken
-        val songProv = lastSongProvider
-        val posProv = lastPositionProvider
-        val pausedProv = lastIsPausedProvider
-        val intervalProv = lastIntervalProvider
-
-        if (ctx == null || token == null || songProv == null || posProv == null || pausedProv == null || intervalProv == null) {
-            if (now - lastFailedRestartDueToParams < FAILED_RESTART_LOCKOUT) {
-                Timber.tag(logTag).w("restart skipped (lockout after missing params, wait %dms)", FAILED_RESTART_LOCKOUT - (now - lastFailedRestartDueToParams))
-                return false
-            }
-            lastFailedRestartDueToParams = now
-            Timber.tag(logTag).w("restart skipped (missing previous start parameters)")
-            return false
-        }
+        if (now - lastRestartTime < MIN_RESTART_INTERVAL) return false
+        val ctx = lastStartContext ?: return false
+        val token = lastToken ?: return false
+        val songProv = lastSongProvider ?: return false
+        val posProv = lastPositionProvider ?: return false
+        val pausedProv = lastIsPausedProvider ?: return false
+        val intervalProv = lastIntervalProvider ?: return false
 
         lastRestartTime = now
-        lastFailedRestartDueToParams = 0L
+        consecutiveFailures = 0
         stop()
         start(ctx, token, songProv, posProv, pausedProv, intervalProv)
-        Timber.tag(logTag).d("restarted")
         return true
     }
-    
+
     fun resetFailureCount() {
         consecutiveFailures = 0
     }
 
-    /** Run update immediately. */
     suspend fun updateNow(
         context: Context,
         token: String,
@@ -325,36 +298,34 @@ object DiscordPresenceManager {
         isPaused = isPaused,
     )
 
-    /** Stop the manager. */
     fun stop() {
         if (!started.getAndSet(false)) return
-        
+
+        syncGeneration.incrementAndGet()
+        immediateSyncJob?.cancel()
+        immediateSyncJob = null
+        imageJob?.cancel()
+        imageJob = null
+
         val rpcToClose = rpcInstance
         rpcInstance = null
         rpcToken = null
-        
+
         job?.cancel()
         job = null
         scope?.cancel()
         scope = null
-        lifecycleObserver?.let { ProcessLifecycleOwner.get().lifecycle.removeObserver(it) }
+        lifecycleObserver?.let {
+            runCatching { ProcessLifecycleOwner.get().lifecycle.removeObserver(it) }
+        }
         lifecycleObserver = null
 
         if (rpcToClose != null) {
             CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    rpcToClose.stopActivity()
-                } catch (ex: Exception) {
-                    Timber.tag(logTag).v(ex, "stopActivity failed during stop()")
-                }
-                try {
-                    rpcToClose.closeRPC()
-                } catch (ex: Exception) {
-                    Timber.tag(logTag).v(ex, "closeRPC failed during stop()")
-                }
+                runCatching { rpcToClose.stopActivity() }
+                runCatching { rpcToClose.closeRPC() }
             }
         }
-
         Timber.tag(logTag).d("stopped")
     }
 

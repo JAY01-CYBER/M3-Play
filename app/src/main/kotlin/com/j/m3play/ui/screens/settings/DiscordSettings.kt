@@ -98,6 +98,12 @@ fun DiscordSettings(
 
     val isLoggedIn = remember(discordToken) { discordToken.isNotEmpty() }
 
+    LaunchedEffect(discordRPC, activityStatusSelection, platformSelection, activityType, nameSource, detailsSource, stateSource) {
+        if (discordRPC && discordToken.isNotBlank()) {
+            DiscordPresenceManager.requestImmediateSync(debounceMs = 200L)
+        }
+    }
+
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var showActivityStatusDialog by remember { mutableStateOf(false) }
     var showPlatformDialog by remember { mutableStateOf(false) }
