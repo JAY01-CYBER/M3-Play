@@ -8,6 +8,7 @@ package com.j.m3play.discord
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import com.j.m3play.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeout
@@ -53,10 +54,20 @@ class DiscordOAuthActivity : Activity() {
         handleCallbackIntent(intent)
     }
 
+    private fun returnToMainAndFinish() {
+        runCatching {
+            val returnIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            startActivity(returnIntent)
+        }
+        finish()
+    }
+
     private fun handleCallbackIntent(callbackIntent: Intent?) {
         val uri = callbackIntent?.data ?: run {
             Timber.tag(TAG).w("OAuthActivity: no URI in intent")
-            finish()
+            returnToMainAndFinish()
             return
         }
 
@@ -71,7 +82,7 @@ class DiscordOAuthActivity : Activity() {
             deferred?.completeExceptionally(
                 DiscordAuthException.OAuthCallbackError(error, detail)
             )
-            finish()
+            returnToMainAndFinish()
             return
         }
 
@@ -80,12 +91,12 @@ class DiscordOAuthActivity : Activity() {
             deferred?.completeExceptionally(
                 DiscordAuthException.InvalidGrant("Discord callback did not include an authorization code.")
             )
-            finish()
+            returnToMainAndFinish()
             return
         }
 
         Timber.tag(TAG).i("OAuthActivity: received code (length=%d)", code.length)
         deferred?.complete(AuthCodeResult(code = code, state = state ?: ""))
-        finish()
+        returnToMainAndFinish()
     }
 }
