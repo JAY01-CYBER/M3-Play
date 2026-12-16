@@ -21,9 +21,14 @@ package com.j.m3play.playback
 import android.content.Context
 import android.media.MediaCodecList
 import android.net.ConnectivityManager
+import android.net.Uri
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
+import androidx.media3.common.C
 import androidx.media3.database.DatabaseProvider
+import androidx.media3.datasource.BaseDataSource
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSource
@@ -31,10 +36,9 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
-import com.j.m3play.innertube.YouTube
-import com.j.m3play.innertube.models.YouTubeClient
 import com.j.m3play.constants.AudioQuality
 import com.j.m3play.constants.AudioQualityKey
+import com.j.m3play.constants.NetworkMeteredKey
 import com.j.m3play.constants.PlayerStreamClient
 import com.j.m3play.constants.PlayerStreamClientKey
 import com.j.m3play.db.MusicDatabase
@@ -42,19 +46,28 @@ import com.j.m3play.db.entities.FormatEntity
 import com.j.m3play.db.entities.SongEntity
 import com.j.m3play.di.DownloadCache
 import com.j.m3play.di.PlayerCache
-import com.j.m3play.utils.YTPlayerUtils
+import com.j.m3play.innertube.YouTube
 import com.j.m3play.utils.StreamClientUtils
-import com.j.m3play.utils.enumPreference
-import com.j.m3play.constants.NetworkMeteredKey
+import com.j.m3play.utils.YTPlayerUtils
 import com.j.m3play.utils.dataStore
+import com.j.m3play.utils.enumPreference
 import com.j.m3play.utils.get
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.time.LocalDateTime
-import java.util.concurrent.Executor
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -76,8 +89,17 @@ constructor(
         if (deviceSupportsMimeType("audio/opus")) emptySet() else setOf("opus")
     }
     private val mediaOkHttpClient: OkHttpClient by lazy {
+        val dispatcher = Dispatcher().apply {
+            maxRequests = 64
+            maxRequestsPerHost = 16
+        }
         OkHttpClient
             .Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .proxy(YouTube.streamProxy)
             .followRedirects(true)
             .followSslRedirects(true)
@@ -106,18 +128,18 @@ constructor(
             }.build()
     }
 
-    val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
+    val downloads = MutableStateFlow>(emptyMap())
+
+    private val chunkedUpstreamFactory = DataSource.Factory {
+        ChunkedRangeDataSource(OkHttpDataSource.Factory(mediaOkHttpClient).createDataSource())
+    }
 
     private val dataSourceFactory =
         ResolvingDataSource.Factory(
             CacheDataSource
                 .Factory()
                 .setCache(playerCache)
-                .setUpstreamDataSourceFactory(
-                    OkHttpDataSource.Factory(
-                        mediaOkHttpClient,
-                    ),
-                ),
+                .setUpstreamDataSourceFactory(chunkedUpstreamFactory),
         ) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
             val length = if (dataSpec.length >= 0) dataSpec.length else 1
@@ -198,7 +220,7 @@ constructor(
             dataSourceFactory,
             Executor(Runnable::run)
         ).apply {
-            maxParallelDownloads = 3
+            maxParallelDownloads = 5
             addListener(
                 object : DownloadManager.Listener {
                     override fun onDownloadChanged(
@@ -236,5 +258,131 @@ constructor(
                 !info.isEncoder && info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
             }
         }.getOrDefault(false)
+    }
+
+    /**
+     * Splits unbounded googlevideo.com downloads into 1 MB bounded HTTP Range chunks
+     * so YouTube CDN serves at full line speed instead of playback-rate throttling.
+     */
+    private class ChunkedRangeDataSource(
+        private val upstream: DataSource,
+    ) : BaseDataSource(/* isNetwork = */ true) {
+        companion object {
+            private const val CHUNK_SIZE_BYTES = 1024L * 1024L // 1 MB per HTTP Range request
+        }
+
+        private var currentDataSpec: DataSpec? = null
+        private var passthrough = false
+        private var opened = false
+        private var upstreamOpened = false
+        private var currentPosition = 0L
+        private var knownTotalLength: Long? = null
+        private var currentChunkExpectedLength = 0L
+        private var currentChunkBytesRead = 0L
+
+        override fun open(dataSpec: DataSpec): Long {
+            currentDataSpec = dataSpec
+            val isGoogleVideo = dataSpec.uri.host?.endsWith("googlevideo.com", ignoreCase = true) == true
+            if (!isGoogleVideo || dataSpec.length != C.LENGTH_UNSET) {
+                passthrough = true
+                val len = upstream.open(dataSpec)
+                upstreamOpened = true
+                opened = true
+                return len
+            }
+
+            passthrough = false
+            currentPosition = dataSpec.position
+            knownTotalLength = dataSpec.uri.getQueryParameter("clen")?.toLongOrNull()?.takeIf { it > 0L }
+            transferInitializing(dataSpec)
+            val hasFirstChunk = openNextChunk()
+            opened = true
+            transferStarted(dataSpec)
+            if (!hasFirstChunk) return 0L
+            val total = knownTotalLength
+            return if (total != null && total >= dataSpec.position) total - dataSpec.position else C.LENGTH_UNSET
+        }
+
+        private fun openNextChunk(): Boolean {
+            if (upstreamOpened) {
+                runCatching { upstream.close() }
+                upstreamOpened = false
+            }
+            val baseSpec = currentDataSpec ?: return false
+            val total = knownTotalLength
+            if (total != null && currentPosition >= total) return false
+
+            val chunkLen = if (total != null) {
+                minOf(CHUNK_SIZE_BYTES, total - currentPosition)
+            } else {
+                CHUNK_SIZE_BYTES
+            }
+            if (chunkLen <= 0L) return false
+
+            val chunkSpec = baseSpec.buildUpon()
+                .setPosition(currentPosition)
+                .setLength(chunkLen)
+                .build()
+            val openedLen = upstream.open(chunkSpec)
+            upstreamOpened = true
+            currentChunkExpectedLength = if (openedLen != C.LENGTH_UNSET) openedLen else chunkLen
+            currentChunkBytesRead = 0L
+
+            if (knownTotalLength == null) {
+                val contentRange = upstream.responseHeaders.entries
+                    .firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }
+                    ?.value
+                    ?.firstOrNull()
+                val parsedTotal = contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                if (parsedTotal != null && parsedTotal > 0L) {
+                    knownTotalLength = parsedTotal
+                }
+            }
+            return true
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            if (passthrough) return upstream.read(buffer, offset, length)
+
+            while (true) {
+                if (!upstreamOpened) {
+                    if (!openNextChunk()) return C.RESULT_END_OF_INPUT
+                }
+                val read = upstream.read(buffer, offset, length)
+                if (read > 0) {
+                    currentPosition += read
+                    currentChunkBytesRead += read
+                    bytesTransferred(read)
+                    return read
+                }
+
+                val wasShortChunk = currentChunkBytesRead < currentChunkExpectedLength
+                runCatching { upstream.close() }
+                upstreamOpened = false
+                val total = knownTotalLength
+                if (wasShortChunk || (total != null && currentPosition >= total)) {
+                    return C.RESULT_END_OF_INPUT
+                }
+            }
+        }
+
+        override fun getUri(): Uri? = upstream.uri ?: currentDataSpec?.uri
+
+        override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
+
+        override fun close() {
+            currentDataSpec = null
+            if (upstreamOpened) {
+                upstreamOpened = false
+                runCatching { upstream.close() }
+            }
+            if (opened) {
+                opened = false
+                if (!passthrough) {
+                    transferEnded()
+                }
+            }
+        }
     }
 }
