@@ -85,7 +85,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          FOUND_METADATA="$(find app/build/outputs/apk -type f -name "output-metadata.json" -path "*${{ matrix.variant }}*${{ matrix.abi }}*/release/output-metadata.json" | head -n 1 || true)"
+          DIRECT_DIR="app/build/outputs/apk/${{ matrix.variant }}${{ matrix.abiCap }}/release"
+          if [ -d "$DIRECT_DIR" ]; then
+            echo "release_dir=$DIRECT_DIR" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          FOUND_METADATA="$(find app/build/outputs/apk -type f -name "output-metadata.json" -ipath "*${{ matrix.variant }}*${{ matrix.abi }}*/release/output-metadata.json" | head -n 1 || true)"
           if [ -n "${FOUND_METADATA:-}" ]; then
             echo "release_dir=$(dirname "$FOUND_METADATA")" >> "$GITHUB_OUTPUT"
             exit 0
