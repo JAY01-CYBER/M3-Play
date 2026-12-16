@@ -57,10 +57,30 @@ android {
         buildConfigField("Long", "DISCORD_APP_ID", "1582016652357410889L")
     }
 
-    flavorDimensions += "abi"
+    flavorDimensions += listOf("variant", "abi")
     productFlavors {
+        create("foss") {
+            dimension = "variant"
+            isDefault = true
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+            buildConfigField("String", "VARIANT", "\"foss\"")
+        }
+        create("gms") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+            buildConfigField("String", "VARIANT", "\"gms\"")
+        }
+        create("izzy") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "false")
+            buildConfigField("String", "VARIANT", "\"izzy\"")
+        }
         create("universal") {
             dimension = "abi"
+            isDefault = true
             ndk {
                 abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
             }
@@ -219,6 +239,11 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.okhttp)
     implementation("androidx.media3:media3-ui:${libs.versions.media3.get()}")
+
+    // Google Cast - only included in GMS flavor (not available in FOSS/Izzy builds)
+    "gmsImplementation"(libs.media3.cast)
+    "gmsImplementation"(libs.mediarouter)
+    "gmsImplementation"(libs.cast.framework)
 
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)

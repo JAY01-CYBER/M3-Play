@@ -203,17 +203,19 @@ fun buildSettingsGroups(
                         onClick = { resetSearch(); navController.navigate("settings/misc") },
                     ),
                 )
-                add(
-                    SettingsItem(
-                        icon = painterResource(R.drawable.update),
-                        title = stringResource(R.string.updates),
-                        subtitle = if (hasUpdate) stringResource(R.string.new_version_available) else BuildConfig.VERSION_NAME,
-                        showUpdateIndicator = hasUpdate,
-                        accentColor = if (hasUpdate) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                        keywords = listOf("update", "version", "release", "changelog"),
-                        onClick = { resetSearch(); navController.navigate("settings/update") },
-                    ),
-                )
+                if (BuildConfig.UPDATER_AVAILABLE) {
+                    add(
+                        SettingsItem(
+                            icon = painterResource(R.drawable.update),
+                            title = stringResource(R.string.updates),
+                            subtitle = if (hasUpdate) stringResource(R.string.new_version_available) else BuildConfig.VERSION_NAME,
+                            showUpdateIndicator = hasUpdate,
+                            accentColor = if (hasUpdate) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                            keywords = listOf("update", "version", "release", "changelog"),
+                            onClick = { resetSearch(); navController.navigate("settings/update") },
+                        ),
+                    )
+                }
                 add(
                     SettingsItem(
                         icon = painterResource(R.drawable.info),

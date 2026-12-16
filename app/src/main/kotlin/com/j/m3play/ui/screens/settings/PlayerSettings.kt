@@ -1,5 +1,9 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.constants.EnableGoogleCastKey
+
+import com.j.m3play.BuildConfig
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -312,6 +316,15 @@ fun PlayerSettings(
                 Material3SettingsGroup(
                     title = "Playback & Audio",
                     items = buildList {
+                        if (BuildConfig.CAST_AVAILABLE) {
+                            add(Material3SettingsItem(
+                                icon = painterResource(R.drawable.cast),
+                                title = { Text(stringResource(R.string.enable_google_cast)) },
+                                description = { Text(stringResource(R.string.enable_google_cast_desc)) },
+                                trailingContent = { Switch(checked = enableGoogleCast, onCheckedChange = onEnableGoogleCastChange, thumbContent = { Icon(painterResource(if (enableGoogleCast) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                                onClick = { onEnableGoogleCastChange(!enableGoogleCast) }
+                            ))
+                        }
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.android_cell),
                             title = { Text(stringResource(R.string.network_metered_title)) },

@@ -149,3 +149,8 @@
 }
 -keep class com.kyant.backdrop.** { *; }
 -keep class dev.chrisbanes.haze.** { *; }
+
+## Google Cast Rules
+-keep class com.j.m3play.cast.** { *; }
+-keep class com.google.android.gms.cast.** { *; }
+-keep class androidx.mediarouter.** { *; }

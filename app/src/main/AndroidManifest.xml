@@ -232,6 +232,9 @@
                 android:resource="@xml/m3play_vinyl_info" />
         </receiver>
 
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.j.m3play.cast.CastOptionsProvider" />
     </application>
 
 </manifest>

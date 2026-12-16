@@ -654,4 +654,5 @@ enum class UpdateChannel {
     NIGHTLY,
 }
 
-
+// Google Cast
+val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")

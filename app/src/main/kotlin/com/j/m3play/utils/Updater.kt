@@ -234,21 +234,25 @@ object Updater {
         getLatestReleaseInfo().map { it.body }
 
     fun getAssetFileName(): String {
+        val isGms = BuildConfig.CAST_AVAILABLE
         return when (BuildConfig.ARCHITECTURE.lowercase()) {
-            "arm64", "arm64-v8a" -> "app-arm64-release.apk"
-            "armeabi", "armeabi-v7a" -> "app-armeabi-release.apk"
-            "x86" -> "app-x86-release.apk"
-            "x86_64", "x86-64" -> "app-x86_64-release.apk"
-            "universal" -> "M3Play.apk"
-            else -> "M3Play.apk"
+            "arm64", "arm64-v8a" -> if (isGms) "app-gms-arm64-release.apk" else "app-foss-arm64-release.apk"
+            "armeabi", "armeabi-v7a" -> if (isGms) "app-gms-armeabi-release.apk" else "app-foss-armeabi-release.apk"
+            "x86" -> if (isGms) "app-gms-x86-release.apk" else "app-foss-x86-release.apk"
+            "x86_64", "x86-64" -> if (isGms) "app-gms-x86_64-release.apk" else "app-foss-x86_64-release.apk"
+            else -> if (isGms) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
         }
     }
 
     fun getDownloadUrl(release: ReleaseInfo): String? {
         val target = getAssetFileName()
+        val universalFallback = if (BuildConfig.CAST_AVAILABLE) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
         return release.assets.firstOrNull {
             it.name.equals(target, ignoreCase = true)
         }?.downloadUrl
+            ?: release.assets.firstOrNull {
+                it.name.equals(universalFallback, ignoreCase = true)
+            }?.downloadUrl
             ?: release.assets.firstOrNull {
                 it.name.equals("M3Play.apk", ignoreCase = true)
             }?.downloadUrl

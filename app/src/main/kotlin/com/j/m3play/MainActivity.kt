@@ -445,7 +445,9 @@ class MainActivity : ComponentActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // NAYA CODE: App start hote hi update manager ko initialize karein
-        com.j.m3play.utils.UpdateNotificationManager.checkForUpdates(this)
+        if (BuildConfig.UPDATER_AVAILABLE) {
+            com.j.m3play.utils.UpdateNotificationManager.checkForUpdates(this)
+        }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val initialLocale = PreferenceStore.get(AppLanguageKey)

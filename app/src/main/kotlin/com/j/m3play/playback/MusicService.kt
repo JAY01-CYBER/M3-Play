@@ -422,6 +422,7 @@ class MusicService :
     lateinit var downloadCache: Cache
 
     lateinit var player: ExoPlayer
+    var castConnectionHandler: CastConnectionHandler? = null
     private lateinit var mediaSession: MediaLibrarySession
 
     private var isAudioEffectSessionOpened = false
@@ -645,6 +646,9 @@ class MusicService :
             },
         )
         ensureScopesActive()
+        if (com.j.m3play.BuildConfig.CAST_AVAILABLE) {
+            castConnectionHandler = CastConnectionHandler(this, scope, this).apply { initialize() }
+        }
 
         ensureForegroundChannelExists()
         if (!ensureStartedAsForegroundOrStop()) {
@@ -5091,8 +5095,25 @@ class MusicService :
     }
 
 
+    suspend fun resolveCastStreamUrl(mediaId: String): String? {
+        playbackUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let {
+            return it.first
+        }
+        return YTPlayerUtils.playerResponseForPlayback(
+            mediaId,
+            audioQuality = audioQuality,
+            connectivityManager = connectivityManager,
+            preferredStreamClient = preferredStreamClient,
+            avoidCodecs = avoidStreamCodecs,
+        ).getOrNull()?.streamUrl
+    }
+
     override fun onDestroy() {
         isRunning = false
+        try {
+            castConnectionHandler?.release()
+            castConnectionHandler = null
+        } catch (_: Exception) {}
         super.onDestroy()
         unregisterBluetoothReceiver()
         try {

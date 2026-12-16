@@ -71,7 +71,7 @@ jobs:
           sed -i 's/applicationId = "com.j.m3play"/applicationId = "com.j.m3play.test"/' app/build.gradle.kts
 
       - name: Build Universal Release APK (No Lint)
-        run: ./gradlew --console=plain assembleUniversalRelease --warning-mode summary -x lint -x lintUniversalRelease -x lintVitalReportUniversalRelease -x lintVitalUniversalRelease
+        run: ./gradlew --console=plain assembleFossUniversalRelease --warning-mode summary -x lint -x lintFossUniversalRelease -x lintVitalReportFossUniversalRelease -x lintVitalFossUniversalRelease
         env:
           PULL_REQUEST: "false"
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -86,7 +86,7 @@ jobs:
       - name: Sign APK
         shell: bash
         run: |
-          APK_PATH=$(find app/build/outputs/apk/universal/release -type f -name "*.apk" ! -name "*-signed.apk" | head -n 1)
+          APK_PATH=$(find app/build/outputs/apk/fossUniversal/release -type f -name "*.apk" ! -name "*-signed.apk" | head -n 1)
           echo "APK_PATH=$APK_PATH"
           jarsigner \
             -verbose \
@@ -101,7 +101,7 @@ jobs:
       - name: Move signed APK
         shell: bash
         run: |
-          OUTPUT_DIR="app/build/outputs/apk/universal/release"
+          OUTPUT_DIR="app/build/outputs/apk/fossUniversal/release"
           mkdir -p "$OUTPUT_DIR/out"
           SIGNED_APK=$(find "$OUTPUT_DIR" -type f -name "*.apk" | head -n 1)
           cp "$SIGNED_APK" "$OUTPUT_DIR/out/app-universal-test-release.apk"
@@ -111,4 +111,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: app-universal-test-release
-          path: app/build/outputs/apk/universal/release/out/app-universal-test-release.apk
+          path: app/build/outputs/apk/fossUniversal/release/out/app-universal-test-release.apk

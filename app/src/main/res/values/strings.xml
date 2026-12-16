@@ -1009,4 +1009,16 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="download_update">Download update</string>
     <string name="stable_github_updates_enabled">Stable GitHub update checks are enabled</string>
     <string name="tap_any_detail_to_copy">Tap any detail to copy</string>
+
+    <!-- Google Cast -->
+    <string name="enable_google_cast">Enable Google Cast</string>
+    <string name="enable_google_cast_desc">Stream audio to Chromecast and Google Cast devices</string>
+    <string name="cast_searching_devices">Searching for Cast devices...</string>
+    <string name="cast_no_devices_hint">Make sure your Cast device is on the same Wi-Fi network</string>
+    <string name="cast_search_again">Search again</string>
+    <string name="casting">Casting</string>
+    <string name="cast_to">Cast to</string>
+    <string name="connected">Connected</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="no_cast_devices_found">No Cast devices found</string>
 </resources>

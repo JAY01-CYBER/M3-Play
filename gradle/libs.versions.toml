@@ -7,6 +7,8 @@ kotlin = "2.4.20"
 compose = "1.12.1"
 material3 = "1.5.0-alpha29"
 media3 = "1.10.1"
+mediarouter = "1.8.1"
+castFramework = "22.3.1"
 ktor = "3.6.0"
 lifecycle = "2.11.0"
 room = "2.8.5"
@@ -91,6 +93,9 @@ compose-cloudy = { module = "com.github.skydoves:cloudy", version.ref = "cloudy"
 media3 = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
 media3-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "media3" }
 media3-session = { module = "androidx.media3:media3-session", version.ref = "media3" }
+media3-cast = { module = "androidx.media3:media3-cast", version.ref = "media3" }
+mediarouter = { module = "androidx.mediarouter:mediarouter", version.ref = "mediarouter" }
+cast-framework = { module = "com.google.android.gms:play-services-cast-framework", version.ref = "castFramework" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }

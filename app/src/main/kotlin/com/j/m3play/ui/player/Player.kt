@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.ui.component.CastButton
+
 import com.kyant.backdrop.Backdrop
 
 import android.annotation.SuppressLint
@@ -1424,6 +1426,8 @@ private fun LittlePlayerContent(
                     modifier = Modifier.size(collapseIconSize).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onCollapse),
                 )
                 Spacer(Modifier.weight(1f))
+                CastButton(tintColor = textColor.copy(alpha = 0.78f))
+                Spacer(Modifier.width((12f * scale).dp))
                 Icon(
                     painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
                     contentDescription = null,
