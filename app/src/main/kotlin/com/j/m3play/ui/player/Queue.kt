@@ -739,7 +739,7 @@ fun Queue(
                                                         }
                                                     } else {
                                                         if (index == currentWindowIndex) {
-                                                            playerConnection.player.togglePlayPause()
+                                                            playerConnection.togglePlayPause()
                                                         } else {
                                                             val joined = togetherSessionState as? com.j.m3play.together.TogetherSessionState.Joined
                                                             val isGuest = joined?.role is com.j.m3play.together.TogetherRole.Guest

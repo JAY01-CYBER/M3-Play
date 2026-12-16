@@ -435,9 +435,16 @@ fun PlayerMenu(
     if (isQueueTrigger != true) {
         Spacer(modifier = Modifier.height(12.dp))
 
+        val castVolume by (castHandler?.castVolume ?: remember { kotlinx.coroutines.flow.MutableStateFlow(1f) }).collectAsState()
         PlayerVolumeCard(
-            volume = playerVolume.value,
-            onVolumeChange = { playerConnection.service.playerVolume.value = it },
+            volume = if (isCasting) castVolume else playerVolume.value,
+            onVolumeChange = {
+                if (isCasting) {
+                    castHandler?.setVolume(it)
+                } else {
+                    playerConnection.service.playerVolume.value = it
+                }
+            },
         )
     }
 

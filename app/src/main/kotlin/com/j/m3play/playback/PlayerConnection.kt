@@ -58,12 +58,21 @@ class PlayerConnection(
     private val playWhenReady = MutableStateFlow(player.playWhenReady)
     val playbackParameters = MutableStateFlow(player.playbackParameters)
     val isPlaying =
-        combine(playbackState, playWhenReady) { playbackState, playWhenReady ->
-            playWhenReady && playbackState != STATE_ENDED
+        combine(
+            playbackState,
+            playWhenReady,
+            service.castConnectionHandler?.isCasting ?: MutableStateFlow(false),
+            service.castConnectionHandler?.castIsPlaying ?: MutableStateFlow(false),
+        ) { playbackState, playWhenReady, isCasting, castIsPlaying ->
+            if (isCasting) castIsPlaying else (playWhenReady && playbackState != STATE_ENDED)
         }.stateIn(
             scope,
             SharingStarted.Lazily,
-            player.playWhenReady && player.playbackState != STATE_ENDED
+            if (service.castConnectionHandler?.isCasting?.value == true) {
+                service.castConnectionHandler?.castIsPlaying?.value == true
+            } else {
+                player.playWhenReady && player.playbackState != STATE_ENDED
+            }
         )
     val mediaMetadata = service.currentMediaMetadata
     val currentSong =
@@ -131,7 +140,60 @@ class PlayerConnection(
         service.toggleLike()
     }
 
+    fun togglePlayPause() {
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            if (castHandler.castIsPlaying.value) {
+                castHandler.pause()
+            } else {
+                castHandler.play()
+            }
+        } else {
+            if (player.playbackState == Player.STATE_ENDED) {
+                player.seekTo(0, 0)
+                player.playWhenReady = true
+            } else {
+                player.playWhenReady = !player.playWhenReady
+            }
+        }
+    }
+
+    fun play() {
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            castHandler.play()
+        } else {
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            }
+            player.playWhenReady = true
+        }
+    }
+
+    fun pause() {
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            castHandler.pause()
+        } else {
+            player.playWhenReady = false
+        }
+    }
+
+    fun seekTo(position: Long) {
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            castHandler.seekTo(position)
+        } else {
+            player.seekTo(position)
+        }
+    }
+
     fun seekToNext() {
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            castHandler.skipToNext()
+            return
+        }
         val state = service.togetherSessionState.value as? com.j.m3play.together.TogetherSessionState.Joined
         if (state?.role is com.j.m3play.together.TogetherRole.Guest) {
             service.requestTogetherControl(com.j.m3play.together.ControlAction.SkipNext)
@@ -149,6 +211,11 @@ class PlayerConnection(
     }
 
     fun seekToPrevious() {
+        val castHandler = service.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            castHandler.skipToPrevious()
+            return
+        }
         val state = service.togetherSessionState.value as? com.j.m3play.together.TogetherSessionState.Joined
         if (state?.role is com.j.m3play.together.TogetherRole.Guest) {
             service.requestTogetherControl(com.j.m3play.together.ControlAction.SkipPrevious)

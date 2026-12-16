@@ -373,12 +373,7 @@ private fun AppleMusicMiniPlayer(
                                 indication = null
                             ) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (playbackState == Player.STATE_ENDED) {
-                                    playerConnection.player.seekTo(0, 0)
-                                    playerConnection.player.playWhenReady = true
-                                } else {
-                                    playerConnection.player.togglePlayPause()
-                                }
+                                playerConnection.togglePlayPause()
                             }
                     ) {
                         Crossfade(targetState = isLoading, label = "playPauseCrossfade") { loading ->
@@ -751,12 +746,7 @@ private fun LegacyMiniPlayer(
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (playbackState == Player.STATE_ENDED) {
-                            playerConnection.player.seekTo(0, 0)
-                            playerConnection.player.playWhenReady = true
-                        } else {
-                            playerConnection.player.togglePlayPause()
-                        }
+                        playerConnection.togglePlayPause()
                     },
                 ) {
                     if (isLoading) {
@@ -937,12 +927,7 @@ private fun MinimalMiniPlayer(
                     IconButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (playbackState == Player.STATE_ENDED) {
-                                playerConnection.player.seekTo(0, 0)
-                                playerConnection.player.playWhenReady = true
-                            } else {
-                                playerConnection.player.togglePlayPause()
-                            }
+                            playerConnection.togglePlayPause()
                         }
                     ) {
                         if (isLoading) {

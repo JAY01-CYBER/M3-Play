@@ -998,7 +998,7 @@ fun PlayerPlaybackControls(
                                 playerConnection.player.seekTo(0, 0)
                                 playerConnection.player.playWhenReady = true
                             } else {
-                                playerConnection.player.togglePlayPause()
+                                playerConnection.togglePlayPause()
                             }
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -1111,7 +1111,7 @@ fun PlayerPlaybackControls(
                                     playerConnection.player.seekTo(0, 0)
                                     playerConnection.player.playWhenReady = true
                                 } else {
-                                    playerConnection.player.togglePlayPause()
+                                    playerConnection.togglePlayPause()
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -1272,7 +1272,7 @@ fun PlayerPlaybackControls(
                                 playerConnection.player.seekTo(0, 0)
                                 playerConnection.player.playWhenReady = true
                             } else {
-                                playerConnection.player.togglePlayPause()
+                                playerConnection.togglePlayPause()
                             }
                         },
                         shape = RoundedCornerShape(28.dp),
@@ -1401,7 +1401,7 @@ fun PlayerPlaybackControls(
 
                 // Play / Pause
                 Surface(
-                    onClick = { if (playbackState == STATE_ENDED) { playerConnection.player.seekTo(0, 0); playerConnection.player.playWhenReady = true } else { playerConnection.player.togglePlayPause() } },
+                    onClick = { if (playbackState == STATE_ENDED) { playerConnection.player.seekTo(0, 0); playerConnection.player.playWhenReady = true } else { playerConnection.togglePlayPause() } },
                     shape = RoundedCornerShape(50),
                     color = Color.White.copy(alpha = 0.18f),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
@@ -1503,7 +1503,7 @@ fun PlayerPlaybackControls(
                                     playerConnection.player.seekTo(0, 0)
                                     playerConnection.player.playWhenReady = true
                                 } else {
-                                    playerConnection.player.togglePlayPause()
+                                    playerConnection.togglePlayPause()
                                 }
                             },
                             shape = RoundedCornerShape(28.dp),
@@ -1736,7 +1736,7 @@ fun V9PlayerContent(
             playerConnection.player.seekTo(0, 0)
             playerConnection.player.playWhenReady = true
         } else {
-            playerConnection.player.togglePlayPause()
+            playerConnection.togglePlayPause()
         }
     }
 

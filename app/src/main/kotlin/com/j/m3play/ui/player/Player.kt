@@ -307,6 +307,11 @@ fun BottomSheetPlayer(
 
     val playbackState by playerConnection.playbackState.collectAsState()
     val isPlaying by playerConnection.isPlaying.collectAsState()
+    val castHandler = playerConnection.service.castConnectionHandler
+    val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+    val castPosition by (castHandler?.castPosition ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }).collectAsState()
+    val castDuration by (castHandler?.castDuration ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }).collectAsState()
+    val castIsBuffering by (castHandler?.castIsBuffering ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val enrichedMetadata = remember(mediaMetadata, currentSong) {
@@ -405,7 +410,7 @@ fun BottomSheetPlayer(
     }
     //  --------------------------------------- 
 
-    val isLoading = playbackState == STATE_BUFFERING || sliderPosition != null
+    val isLoading = if (isCasting) (castIsBuffering || sliderPosition != null) else (playbackState == STATE_BUFFERING || sliderPosition != null)
 
     var gradientColors by remember {
         mutableStateOf<List<Color>>(emptyList())
@@ -643,8 +648,31 @@ fun BottomSheetPlayer(
 
     var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(mediaMetadata?.id, playbackState, showLyricsScreen) {
-        if (showLyricsScreen) return@LaunchedEffect
+    LaunchedEffect(isCasting, castPosition, castDuration, mediaMetadata?.id) {
+        if (!isCasting) return@LaunchedEffect
+        position = castPosition.coerceAtLeast(0L)
+        val effectiveDuration = if (castDuration > 0L && castDuration != C.TIME_UNSET) {
+            castDuration
+        } else {
+            (mediaMetadata?.duration?.toLong() ?: 0L) * 1000L
+        }
+        duration = effectiveDuration
+        if (!isUserSeeking) {
+            sliderPosition?.let { targetPosition ->
+                val clampedTarget = if (effectiveDuration > 0L) {
+                    targetPosition.coerceIn(0L, effectiveDuration)
+                } else {
+                    targetPosition.coerceAtLeast(0L)
+                }
+                if (abs(castPosition - clampedTarget) <= SeekbarSettleToleranceMs) {
+                    sliderPosition = null
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(mediaMetadata?.id, playbackState, showLyricsScreen, isCasting) {
+        if (showLyricsScreen || isCasting) return@LaunchedEffect
         val startTime = SystemClock.elapsedRealtime()
         if (playbackState == STATE_READY) {
             while (isActive) {
@@ -744,7 +772,7 @@ fun BottomSheetPlayer(
                     }
                     lastKeyboardTapTime = now
                     val skipAmount = 5000L * keyboardSkipMultiplier
-                    playerConnection.player.seekTo((playerConnection.player.currentPosition - skipAmount).coerceAtLeast(0))
+                    if (isCasting) playerConnection.seekTo((castPosition - skipAmount).coerceAtLeast(0)) else playerConnection.player.seekTo((playerConnection.player.currentPosition - skipAmount).coerceAtLeast(0))
                     true
                 }
                 Key.DirectionRight -> {
@@ -756,7 +784,7 @@ fun BottomSheetPlayer(
                     }
                     lastKeyboardTapTime = now
                     val skipAmount = 5000L * keyboardSkipMultiplier
-                    playerConnection.player.seekTo((playerConnection.player.currentPosition + skipAmount).coerceAtMost(playerConnection.player.duration))
+                    if (isCasting) playerConnection.seekTo((castPosition + skipAmount).coerceAtMost(duration.coerceAtLeast(0))) else playerConnection.player.seekTo((playerConnection.player.currentPosition + skipAmount).coerceAtMost(playerConnection.player.duration))
                     true
                 }
                 Key.DirectionUp -> {
@@ -768,7 +796,7 @@ fun BottomSheetPlayer(
                     true
                 }
                 Key.Spacebar -> {
-                    playerConnection.player.togglePlayPause()
+                    playerConnection.togglePlayPause()
                     true
                 }
                 Key.N -> {
@@ -843,14 +871,19 @@ fun BottomSheetPlayer(
         }
         val onSliderValueChangeFinished: () -> Unit = {
             sliderPosition?.let {
-                val isTransitioning = playerConnection.player.currentMediaItem?.mediaId != mediaMetadata?.id
-                if (isTransitioning) {
-                    playerConnection.player.seekToNext()
-                    playerConnection.player.seekTo(it)
+                if (isCasting) {
+                    playerConnection.seekTo(it)
+                    position = it
                 } else {
-                    playerConnection.player.seekTo(it)
+                    val isTransitioning = playerConnection.player.currentMediaItem?.mediaId != mediaMetadata?.id
+                    if (isTransitioning) {
+                        playerConnection.player.seekToNext()
+                        playerConnection.player.seekTo(it)
+                    } else {
+                        playerConnection.player.seekTo(it)
+                    }
+                    position = it
                 }
-                position = it
             }
             isUserSeeking = false
         }

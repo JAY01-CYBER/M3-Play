@@ -3791,6 +3791,19 @@ class MusicService :
     val timelineEmpty = player.currentTimeline.isEmpty || player.mediaItemCount == 0 || player.currentMediaItem == null
     currentMediaMetadata.value = if (timelineEmpty) null else (mediaItem?.metadata ?: player.currentMetadata)
 
+    if (castConnectionHandler?.isCasting?.value == true &&
+        castConnectionHandler?.isSyncingFromCast != true &&
+        mediaItem != null
+    ) {
+        val metadata = mediaItem.metadata
+        if (metadata != null) {
+            val navigated = castConnectionHandler?.navigateToMediaIfInQueue(metadata.id) ?: false
+            if (!navigated) {
+                castConnectionHandler?.loadMedia(metadata)
+            }
+        }
+    }
+
     scrobbleManager?.onSongStop()
 
     if (!timelineEmpty &&
