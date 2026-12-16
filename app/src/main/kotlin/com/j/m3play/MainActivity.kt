@@ -300,6 +300,23 @@ class MainActivity : ComponentActivity() {
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
     private var isMusicServiceBound = false
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val castHandler = playerConnection?.service?.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
+                    castHandler.setVolume((castHandler.castVolume.value + 0.05f).coerceIn(0f, 1f))
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    castHandler.setVolume((castHandler.castVolume.value - 0.05f).coerceIn(0f, 1f))
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
     
     private val serviceConnection =
         object : ServiceConnection {

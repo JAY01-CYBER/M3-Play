@@ -79,9 +79,18 @@ class CastConnectionHandler(
 
     private var positionUpdateJob: Job? = null
     private var currentMediaId: String? = null
+    private var lastFinishedMediaId: String? = null
     private var lastCastItemId: Int = -1
     private var isReloadingQueue: Boolean = false
     private var syncResetJob: Job? = null
+
+    private val castVolumeListener = object : Cast.Listener() {
+        override fun onVolumeChanged() {
+            castSession?.let { session ->
+                _castVolume.value = session.volume.toFloat().coerceIn(0f, 1f)
+            }
+        }
+    }
 
     var isSyncingFromCast: Boolean = false
         private set
@@ -98,11 +107,38 @@ class CastConnectionHandler(
                     playerState == MediaStatus.PLAYER_STATE_LOADING
                 _castDuration.value = client.streamDuration
 
+                if (playerState == MediaStatus.PLAYER_STATE_PLAYING ||
+                    playerState == MediaStatus.PLAYER_STATE_BUFFERING
+                ) {
+                    lastFinishedMediaId = null
+                }
+
                 val currentItemId = mediaStatus?.currentItemId ?: -1
                 if (currentItemId != -1 && currentItemId != lastCastItemId && lastCastItemId != -1 && !isReloadingQueue && mediaStatus != null) {
                     handleCastItemChanged(mediaStatus)
                 }
                 lastCastItemId = currentItemId
+
+                // Background auto-next when Cast queue finishes while phone screen is off
+                val idleReason = mediaStatus?.idleReason
+                if (playerState == MediaStatus.PLAYER_STATE_IDLE &&
+                    idleReason == MediaStatus.IDLE_REASON_FINISHED &&
+                    !isReloadingQueue &&
+                    !isSyncingFromCast &&
+                    mediaStatus.loadingItemId == MediaQueueItem.INVALID_ITEM_ID
+                ) {
+                    val finishedId = currentMediaId
+                    if (finishedId != null && finishedId != lastFinishedMediaId) {
+                        lastFinishedMediaId = finishedId
+                        val player = musicService.player
+                        if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+                            musicService.currentMediaMetadata.value?.let { loadMedia(it) }
+                        } else if (player.hasNextMediaItem()) {
+                            player.pause()
+                            player.seekToNextMediaItem()
+                        }
+                    }
+                }
             }
         }
 
@@ -204,9 +240,10 @@ class CastConnectionHandler(
             _isConnecting.value = false
             _castDeviceName.value = session.castDevice?.friendlyName
             castSession = session
+            runCatching { session.addCastListener(castVolumeListener) }
             remoteMediaClient = session.remoteMediaClient
             remoteMediaClient?.registerCallback(remoteMediaClientCallback)
-            _castVolume.value = session.volume.toFloat()
+            _castVolume.value = session.volume.toFloat().coerceIn(0f, 1f)
             startPositionUpdates()
             loadCurrentMedia()
         }
@@ -227,6 +264,7 @@ class CastConnectionHandler(
             _isCasting.value = false
             _isConnecting.value = false
             _castDeviceName.value = null
+            runCatching { castSession?.removeCastListener(castVolumeListener) }
             castSession = null
             remoteMediaClient?.unregisterCallback(remoteMediaClientCallback)
             remoteMediaClient = null
@@ -242,6 +280,9 @@ class CastConnectionHandler(
             _isCasting.value = true
             _isConnecting.value = false
             _castDeviceName.value = session.castDevice?.friendlyName
+            castSession = session
+            runCatching { session.addCastListener(castVolumeListener) }
+            _castVolume.value = session.volume.toFloat().coerceIn(0f, 1f)
             remoteMediaClient = session.remoteMediaClient
             remoteMediaClient?.registerCallback(remoteMediaClientCallback)
             startPositionUpdates()
