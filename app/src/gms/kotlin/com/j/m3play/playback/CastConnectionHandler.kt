@@ -84,7 +84,7 @@ class CastConnectionHandler(
     private var isReloadingQueue: Boolean = false
     private var syncResetJob: Job? = null
 
-    private val castVolumeListener = object : Cast.Listener() {
+    private val castVolumeListener = object : com.google.android.gms.cast.Cast.Listener() {
         override fun onVolumeChanged() {
             castSession?.let { session ->
                 _castVolume.value = session.volume.toFloat().coerceIn(0f, 1f)
