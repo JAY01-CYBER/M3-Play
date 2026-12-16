@@ -43,8 +43,10 @@ import com.j.m3play.innertube.models.YouTubeClient.Companion.IOS_MUSIC
 import com.j.m3play.innertube.models.YouTubeClient.Companion.MOBILE
 import com.j.m3play.innertube.models.YouTubeClient.Companion.TVHTML5
 import com.j.m3play.innertube.models.YouTubeClient.Companion.VISIONOS
+import com.j.m3play.innertube.models.YouTubeClient.Companion.MWEB
 import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB
 import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB_CREATOR
+import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB_EMBEDDED
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -99,6 +101,8 @@ object YTPlayerUtils {
         ANDROID_MUSIC,
         IOS_MUSIC,
         ANDROID_VR_NO_AUTH,
+        WEB_EMBEDDED,
+        MWEB,
         ANDROID_VR_1_61_48,
         ANDROID_VR_1_43_32,
         ANDROID_CREATOR,

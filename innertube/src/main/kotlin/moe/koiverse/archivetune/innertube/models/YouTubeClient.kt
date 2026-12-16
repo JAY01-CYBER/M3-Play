@@ -74,7 +74,7 @@ data class YouTubeClient(
 
         val WEB_REMIX = YouTubeClient(
             clientName = "WEB_REMIX",
-            clientVersion = "1.20260114.01.00",
+            clientVersion = "1.20260304.03.00",
             clientId = "67",
             userAgent = USER_AGENT_WEB,
             loginSupported = true,
@@ -114,17 +114,20 @@ data class YouTubeClient(
 
         val IOS = YouTubeClient(
             clientName = "IOS",
-            clientVersion = "19.29.1",
+            clientVersion = "19.45.4",
             clientId = "5",
-            userAgent = "com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)",
+            userAgent = "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)",
+            osName = "iPhone",
             osVersion = "17.5.1.21F90",
+            deviceMake = "Apple",
+            deviceModel = "iPhone16,2",
         )
 
         val MOBILE = YouTubeClient(
             clientName = "ANDROID",
-            clientVersion = "21.10.38",
+            clientVersion = "21.26.364",
             clientId = "3",
-            userAgent = "com.google.android.youtube/21.10.38 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
+            userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip",
             loginSupported = true,
             useSignatureTimestamp = true
         )
@@ -228,10 +231,11 @@ data class YouTubeClient(
 
         val MWEB = YouTubeClient(
             clientName = "MWEB",
-            clientVersion = "2.20260114.00.00",
+            clientVersion = "2.20241202.07.00",
             clientId = "2",
-            userAgent = "Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+            userAgent = "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)",
             friendlyName = "Mobile Web",
+            useSignatureTimestamp = true,
         )
 
         val WEB_SAFARI = YouTubeClient(
@@ -244,10 +248,12 @@ data class YouTubeClient(
 
         val WEB_EMBEDDED = YouTubeClient(
             clientName = "WEB_EMBEDDED_PLAYER",
-            clientVersion = "1.20260114.00.00",
+            clientVersion = "1.20250310.01.00",
             clientId = "56",
             userAgent = USER_AGENT_WEB,
             friendlyName = "Web Embedded Player",
+            loginSupported = true,
+            useSignatureTimestamp = true,
             isEmbedded = true,
         )
 
