@@ -1,5 +1,13 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.BuildConfig
+
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.foundation.layout.Row
+
+import androidx.compose.foundation.layout.Arrangement
+
 import androidx.compose.ui.res.stringResource
 
 import com.j.m3play.ui.component.hazeTopBarGlass
@@ -76,6 +84,16 @@ fun AboutScreen(
         try { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Unknown" } 
         catch (e: PackageManager.NameNotFoundException) { "Unknown" }
     }
+    val variantLabel = remember {
+        when (BuildConfig.VARIANT.lowercase()) {
+            "gms" -> "GMS"
+            "izzy" -> "IzzyOnDroid"
+            else -> "FOSS"
+        }
+    }
+    val archLabel = remember {
+        BuildConfig.ARCHITECTURE.uppercase()
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "about_logo")
     val scale by infiniteTransition.animateFloat(
@@ -133,13 +151,47 @@ fun AboutScreen(
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(text = "M3Play", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "v$versionName 🚀",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), CircleShape).padding(horizontal = 20.dp, vertical = 8.dp),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "v$versionName 🚀",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f), CircleShape)
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                    val badgeColor = if (BuildConfig.CAST_AVAILABLE) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.secondary
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .background(badgeColor.copy(alpha = 0.15f), CircleShape)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
+                        if (BuildConfig.CAST_AVAILABLE) {
+                            Icon(
+                                painter = painterResource(R.drawable.cast),
+                                contentDescription = null,
+                                tint = badgeColor,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = "$variantLabel • $archLabel",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = badgeColor,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(
                     text = "Crafting smooth, expressive and\npremium music experiences \uD83C\uDFA7",
