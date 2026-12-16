@@ -1,7 +1,5 @@
 package com.j.m3play.ui.component
 
-import com.j.m3play.playback.CastConnectionHandler
-
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -28,6 +26,7 @@ import com.google.android.gms.cast.framework.CastContext
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
 import com.j.m3play.constants.EnableGoogleCastKey
+import com.j.m3play.playback.CastConnectionHandler
 import com.j.m3play.utils.rememberPreference
 import timber.log.Timber
 
@@ -108,9 +107,9 @@ fun openCastPicker(
     castHandler?.initialize()
     castHandler?.refreshDiscovery()
     menuState.show {
-        val isConnecting by (castHandler?.isConnecting ?: remember { mutableStateOf(false) }).collectAsStateWithLifecycle()
-        val isCasting by (castHandler?.isCasting ?: remember { mutableStateOf(false) }).collectAsStateWithLifecycle()
-        val availableRoutes by (castHandler?.availableRoutes ?: remember { mutableStateOf(emptyList()) }).collectAsStateWithLifecycle()
+        val isConnecting = castHandler?.isConnecting?.collectAsStateWithLifecycle()?.value ?: false
+        val isCasting = castHandler?.isCasting?.collectAsStateWithLifecycle()?.value ?: false
+        val availableRoutes = castHandler?.availableRoutes?.collectAsStateWithLifecycle()?.value ?: emptyList()
         CastPickerSheet(
             routes = availableRoutes,
             isConnecting = isConnecting,
