@@ -6,16 +6,6 @@
  * Existing copyright and attribution notices are preserved below.
  */
 
-/*
- * ╭────────────────────────────────────────────╮
- * │            M3Play Core Engine              │
- * │--------------------------------------------│
- * │  Handles playback, audio pipeline & logic  │
- * │                                            │
- * │  Signature: M3PLAY::CORE::ENGINE::V1       │
- * ╰────────────────────────────────────────────╯
- */
-
 package com.j.m3play.playback
 
 import android.content.Context
@@ -71,6 +61,8 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private typealias DownloadMap = Map<String, Download>
+
 @Singleton
 class DownloadUtil
 @Inject
@@ -81,10 +73,15 @@ constructor(
     @DownloadCache val downloadCache: Cache,
     @PlayerCache val playerCache: Cache,
 ) {
+    private data class CachedSongUrl(
+        val url: String,
+        val expiresAtMs: Long,
+    )
+
     private val connectivityManager = context.getSystemService<ConnectivityManager>()!!
     private val audioQuality by enumPreference(context, AudioQualityKey, AudioQuality.AUTO)
     private val preferredStreamClient by enumPreference(context, PlayerStreamClientKey, PlayerStreamClient.ANDROID_VR)
-    private val songUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val songUrlCache = ConcurrentHashMap<String, CachedSongUrl>()
     private val avoidStreamCodecs: Set<String> by lazy {
         if (deviceSupportsMimeType("audio/opus")) emptySet() else setOf("opus")
     }
@@ -128,7 +125,7 @@ constructor(
             }.build()
     }
 
-    val downloads = MutableStateFlow>(emptyMap())
+    val downloads = MutableStateFlow<DownloadMap>(emptyMap())
 
     private val chunkedUpstreamFactory = DataSource.Factory {
         ChunkedRangeDataSource(OkHttpDataSource.Factory(mediaOkHttpClient).createDataSource())
@@ -142,12 +139,12 @@ constructor(
                 .setUpstreamDataSourceFactory(chunkedUpstreamFactory),
         ) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
-            val length = if (dataSpec.length >= 0) dataSpec.length else 1
+            val length = if (dataSpec.length >= 0L) dataSpec.length else 1L
             if (playerCache.isCached(mediaId, dataSpec.position, length)) {
                 return@Factory dataSpec
             }
-            songUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let {
-                return@Factory dataSpec.withUri(it.first.toUri())
+            songUrlCache[mediaId]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let {
+                return@Factory dataSpec.withUri(it.url.toUri())
             }
             val playbackData = runBlocking(Dispatchers.IO) {
                 val networkMeteredPref = context.dataStore.get(NetworkMeteredKey, true)
@@ -205,7 +202,10 @@ constructor(
 
             val streamUrl = playbackData.streamUrl
 
-            songUrlCache[mediaId] = streamUrl to (System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L))
+            songUrlCache[mediaId] = CachedSongUrl(
+                url = streamUrl,
+                expiresAtMs = System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
+            )
             dataSpec.withUri(streamUrl.toUri())
         }
 
@@ -268,7 +268,8 @@ constructor(
         private val upstream: DataSource,
     ) : BaseDataSource(/* isNetwork = */ true) {
         companion object {
-            private const val CHUNK_SIZE_BYTES = 1024L * 1024L // 1 MB per HTTP Range request
+            private const val CHUNK_SIZE_BYTES = 1024L * 1024L
+            private val LENGTH_UNSET_LONG = C.LENGTH_UNSET.toLong()
         }
 
         private var currentDataSpec: DataSpec? = null
@@ -283,7 +284,7 @@ constructor(
         override fun open(dataSpec: DataSpec): Long {
             currentDataSpec = dataSpec
             val isGoogleVideo = dataSpec.uri.host?.endsWith("googlevideo.com", ignoreCase = true) == true
-            if (!isGoogleVideo || dataSpec.length != C.LENGTH_UNSET) {
+            if (!isGoogleVideo || dataSpec.length != LENGTH_UNSET_LONG) {
                 passthrough = true
                 val len = upstream.open(dataSpec)
                 upstreamOpened = true
@@ -300,7 +301,7 @@ constructor(
             transferStarted(dataSpec)
             if (!hasFirstChunk) return 0L
             val total = knownTotalLength
-            return if (total != null && total >= dataSpec.position) total - dataSpec.position else C.LENGTH_UNSET
+            return if (total != null && total >= dataSpec.position) total - dataSpec.position else LENGTH_UNSET_LONG
         }
 
         private fun openNextChunk(): Boolean {
@@ -325,7 +326,7 @@ constructor(
                 .build()
             val openedLen = upstream.open(chunkSpec)
             upstreamOpened = true
-            currentChunkExpectedLength = if (openedLen != C.LENGTH_UNSET) openedLen else chunkLen
+            currentChunkExpectedLength = if (openedLen != LENGTH_UNSET_LONG) openedLen else chunkLen
             currentChunkBytesRead = 0L
 
             if (knownTotalLength == null) {
@@ -369,7 +370,7 @@ constructor(
 
         override fun getUri(): Uri? = upstream.uri ?: currentDataSpec?.uri
 
-        override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
+        override fun getResponseHeaders() = upstream.responseHeaders
 
         override fun close() {
             currentDataSpec = null
