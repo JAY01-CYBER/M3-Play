@@ -313,6 +313,7 @@ fun PlayerSettings(
             }
 
             item {
+                val (enableGoogleCast, onEnableGoogleCastChange) = rememberPreference(EnableGoogleCastKey, true)
                 Material3SettingsGroup(
                     title = "Playback & Audio",
                     items = buildList {
