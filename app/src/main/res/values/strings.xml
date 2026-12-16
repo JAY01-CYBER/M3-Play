@@ -1017,6 +1017,8 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="cast_no_devices_hint">Make sure your Cast device is on the same Wi-Fi network</string>
     <string name="cast_search_again">Search again</string>
     <string name="casting">Casting</string>
+    <string name="casting_to_device">Casting to %1$s</string>
+    <string name="cast_device">Cast device</string>
     <string name="cast_to">Cast to</string>
     <string name="connected">Connected</string>
     <string name="disconnect">Disconnect</string>

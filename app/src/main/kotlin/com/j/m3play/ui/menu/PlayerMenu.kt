@@ -179,6 +179,7 @@ fun PlayerMenu(
     val (enableGoogleCast) = rememberPreference(EnableGoogleCastKey, defaultValue = true)
     val castHandler = playerConnection.service.castConnectionHandler
     val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+    val castDeviceName by (castHandler?.castDeviceName ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
     
     // Duplicate fix: Fetching queue state and current item index to avoid duplicates
@@ -404,7 +405,11 @@ fun PlayerMenu(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.now_playing),
+                    text = if (isCasting) {
+                        stringResource(R.string.casting_to_device, castDeviceName ?: stringResource(R.string.cast_device))
+                    } else {
+                        stringResource(R.string.now_playing)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,

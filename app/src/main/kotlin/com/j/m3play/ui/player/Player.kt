@@ -18,6 +18,10 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.ui.component.openCastPicker
+
+import androidx.compose.foundation.shape.CircleShape
+
 import com.j.m3play.ui.component.CastButton
 
 import com.kyant.backdrop.Backdrop
@@ -309,6 +313,7 @@ fun BottomSheetPlayer(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val castHandler = playerConnection.service.castConnectionHandler
     val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+    val castDeviceName by (castHandler?.castDeviceName ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
     val castPosition by (castHandler?.castPosition ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }).collectAsState()
     val castDuration by (castHandler?.castDuration ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }).collectAsState()
     val castIsBuffering by (castHandler?.castIsBuffering ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
@@ -1295,6 +1300,52 @@ fun BottomSheetPlayer(
                 MaterialTheme.colorScheme.secondary,
                 MaterialTheme.colorScheme.onSecondary
             )
+        }
+
+        AnimatedVisibility(
+            visible = isCasting && !state.isCollapsed && !isFullScreen,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                    .padding(top = 8.dp, start = 56.dp, end = 56.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    onClick = { openCastPicker(menuState, castHandler) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 4.dp,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.cast_connected),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.casting_to_device,
+                                castDeviceName ?: stringResource(R.string.cast_device),
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
 
         AnimatedVisibility(
