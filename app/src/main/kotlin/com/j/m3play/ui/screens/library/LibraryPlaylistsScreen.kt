@@ -307,9 +307,9 @@ fun LibraryPlaylistsScreen(
             
             item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                    Text("Playlists", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                    Text(stringResource(R.string.playlists), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                     Spacer(Modifier.height(4.dp))
-                    Text("All your playlists, organized for you", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.all_your_playlists_organized), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             
@@ -366,7 +366,7 @@ fun LibraryPlaylistsScreen(
 
             if (spotifyPlaylists.isNotEmpty()) {
                 item(key = "spotify_header", contentType = CONTENT_TYPE_HEADER) {
-                    Text("Spotify Playlist", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp))
+                    Text(stringResource(R.string.spotify_playlist), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp))
                 }
                 items(spotifyPlaylists, key = { "sp_${it.id}" }) { sp ->
                     ListItem(

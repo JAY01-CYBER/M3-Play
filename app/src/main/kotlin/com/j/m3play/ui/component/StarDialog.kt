@@ -68,13 +68,13 @@ fun StarDialog(
         title = {
             Column {
                 Text(
-                    text = "Support M3Play ❤️",
+                    text = stringResource(R.string.support_m3play),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Help keep M3Play smooth, clean and growing.",
+                    text = stringResource(R.string.support_m3play_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -135,7 +135,7 @@ fun StarDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text(text = "Join Channel 🚀")
+                    Text(text = stringResource(R.string.join_channel))
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -162,7 +162,7 @@ fun StarDialog(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text(text = "Star on GitHub ⭐")
+                    Text(text = stringResource(R.string.star_on_github))
                 }
             }
         },
@@ -171,7 +171,7 @@ fun StarDialog(
                 onClick = onLater,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "Maybe later 🙂")
+                Text(text = stringResource(R.string.maybe_later))
             }
         }
     )

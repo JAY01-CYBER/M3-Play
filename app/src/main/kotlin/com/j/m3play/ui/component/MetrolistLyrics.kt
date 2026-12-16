@@ -16,6 +16,9 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.ui.res.stringResource
+import com.j.m3play.R
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -152,7 +155,7 @@ fun MetrolistLyrics(
 
     if (parsedLyrics.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No synced lyrics available", color = Color.White.copy(alpha = 0.5f))
+            Text(stringResource(R.string.no_synced_lyrics_available), color = Color.White.copy(alpha = 0.5f))
         }
         return
     }

@@ -118,7 +118,7 @@ fun MoodAndGenresScreen(
                     title = stringResource(R.string.mood_and_genres),
                 )
                 Text(
-                    text = "Music for every vibe",
+                    text = stringResource(R.string.music_for_every_vibe),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)

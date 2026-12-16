@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -177,7 +179,7 @@ fun GlassmorphicSearch(query: TextFieldValue, onQueryChange: (TextFieldValue) ->
     TextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Search...", style = MaterialTheme.typography.titleMedium) },
+        placeholder = { Text(stringResource(R.string.search_ellipsis), style = MaterialTheme.typography.titleMedium) },
         singleLine = true,
         textStyle = MaterialTheme.typography.titleMedium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -284,7 +286,7 @@ fun GlossyCollectionActionRow(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Play",
+                    text = stringResource(R.string.play),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimary,

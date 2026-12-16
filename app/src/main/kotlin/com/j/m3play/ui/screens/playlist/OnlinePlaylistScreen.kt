@@ -610,7 +610,7 @@ private fun OnlinePlaylistGlossyHeader(
                         playlist.author?.id?.let { authorId -> navController.navigate("artist/$authorId") }
                     }.padding(horizontal = 8.dp, vertical = 4.dp))
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text("Playlist • 2026", style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.playlist_2026), style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                 }
             }
 

@@ -8,6 +8,9 @@
 
 package com.j.m3play.spotify
 
+import androidx.compose.ui.res.stringResource
+import com.j.m3play.R
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,16 +49,16 @@ fun SpotifyImportDialog(
             // Agar loading nahi ho rahi, tabhi bahar click karke band hone dein
             if (!isLoading) onDismiss() 
         },
-        title = { Text("Import Spotify Playlist") },
+        title = { Text(stringResource(R.string.import_spotify_playlist)) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text("Apni public Spotify playlist ka link yahan paste karein:")
+                Text(stringResource(R.string.paste_public_spotify_playlist_link))
                 Spacer(modifier = Modifier.height(12.dp))
                 
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text("Spotify Link") },
+                    label = { Text(stringResource(R.string.spotify_link)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isLoading // Loading ke time disable kar dein
@@ -86,7 +89,7 @@ fun SpotifyImportDialog(
                 },
                 enabled = url.isNotBlank() && !isLoading
             ) {
-                Text("Import")
+                Text(stringResource(R.string.eq_import))
             }
         },
         dismissButton = {
@@ -94,7 +97,7 @@ fun SpotifyImportDialog(
                 onClick = onDismiss,
                 enabled = !isLoading
             ) {
-                Text("Cancel")
+                Text(stringResource(R.string.cancel_button))
             }
         }
     )

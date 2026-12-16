@@ -97,7 +97,7 @@ fun DiscordLoginScreen(navController: NavController) {
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Sign in with Discord using Chrome Custom Tabs OAuth.",
+                        text = stringResource(R.string.sign_in_discord_oauth),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

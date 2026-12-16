@@ -495,7 +495,7 @@ private fun CachePlaylistGlossyHeader(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall, color = smartTextColor, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text("Offline Cache • 2026", style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.offline_cache_2026), style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                 }
             }
 
@@ -532,7 +532,7 @@ private fun CachePlaylistGlossyHeader(
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
                         Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(stringResource(R.string.play), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
@@ -546,7 +546,7 @@ private fun CachePlaylistGlossyHeader(
                     Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(20.dp))
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Add to queue") },
+                            text = { Text(stringResource(R.string.add_to_queue)) },
                             onClick = { showMenu = false; playerConnection.addToQueue(items = songs.map { it.toMediaItem() }) },
                             leadingIcon = { Icon(painterResource(R.drawable.queue_music), null) }
                         )

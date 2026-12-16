@@ -160,7 +160,7 @@ fun ShowMediaInfo(videoId: String) {
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Tap any detail to copy",
+                        text = stringResource(R.string.tap_any_detail_to_copy),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

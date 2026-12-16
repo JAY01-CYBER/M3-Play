@@ -244,7 +244,7 @@ fun OnlineSearchResult(
                             )
                         }
                         if (summary.items.size > 1) {
-                            item { Text(text = "MORE FROM YOUTUBE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp)) }
+                            item { Text(text = stringResource(R.string.more_from_youtube), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp)) }
                             items(items = summary.items.drop(1), key = { "more_from_yt_${it.id}" }, itemContent = ytItemContent)
                         }
                     } else {
@@ -335,7 +335,7 @@ fun OnlineSearchResult(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (textFieldValue.text.isEmpty()) {
                             Text(
-                                text = "Search YouTube Music...", 
+                                text = stringResource(R.string.search_youtube_music), 
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), 
                                 maxLines = 1, 
                                 style = MaterialTheme.typography.bodyLarge
@@ -561,7 +561,7 @@ fun PremiumTopResultCard(
                 ) {
                     Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = "Play", modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Play", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.play), fontWeight = FontWeight.Bold)
                 }
                 
                 Spacer(modifier = Modifier.width(16.dp))
@@ -573,7 +573,7 @@ fun PremiumTopResultCard(
                 ) {
                     Icon(imageVector = Icons.Rounded.Add, contentDescription = "Save", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save", fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.save), fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }

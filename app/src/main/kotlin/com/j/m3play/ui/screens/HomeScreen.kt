@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.*
@@ -147,7 +149,7 @@ fun GlossyCarouselCard(
                     modifier = Modifier.fillMaxSize().padding(16.dp),
                     verticalArrangement = Arrangement.Bottom, 
                 ) {
-                    Text(text = "Based on your history", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.padding(bottom = 2.dp))
+                    Text(text = stringResource(R.string.based_on_your_history), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.padding(bottom = 2.dp))
                     Text(text = song.song.title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(text = song.artists.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

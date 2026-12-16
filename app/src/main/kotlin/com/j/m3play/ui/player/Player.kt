@@ -631,7 +631,7 @@ fun BottomSheetPlayer(
                             )
                         },
                         label = {
-                            Text("5s smooth fade-out")
+                            Text(stringResource(R.string.five_sec_smooth_fade_out))
                         },
                     )
                 }

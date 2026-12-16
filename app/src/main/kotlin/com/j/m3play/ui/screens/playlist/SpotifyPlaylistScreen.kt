@@ -472,7 +472,7 @@ private fun SpotifyPlaylistGlossyHeader(
                         Text(owner, style = MaterialTheme.typography.titleSmall, color = smartTextColor, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
                         Spacer(modifier = Modifier.height(2.dp))
                     }
-                    Text("Playlist • Spotify", style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.playlist_spotify), style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                     playlist.description?.takeIf(String::isNotBlank)?.let { description ->
                         Text(description, style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.82f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
                     }
@@ -508,7 +508,7 @@ private fun SpotifyPlaylistGlossyHeader(
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
                         Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(stringResource(R.string.play), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
@@ -522,12 +522,12 @@ private fun SpotifyPlaylistGlossyHeader(
                     Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(20.dp))
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Refresh playlist") },
+                            text = { Text(stringResource(R.string.refresh_playlist)) },
                             onClick = { showMenu = false; onRefresh() },
                             leadingIcon = { Icon(painterResource(R.drawable.sync), null) }
                         )
                         DropdownMenuItem(
-                            text = { Text("Start mix") },
+                            text = { Text(stringResource(R.string.start_mix)) },
                             onClick = { showMenu = false; onShuffle() },
                             leadingIcon = { Icon(painterResource(R.drawable.mix), null) }
                         )

@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens.search.suggestions
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -106,7 +108,7 @@ fun SuggestionsTabContent(
         if (suggestionTracks != null) {
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 48.dp, bottom = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = "Data from Apple Music", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+                    Text(text = stringResource(R.string.data_from_apple_music), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                     Text(text = "M3-Play", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f), fontWeight = FontWeight.Bold)
                 }
             }
@@ -123,7 +125,7 @@ fun TrendingAppleMusicSection(tracks: List<SuggestionTrack>, onTrackClick: (Sugg
     val coroutineScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("Apple Music Top 100", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 32.dp))
+        Text(stringResource(R.string.apple_music_top_100), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 32.dp))
         
         HorizontalPager(state = pagerState, verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth().animateContentSize(tween(300, easing = FastOutSlowInEasing))) { page ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -167,7 +169,7 @@ fun TrendingAppleMusicSection(tracks: List<SuggestionTrack>, onTrackClick: (Sugg
 fun TopArtistsSection(artists: List<SuggestionArtist>, onArtistClick: (SuggestionArtist) -> Unit) {
     if (artists.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("Trending Artists", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp))
+        Text(stringResource(R.string.trending_artists), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             items(artists) { artist ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(100.dp).clickable { onArtistClick(artist) }) {
@@ -189,7 +191,7 @@ fun TopArtistsSection(artists: List<SuggestionArtist>, onArtistClick: (Suggestio
 fun TrendingAlbumsSection(albums: List<SuggestionAlbum>, onAlbumClick: (SuggestionAlbum) -> Unit) {
     if (albums.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("Trending Albums", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp))
+        Text(stringResource(R.string.trending_albums), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp)) {
             items(albums) { album ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(120.dp).clickable { onAlbumClick(album) }) {

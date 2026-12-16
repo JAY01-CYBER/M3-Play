@@ -425,7 +425,7 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text(text = stringResource(R.string.theme_preview), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(text = "Components & surfaces", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(text = stringResource(R.string.components_and_surfaces), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                             Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -442,7 +442,7 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                                     Icon(painter = painterResource(R.drawable.arrow_back), contentDescription = null, modifier = Modifier.padding(10.dp).size(18.dp))
                                 }
                                 Spacer(Modifier.width(10.dp))
-                                Text(text = "Premium look", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(text = stringResource(R.string.premium_look), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 BadgedBox(badge = { Badge { Text("3") } }) {
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
                                         Icon(painter = painterResource(R.drawable.new_release), contentDescription = null, modifier = Modifier.padding(10.dp).size(18.dp))
@@ -457,8 +457,8 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary))))
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(text = "Now playing", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(text = "Hues, contrasts, and elevation", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(text = stringResource(R.string.now_playing), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(text = stringResource(R.string.hues_contrasts_elevation), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, shadowElevation = 4.dp) {
                                         Icon(painter = painterResource(R.drawable.play), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(10.dp).size(20.dp))
@@ -472,12 +472,12 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             PreviewSectionTitle("Buttons")
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                Button(onClick = { }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Primary") }
-                                ElevatedButton(onClick = { }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Elevated") }
+                                Button(onClick = { }, modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.theme_seed_primary)) }
+                                ElevatedButton(onClick = { }, modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.elevated)) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                OutlinedButton(onClick = { }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Outlined") }
-                                TextButton(onClick = { localScope.launch { chipSelected = !chipSelected } }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Text") }
+                                OutlinedButton(onClick = { }, modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.outlined)) }
+                                TextButton(onClick = { localScope.launch { chipSelected = !chipSelected } }, modifier = Modifier.weight(1f).height(48.dp)) { Text(stringResource(R.string.lyric_text)) }
                             }
                         }
                     }
@@ -486,9 +486,9 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             PreviewSectionTitle("Chips")
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AssistChip(onClick = { }, label = { Text("Assist") }, leadingIcon = { Icon(painter = painterResource(R.drawable.tune), contentDescription = null, modifier = Modifier.size(18.dp)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, labelColor = MaterialTheme.colorScheme.onSurface, leadingIconContentColor = MaterialTheme.colorScheme.onSurface), shape = RoundedCornerShape(12.dp))
+                                AssistChip(onClick = { }, label = { Text(stringResource(R.string.assist)) }, leadingIcon = { Icon(painter = painterResource(R.drawable.tune), contentDescription = null, modifier = Modifier.size(18.dp)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest, labelColor = MaterialTheme.colorScheme.onSurface, leadingIconContentColor = MaterialTheme.colorScheme.onSurface), shape = RoundedCornerShape(12.dp))
                                 FilterChip(selected = chipSelected, onClick = { chipSelected = !chipSelected }, label = { Text(if (chipSelected) "Selected" else "Filter") }, leadingIcon = { Icon(painter = painterResource(if (chipSelected) R.drawable.check else R.drawable.filter_alt), contentDescription = null, modifier = Modifier.size(18.dp)) }, colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer, selectedLeadingIconColor = MaterialTheme.colorScheme.onSecondaryContainer), shape = RoundedCornerShape(12.dp))
-                                AssistChip(onClick = { }, label = { Text("Tertiary") }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer, labelColor = MaterialTheme.colorScheme.onTertiaryContainer), shape = RoundedCornerShape(12.dp))
+                                AssistChip(onClick = { }, label = { Text(stringResource(R.string.theme_seed_tertiary)) }, colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer, labelColor = MaterialTheme.colorScheme.onTertiaryContainer), shape = RoundedCornerShape(12.dp))
                             }
                         }
                     }
@@ -496,8 +496,8 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             PreviewSectionTitle("Inputs")
-                            TextField(value = query, onValueChange = { query = it.take(32) }, singleLine = true, leadingIcon = { Icon(painter = painterResource(R.drawable.search), contentDescription = null) }, trailingIcon = { if (query.isNotBlank()) { Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.clip(CircleShape).clickable { query = "" }) { Icon(painter = painterResource(R.drawable.close), contentDescription = null, modifier = Modifier.padding(8.dp).size(18.dp)) } } }, placeholder = { Text("Search") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
-                            OutlinedTextField(value = "Outline", onValueChange = { }, singleLine = true, enabled = false, label = { Text("Disabled") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                            TextField(value = query, onValueChange = { query = it.take(32) }, singleLine = true, leadingIcon = { Icon(painter = painterResource(R.drawable.search), contentDescription = null) }, trailingIcon = { if (query.isNotBlank()) { Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.clip(CircleShape).clickable { query = "" }) { Icon(painter = painterResource(R.drawable.close), contentDescription = null, modifier = Modifier.padding(8.dp).size(18.dp)) } } }, placeholder = { Text(stringResource(R.string.search)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
+                            OutlinedTextField(value = "Outline", onValueChange = { }, singleLine = true, enabled = false, label = { Text(stringResource(R.string.disabled)) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp))
                         }
                     }
 
@@ -505,12 +505,12 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             PreviewSectionTitle("Toggles")
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text("Switch", style = MaterialTheme.typography.labelLarge); Text("On/off states", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                Column(Modifier.weight(1f)) { Text(stringResource(R.string.switch_label), style = MaterialTheme.typography.labelLarge); Text(stringResource(R.string.on_off_states), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 androidx.compose.material3.Switch(checked = switchOn, onCheckedChange = { switchOn = it })
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = checkboxOn, onCheckedChange = { checkboxOn = it })
-                                Text("Checkbox", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                Text(stringResource(R.string.checkbox_label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                                 RadioButton(selected = radioSelected == 0, onClick = { radioSelected = 0 })
                                 RadioButton(selected = radioSelected == 1, onClick = { radioSelected = 1 })
                             }
@@ -523,7 +523,7 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                             PreviewSectionTitle("Progress")
                             LinearProgressIndicator(progress = { sliderValue }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Loading", style = MaterialTheme.typography.labelLarge)
+                                Text(stringResource(R.string.loading), style = MaterialTheme.typography.labelLarge)
                                 CircularProgressIndicator(strokeWidth = 3.dp, modifier = Modifier.size(24.dp))
                             }
                         }
@@ -532,17 +532,17 @@ private fun ThemeRichPreview(palette: ThemeSeedPalette, modifier: Modifier = Mod
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             PreviewSectionTitle("List")
-                            ListItem(headlineContent = { Text("Playlist", fontWeight = FontWeight.SemiBold) }, supportingContent = { Text("Curated picks • 24 tracks") }, leadingContent = { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Icon(painter = painterResource(R.drawable.library_filled), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(10.dp).size(20.dp)) } }, trailingContent = { Icon(painter = painterResource(R.drawable.navigate_next), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) })
+                            ListItem(headlineContent = { Text("Playlist", fontWeight = FontWeight.SemiBold) }, supportingContent = { Text(stringResource(R.string.curated_picks_24_tracks)) }, leadingContent = { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) { Icon(painter = painterResource(R.drawable.library_filled), contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.padding(10.dp).size(20.dp)) } }, trailingContent = { Icon(painter = painterResource(R.drawable.navigate_next), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) })
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                            ListItem(headlineContent = { Text("Liked songs", fontWeight = FontWeight.SemiBold) }, supportingContent = { Text("Smart collection") }, leadingContent = { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) { Icon(painter = painterResource(R.drawable.favorite), contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(10.dp).size(20.dp)) } })
+                            ListItem(headlineContent = { Text(stringResource(R.string.liked_songs), fontWeight = FontWeight.SemiBold) }, supportingContent = { Text(stringResource(R.string.smart_collection)) }, leadingContent = { Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiaryContainer) { Icon(painter = painterResource(R.drawable.favorite), contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.padding(10.dp).size(20.dp)) } })
                         }
                     }
 
                     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
                         NavigationBar(containerColor = Color.Transparent) {
-                            NavigationBarItem(selected = navSelected == 0, onClick = { navSelected = 0 }, icon = { Icon(painterResource(if (navSelected == 0) R.drawable.home_filled else R.drawable.home_outlined), null) }, label = { Text("Home", fontWeight = FontWeight.Medium) })
-                            NavigationBarItem(selected = navSelected == 1, onClick = { navSelected = 1 }, icon = { Icon(painterResource(if (navSelected == 1) R.drawable.explore_filled else R.drawable.explore_outlined), null) }, label = { Text("Explore", fontWeight = FontWeight.Medium) })
-                            NavigationBarItem(selected = navSelected == 2, onClick = { navSelected = 2 }, icon = { Icon(painterResource(R.drawable.library_filled), null) }, label = { Text("Library", fontWeight = FontWeight.Medium) })
+                            NavigationBarItem(selected = navSelected == 0, onClick = { navSelected = 0 }, icon = { Icon(painterResource(if (navSelected == 0) R.drawable.home_filled else R.drawable.home_outlined), null) }, label = { Text(stringResource(R.string.home), fontWeight = FontWeight.Medium) })
+                            NavigationBarItem(selected = navSelected == 1, onClick = { navSelected = 1 }, icon = { Icon(painterResource(if (navSelected == 1) R.drawable.explore_filled else R.drawable.explore_outlined), null) }, label = { Text(stringResource(R.string.explore), fontWeight = FontWeight.Medium) })
+                            NavigationBarItem(selected = navSelected == 2, onClick = { navSelected = 2 }, icon = { Icon(painterResource(R.drawable.library_filled), null) }, label = { Text(stringResource(R.string.library), fontWeight = FontWeight.Medium) })
                         }
                     }
                     Spacer(Modifier.height(10.dp))

@@ -18,6 +18,9 @@
 
 package com.j.m3play.ui.screens.search.suggestions
 
+import androidx.compose.ui.res.stringResource
+import com.j.m3play.R
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,7 +65,7 @@ fun SuggestionRegionSheet(
         ) {
             item {
                 Text(
-                    text = "Select Region",
+                    text = stringResource(R.string.select_region),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(bottom = 16.dp, start = 8.dp)

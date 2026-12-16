@@ -964,7 +964,7 @@ private fun LocalPlaylistGlossyHeader(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall, color = smartTextColor, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp))
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text("Playlist • 2026", style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.playlist_2026), style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                 }
             }
 
@@ -1020,7 +1020,7 @@ private fun LocalPlaylistGlossyHeader(
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
                         Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(stringResource(R.string.play), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
@@ -1096,7 +1096,7 @@ private fun LocalPlaylistGlossyHeader(
                     Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.mix), "Start Mix", modifier = Modifier.size(20.dp), tint = smartIconColor)
                         Spacer(Modifier.width(8.dp))
-                        Text("Start Mix", color = smartTextColor)
+                        Text(stringResource(R.string.start_mix), color = smartTextColor)
                     }
                 }
             }

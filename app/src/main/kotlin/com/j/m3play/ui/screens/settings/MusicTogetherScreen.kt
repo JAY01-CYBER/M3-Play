@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.ExpressiveBottomSheet
 
 import com.j.m3play.ui.component.hazeTopBarGlass
@@ -127,7 +129,7 @@ fun MusicTogetherScreen(
 
     if (showNameDialog) {
         TextFieldDialog(
-            title = { Text("Display Name") },
+            title = { Text(stringResource(R.string.display_name)) },
             initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(displayName),
             isInputValid = { it.trim().isNotBlank() },
             onDone = { setDisplayName(it.trim()); showNameDialog = false },
@@ -137,7 +139,7 @@ fun MusicTogetherScreen(
 
     if (showPortDialog) {
         TextFieldDialog(
-            title = { Text("Port Number") },
+            title = { Text(stringResource(R.string.port_number)) },
             initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(port.toString()),
             isInputValid = { it.trim().toIntOrNull() in 1..65535 },
             onDone = { setPort(it.trim().toInt()); showPortDialog = false },
@@ -147,7 +149,7 @@ fun MusicTogetherScreen(
 
     if (showJoinDialog) {
         TextFieldDialog(
-            title = { Text("Join Session") },
+            title = { Text(stringResource(R.string.join_session)) },
             initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(joinInput),
             placeholder = { Text(if (joinModeOnline) "Enter Room Code" else "Enter LAN URL/Link") },
             singleLine = false,
@@ -190,13 +192,13 @@ fun MusicTogetherScreen(
     if (confirmKickParticipantId != null) {
         val name = hostingOnline?.roomState?.participants?.firstOrNull { it.id == confirmKickParticipantId }?.name
         ExpressiveBottomSheet(onDismiss = { confirmKickParticipantId = null }) {
-            Text("Kick Participant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.kick_participant), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
-            Text("Are you sure you want to kick ${name ?: "this user"}?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.kick_participant_confirm, name ?: stringResource(R.string.this_user)), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                TextButton(onClick = { confirmKickParticipantId = null }) { Text("Cancel") }
-                Button(onClick = { playerConnection?.service?.kickTogetherParticipant(confirmKickParticipantId!!); confirmKickParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Kick") }
+                TextButton(onClick = { confirmKickParticipantId = null }) { Text(stringResource(R.string.cancel_button)) }
+                Button(onClick = { playerConnection?.service?.kickTogetherParticipant(confirmKickParticipantId!!); confirmKickParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.together_kick)) }
             }
         }
     }
@@ -204,13 +206,13 @@ fun MusicTogetherScreen(
     if (confirmBanParticipantId != null) {
         val name = hostingOnline?.roomState?.participants?.firstOrNull { it.id == confirmBanParticipantId }?.name
         ExpressiveBottomSheet(onDismiss = { confirmBanParticipantId = null }) {
-            Text("Ban Participant", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.ban_participant), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
-            Text("Are you sure you want to ban ${name ?: "this user"}?", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.ban_participant_confirm, name ?: stringResource(R.string.this_user)), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                TextButton(onClick = { confirmBanParticipantId = null }) { Text("Cancel") }
-                Button(onClick = { playerConnection?.service?.banTogetherParticipant(confirmBanParticipantId!!); confirmBanParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text("Ban") }
+                TextButton(onClick = { confirmBanParticipantId = null }) { Text(stringResource(R.string.cancel_button)) }
+                Button(onClick = { playerConnection?.service?.banTogetherParticipant(confirmBanParticipantId!!); confirmBanParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.together_ban)) }
             }
         }
     }
@@ -222,7 +224,7 @@ fun MusicTogetherScreen(
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text("Music Together", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.music_together), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
                         Icon(painterResource(R.drawable.arrow_back), null)
@@ -250,7 +252,7 @@ fun MusicTogetherScreen(
                     onCopyText = { _, value ->
                         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Copied Text", value))
-                        Toast.makeText(context, "Copied!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_exclamation), Toast.LENGTH_SHORT).show()
                     },
                     onShareLink = { link ->
                         val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
@@ -283,39 +285,39 @@ fun MusicTogetherScreen(
                         items = buildList {
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.wifi_proxy),
-                                title = { Text("Network Mode") },
+                                title = { Text(stringResource(R.string.network_mode)) },
                                 description = { Text(if (hostModeOnline) "Online" else "LAN") },
                                 onClick = { showHostModeDialog = true }
                             ))
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.person),
-                                title = { Text("Display Name") },
+                                title = { Text(stringResource(R.string.display_name)) },
                                 description = { Text(displayName) },
                                 onClick = { showNameDialog = true }
                             ))
                             if (!hostModeOnline) {
                                 add(Material3SettingsItem(
                                     icon = painterResource(R.drawable.link),
-                                    title = { Text("Port Number") },
+                                    title = { Text(stringResource(R.string.port_number)) },
                                     description = { Text(port.toString()) },
                                     onClick = { showPortDialog = true }
                                 ))
                             }
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.playlist_add),
-                                title = { Text("Allow Guests to Add Tracks") },
+                                title = { Text(stringResource(R.string.allow_guests_add_tracks)) },
                                 trailingContent = { Switch(checked = allowAddTracks, onCheckedChange = { v -> setAllowAddTracksRaw(v); pushSettingsToActiveSession(addTracks = v) }, thumbContent = { Icon(painterResource(if (allowAddTracks) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
                                 onClick = { val v = !allowAddTracks; setAllowAddTracksRaw(v); pushSettingsToActiveSession(addTracks = v) }
                             ))
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.play),
-                                title = { Text("Allow Guests to Control Playback") },
+                                title = { Text(stringResource(R.string.allow_guests_control_playback)) },
                                 trailingContent = { Switch(checked = allowControlPlayback, onCheckedChange = { v -> setAllowControlPlaybackRaw(v); pushSettingsToActiveSession(controlPlayback = v) }, thumbContent = { Icon(painterResource(if (allowControlPlayback) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
                                 onClick = { val v = !allowControlPlayback; setAllowControlPlaybackRaw(v); pushSettingsToActiveSession(controlPlayback = v) }
                             ))
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.lock),
-                                title = { Text("Require Approval to Join") },
+                                title = { Text(stringResource(R.string.require_approval_to_join)) },
                                 trailingContent = { Switch(checked = requireApproval, onCheckedChange = { v -> setRequireApprovalRaw(v); pushSettingsToActiveSession(approval = v) }, thumbContent = { Icon(painterResource(if (requireApproval) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
                                 onClick = { val v = !requireApproval; setRequireApprovalRaw(v); pushSettingsToActiveSession(approval = v) }
                             ))
@@ -335,11 +337,11 @@ fun MusicTogetherScreen(
                         if (isCreatingSessionLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                             Spacer(Modifier.width(10.dp))
-                            Text("Loading...", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.loading_ellipsis), fontWeight = FontWeight.Bold)
                         } else {
                             Icon(painterResource(R.drawable.fire), null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Start Session", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.start_session), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -351,14 +353,14 @@ fun MusicTogetherScreen(
                     items = listOf(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.wifi_proxy),
-                            title = { Text("Connection Mode") },
+                            title = { Text(stringResource(R.string.connection_mode)) },
                             description = { Text(if (joinModeOnline) "Join Code" else "LAN Link") },
                             enabled = !disableJoinUi,
                             onClick = { showJoinModeDialog = true }
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.input),
-                            title = { Text("Join Session") },
+                            title = { Text(stringResource(R.string.join_session)) },
                             description = { Text(joinInput.trim().ifBlank { if (joinModeOnline) "Enter Join Code" else "Enter Join Link" }) },
                             enabled = !disableJoinUi && !isJoining && !isJoinedAsAcceptedGuest && !isWaitingApproval,
                             onClick = { showJoinDialog = true }
@@ -381,22 +383,22 @@ fun MusicTogetherScreen(
                         isJoining -> {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSecondaryContainer)
                             Spacer(Modifier.width(10.dp))
-                            Text("Connecting...", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.connecting_ellipsis), fontWeight = FontWeight.Bold)
                         }
                         isWaitingApproval -> {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSecondaryContainer)
                             Spacer(Modifier.width(10.dp))
-                            Text("Waiting for approval...", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.waiting_for_approval), fontWeight = FontWeight.Bold)
                         }
                         isJoinedAsAcceptedGuest -> {
                             Icon(painterResource(R.drawable.check), null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Joined", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.joined), fontWeight = FontWeight.Bold)
                         }
                         else -> {
                             Icon(painterResource(R.drawable.join), null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Join", fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.join), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -409,20 +411,20 @@ fun MusicTogetherScreen(
 fun WelcomeDialog(onGotIt: (Boolean) -> Unit, onDismiss: () -> Unit) {
     var dontShowAgain by remember { mutableStateOf(false) }
     ExpressiveBottomSheet(onDismiss = onDismiss) {
-        Text(text = "Music Together", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(text = stringResource(R.string.music_together), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Listen to music synchronously with your friends across different devices in real-time.")
+                Text(stringResource(R.string.music_together_intro))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { dontShowAgain = !dontShowAgain }) {
                     Checkbox(checked = dontShowAgain, onCheckedChange = { dontShowAgain = it })
-                    Text("Don't show this again")
+                    Text(stringResource(R.string.together_dont_show_again))
                 }
             }
         
         Spacer(Modifier.height(20.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            Button(onClick = { onGotIt(dontShowAgain) }) { Text("Got it") }
+            Button(onClick = { onGotIt(dontShowAgain) }) { Text(stringResource(R.string.got_it)) }
         }
     }
 }
@@ -461,7 +463,7 @@ fun StatusCard(state: TogetherSessionState, onCopyText: (Int, String) -> Unit, o
             }
 
             if (state is TogetherSessionState.Hosting) {
-                Text("Session started. Wait for others to join.", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.session_started_wait), style = MaterialTheme.typography.bodyMedium)
             }
             if (state is TogetherSessionState.HostingOnline) {
                 val code = (try {
@@ -470,7 +472,7 @@ fun StatusCard(state: TogetherSessionState, onCopyText: (Int, String) -> Unit, o
 
                 if (code.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Room Code:", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.room_code_label), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.width(8.dp))
                         Text(code, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
                         IconButton(onClick = { onCopyText(0, code) }) { Icon(painterResource(R.drawable.copy), null) }
@@ -479,7 +481,7 @@ fun StatusCard(state: TogetherSessionState, onCopyText: (Int, String) -> Unit, o
                 }
             }
             Button(onClick = onLeave, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error), modifier = Modifier.fillMaxWidth()) {
-                Text("Leave Session")
+                Text(stringResource(R.string.leave_session))
             }
         }
     }
@@ -515,12 +517,12 @@ fun OnlineParticipantsCard(
                         Box {
                             IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.more_vert), null) }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                DropdownMenuItem(text = { Text("Kick") }, onClick = { expanded = false; onKick(p.id) })
-                                DropdownMenuItem(text = { Text("Ban") }, onClick = { expanded = false; onBan(p.id) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.together_kick)) }, onClick = { expanded = false; onKick(p.id) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.together_ban)) }, onClick = { expanded = false; onBan(p.id) })
                             }
                         }
                     } else {
-                        Text("Host", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.together_role_host), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }

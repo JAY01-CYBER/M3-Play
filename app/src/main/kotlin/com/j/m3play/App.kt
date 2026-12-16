@@ -15,6 +15,8 @@
 
 package com.j.m3play
 
+import com.j.m3play.R
+
 import android.app.Application
 import android.app.ActivityManager
 import android.content.Context
@@ -146,7 +148,7 @@ class App : Application(), SingletonImageLoader.Factory {
                         )
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(this@App, "Failed to parse proxy url.", LENGTH_SHORT).show()
+                            Toast.makeText(this@App, this@App.getString(R.string.failed_to_parse_proxy_url), LENGTH_SHORT).show()
                         }
                         reportException(e)
                     }

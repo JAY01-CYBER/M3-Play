@@ -163,9 +163,9 @@ fun LibraryAlbumsScreen(
                 LazyColumn(state = lazyListState, modifier = Modifier.fillMaxSize(), contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()) {
                     item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                            Text("Albums", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                            Text(stringResource(R.string.albums), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                             Spacer(Modifier.height(4.dp))
-                            Text("All your albums, beautifully organized", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.all_your_albums_organized), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item(key = "filter", contentType = CONTENT_TYPE_HEADER) { filterContent() }
@@ -191,9 +191,9 @@ fun LibraryAlbumsScreen(
                 LazyVerticalGrid(state = lazyGridState, modifier = Modifier.fillMaxSize(), columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp), contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()) {
                     item(key = "large_title", span = { GridItemSpan(maxLineSpan) }, contentType = CONTENT_TYPE_HEADER) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                            Text("Albums", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                            Text(stringResource(R.string.albums), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                             Spacer(Modifier.height(4.dp))
-                            Text("All your albums, beautifully organized", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.all_your_albums_organized), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item(key = "filter", span = { GridItemSpan(maxLineSpan) }, contentType = CONTENT_TYPE_HEADER) { filterContent() }

@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.ExpressiveBottomSheet
 
 import com.j.m3play.ui.component.hazeTopBarGlass
@@ -113,12 +115,12 @@ fun UpdateScreen(
 
     if (showNotificationDialog) {
         ExpressiveBottomSheet(onDismiss = { showNotificationDialog = false }) {
-            Text(text = "Enable Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(text = stringResource(R.string.enable_notifications), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
-            Text("M3Play can periodically check GitHub for stable releases and notify you when a newer version exists.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.enable_update_notifications_desc), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(24.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                TextButton(onClick = { showNotificationDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showNotificationDialog = false }) { Text(stringResource(R.string.cancel_button)) }
 
                 TextButton(
                     onClick = {
@@ -130,7 +132,7 @@ fun UpdateScreen(
                             UpdateNotificationManager.schedulePeriodicUpdateCheck(context)
                         }
                     }
-                ) { Text("Enable") }
+                ) { Text(stringResource(R.string.enable)) }
             
             }
         }
@@ -145,7 +147,7 @@ fun UpdateScreen(
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text("Updates", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.updates), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
@@ -183,7 +185,7 @@ fun UpdateScreen(
                             }
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("Current Version", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.current_version), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
                                 Text(BuildConfig.VERSION_NAME, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(6.dp))
@@ -225,7 +227,7 @@ fun UpdateScreen(
                     items = listOf(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.info),
-                            title = { Text("Enable Update Notification") },
+                            title = { Text(stringResource(R.string.enable_update_notification)) },
                             description = { Text(if (notificationsEnabled) "Stable GitHub update checks are enabled" else "Disabled") },
                             trailingContent = {
                                 Switch(
@@ -255,7 +257,7 @@ fun UpdateScreen(
                 ) {
                     Icon(painterResource(R.drawable.update), contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text("View Changelog", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.view_changelog), fontWeight = FontWeight.Bold)
                 }
             }
         }

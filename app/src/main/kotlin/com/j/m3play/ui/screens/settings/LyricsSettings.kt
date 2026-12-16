@@ -301,8 +301,8 @@ fun LyricsSettings(
                     items = listOf(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.lyrics),
-                            title = { Text("Lyrics V2 (Experimental)") },
-                            description = { Text("Use the fluid word-synced lyrics engine") },
+                            title = { Text(stringResource(R.string.lyrics_v2_experimental)) },
+                            description = { Text(stringResource(R.string.lyrics_v2_description)) },
                             trailingContent = {
                                 Switch(
                                     checked = useLyricsV2,
@@ -541,8 +541,8 @@ fun LyricsSettings(
                         add(
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.wifi_proxy),
-                                title = { Text("Auto-download on Wi-Fi only") },
-                                description = { Text("Pause automatic background pack downloads on mobile data") },
+                                title = { Text(stringResource(R.string.auto_download_wifi_only)) },
+                                description = { Text(stringResource(R.string.pause_background_packs_mobile)) },
                                 trailingContent = {
                                     Switch(
                                         checked = phoneticWifiOnly,
@@ -655,7 +655,7 @@ fun LyricsSettings(
                         add(
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.download),
-                                title = { Text("Download all packs") },
+                                title = { Text(stringResource(R.string.download_all_packs)) },
                                 description = {
                                     Text(
                                         if (downloadedCount < AndroidPackLoader.ALL_PACKS.size) {
@@ -682,7 +682,7 @@ fun LyricsSettings(
                                             downloadingPacks.remove(pack.packName)
                                             refreshTrigger++
                                         }
-                                        Toast.makeText(context, "Phonetic packs updated", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.phonetic_packs_updated), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                             )
@@ -690,14 +690,14 @@ fun LyricsSettings(
                         add(
                             Material3SettingsItem(
                                 icon = painterResource(R.drawable.delete),
-                                title = { Text("Delete all packs") },
-                                description = { Text("Free up offline dictionary storage") },
+                                title = { Text(stringResource(R.string.delete_all_packs)) },
+                                description = { Text(stringResource(R.string.free_up_offline_dictionary)) },
                                 enabled = downloadedCount > 0 && downloadingPacks.isEmpty(),
                                 onClick = {
                                     AndroidPackLoader.deleteAllPacks(context)
                                     M3PlayPhoneticProvider.invalidatePackCache(null)
                                     refreshTrigger++
-                                    Toast.makeText(context, "Cleared offline phonetic packs", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.cleared_offline_phonetic_packs), Toast.LENGTH_SHORT).show()
                                 },
                             )
                         )
@@ -808,7 +808,7 @@ fun LyricsSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.lyrics),
-                            title = { Text("Enable YouLyPlus") },
+                            title = { Text(stringResource(R.string.enable_youlyplus)) },
                             trailingContent = {
                                 Switch(
                                     checked = enableYouLyPlus,

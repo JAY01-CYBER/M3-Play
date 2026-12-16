@@ -192,7 +192,7 @@ fun AddToPlaylistDialog(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Add to playlist",
+                                    text = stringResource(R.string.add_to_playlist),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -311,7 +311,7 @@ fun AddToPlaylistDialog(
                                 .height(96.dp)
                         ) {
                             Text(
-                                text = "No playlists yet",
+                                text = stringResource(R.string.no_playlists_yet),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

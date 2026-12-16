@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -91,9 +93,9 @@ fun AboutScreen(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { 
                     Column {
-                        Text("About", fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.about), fontWeight = FontWeight.ExtraBold)
                         Text(
-                            text = "Learn more about M3Play", 
+                            text = stringResource(R.string.learn_more_about_m3play), 
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Normal
@@ -157,7 +159,7 @@ fun AboutScreen(
                     Material3SettingsItem(
                         leadingContent = { AsyncImage(model = "https://github.com/JAY01-CYBER.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Jay Chaudhary ⚡") },
-                        description = { Text("Creator of M3Play • Android Developer") },
+                        description = { Text(stringResource(R.string.creator_of_m3play)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/JAY01-CYBER") }
                     )
@@ -170,27 +172,27 @@ fun AboutScreen(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.github),
                         title = { Text("GitHub") },
-                        description = { Text("View source code") },
+                        description = { Text(stringResource(R.string.view_source_code)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/JAY01-CYBER") }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.telegram),
                         title = { Text("Telegram") },
-                        description = { Text("Updates & news") },
+                        description = { Text(stringResource(R.string.updates_and_news)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://t.me/M3Play_updates") }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.alternate_email),
-                        title = { Text("Discord") },
-                        description = { Text("Chat with community") },
+                        title = { Text(stringResource(R.string.filter_discord_only)) },
+                        description = { Text(stringResource(R.string.chat_with_community)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://discord.gg/zdbAuRpVt") }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.website),
-                        title = { Text("Website") },
+                        title = { Text(stringResource(R.string.website)) },
                         description = { Text("m3play.app") },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://jay01-cyber.github.io/M3Play-Website/") }
@@ -204,21 +206,21 @@ fun AboutScreen(
                     Material3SettingsItem(
                         leadingContent = { AsyncImage(model = "https://github.com/pr13260.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Prince Raj") },
-                        description = { Text("Contributor") },
+                        description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/pr13260") }
                     ),
                     Material3SettingsItem(
                         leadingContent = { AsyncImage(model = "https://github.com/vivizzz007.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("vivi") },
-                        description = { Text("Contributor") },
+                        description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/vivizzz007") }
                     ),
                     Material3SettingsItem(
                         leadingContent = { AsyncImage(model = "https://github.com/fluxx-pro.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(topStart = 16.dp, bottomEnd = 16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Jay Chaudhary") },
-                        description = { Text("Contributor") },
+                        description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/fluxx-pro") }
                     )
@@ -231,7 +233,7 @@ fun AboutScreen(
                     Material3SettingsItem(
                         leadingContent = { AsyncImage(model = "https://github.com/m4trxx.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("M4TRX") },
-                        description = { Text("Special Helper") },
+                        description = { Text(stringResource(R.string.special_helper)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/m4trxx") }
                     )
@@ -244,17 +246,17 @@ fun AboutScreen(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.ic_app_logo),
                         title = { Text("ArchiveTune") },
-                        description = { Text("Base project and foundation") }
+                        description = { Text(stringResource(R.string.base_project_foundation)) }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.ic_app_logo),
-                        title = { Text("Lyrics & metadata services") },
-                        description = { Text("Used for lyrics, track information") }
+                        title = { Text(stringResource(R.string.lyrics_metadata_services)) },
+                        description = { Text(stringResource(R.string.used_for_lyrics_track_info)) }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.ic_app_logo),
-                        title = { Text("Open-source community") },
-                        description = { Text("Thanks to all upstream contributors") }
+                        title = { Text(stringResource(R.string.open_source_community)) },
+                        description = { Text(stringResource(R.string.thanks_upstream_contributors)) }
                     )
                 )
             )

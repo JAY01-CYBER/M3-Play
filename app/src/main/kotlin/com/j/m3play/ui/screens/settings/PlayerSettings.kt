@@ -432,7 +432,7 @@ fun PlayerSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.bolt),
-                            title = { Text("Unrestricted Background Battery") },
+                            title = { Text(stringResource(R.string.unrestricted_background_battery)) },
                             description = {
                                 Text(
                                     if (isIgnoringBatteryOptimizations) {

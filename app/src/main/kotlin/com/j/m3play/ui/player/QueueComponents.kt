@@ -304,7 +304,7 @@ fun CurrentSongHeader(
                     color = onBackgroundColor
                 )
                 Text(
-                    text = "Up Next",
+                    text = stringResource(R.string.up_next),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -394,7 +394,7 @@ fun SleepTimerDialog(
                     androidx.compose.material3.FilterChip(
                         selected = sleepTimer.fadeOutEnabled,
                         onClick = { sleepTimer.setFadeOut(!sleepTimer.fadeOutEnabled) },
-                        label = { Text("5s smooth fade-out") },
+                        label = { Text(stringResource(R.string.five_sec_smooth_fade_out)) },
                     )
                 }
             }

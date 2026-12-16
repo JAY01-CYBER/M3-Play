@@ -371,7 +371,7 @@ fun AppearanceSettings(
                         ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.nav_bar),
-                            title = { Text("Mini player style") },
+                            title = { Text(stringResource(R.string.mini_player_style)) },
                             description = { Text(miniPlayerStyle.name) },
                             onClick = { showMiniPlayerStyleDialog = true }
                         ))
@@ -383,7 +383,7 @@ fun AppearanceSettings(
                         ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.gradient),
-                            title = { Text("Mini player background style") },
+                            title = { Text(stringResource(R.string.mini_player_background_style)) },
                             description = { Text(playerBackgroundStyleLabel(miniPlayerBackground)) },
                             onClick = { showMiniPlayerBackgroundDialog = true }
                         ))
@@ -483,7 +483,7 @@ fun AppearanceSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.nav_bar),
-                            title = { Text("Floating navigation style") },
+                            title = { Text(stringResource(R.string.floating_navigation_style)) },
                             description = {
                                 Text(
                                     if (navigationBarStyle == NavigationBarStyle.LIQUID_GLASS)

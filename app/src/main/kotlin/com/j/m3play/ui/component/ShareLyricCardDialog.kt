@@ -229,7 +229,7 @@ fun ShareLyricCardDialog(
                                     } else if (selectedIndices.size < 4) {
                                         selectedIndices.add(idx)
                                     } else {
-                                        Toast.makeText(context, "Max 4 lines per card", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.max_4_lines_per_card), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 label = {
@@ -275,7 +275,7 @@ fun ShareLyricCardDialog(
                     FilterChip(
                         selected = textGlow,
                         onClick = { textGlow = !textGlow },
-                        label = { Text("Glow") },
+                        label = { Text(stringResource(R.string.glow)) },
                     )
                 }
 
@@ -363,7 +363,7 @@ fun ShareLyricCardDialog(
                             .height(50.dp),
                     ) {
                         Text(
-                            text = "Text",
+                            text = stringResource(R.string.lyric_text),
                             fontWeight = FontWeight.SemiBold,
                         )
                     }

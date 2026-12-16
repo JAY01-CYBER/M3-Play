@@ -159,7 +159,7 @@ fun LibrarySongsScreen(
             item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
                     Text(
-                        text = "Songs", 
+                        text = stringResource(R.string.songs), 
                         style = MaterialTheme.typography.displayMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-1).sp
@@ -167,7 +167,7 @@ fun LibrarySongsScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "All your songs, organized for you", 
+                        text = stringResource(R.string.all_your_songs_organized), 
                         style = MaterialTheme.typography.titleMedium, 
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -209,7 +209,7 @@ fun LibrarySongsScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Your Collection", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                            Text(stringResource(R.string.your_collection), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                             Text("${songs.size} Songs", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         Surface(
@@ -222,7 +222,7 @@ fun LibrarySongsScreen(
                             Row(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Play", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                                Text(stringResource(R.string.play), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
                     }

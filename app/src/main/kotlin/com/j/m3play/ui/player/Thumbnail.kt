@@ -477,7 +477,7 @@ fun Thumbnail(
                 .align(Alignment.Center),
         ) {
             error?.let { playbackError ->
-                Text("Error Loading Media", color = Color.Red)
+                Text(stringResource(R.string.error_loading_media), color = Color.Red)
             }
         }
 

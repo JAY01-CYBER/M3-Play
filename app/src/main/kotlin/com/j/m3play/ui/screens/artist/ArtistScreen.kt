@@ -565,7 +565,7 @@ private fun ArtistGlossyHeader(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                         Icon(painterResource(R.drawable.music_note), contentDescription = null, modifier = Modifier.size(16.dp), tint = smartTextColor)
                         Spacer(Modifier.width(6.dp))
-                        Text(text = "Artist", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = smartTextColor)
+                        Text(text = stringResource(R.string.sort_by_artist), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = smartTextColor)
                     }
                 }
                 

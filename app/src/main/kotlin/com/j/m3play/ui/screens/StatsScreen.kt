@@ -276,7 +276,7 @@ fun StatsScreen(
             if (mostPlayedArtists.isNotEmpty() || mostPlayedSongsStats.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Your Highlights", 
+                        title = stringResource(R.string.your_highlights), 
                         icon = Icons.Rounded.AutoAwesome, 
                         iconTint = MaterialTheme.colorScheme.primary
                     )
@@ -334,7 +334,7 @@ fun StatsScreen(
             // Listening Overview Section
             item(key = "listeningOverview") {
                 if (mostPlayedArtists.isNotEmpty()) {
-                    SectionHeader(title = "Listening Overview")
+                    SectionHeader(title = stringResource(R.string.listening_overview))
                     
                     // Pie Chart and Total Time
                     ArtistPieChart(
@@ -386,7 +386,7 @@ fun StatsScreen(
             // Top Songs
             if (mostPlayedSongsStats.isNotEmpty()) {
                 item(key = "mostPlayedSongsHeader") {
-                    SectionHeader(title = "Top Songs")
+                    SectionHeader(title = stringResource(R.string.top_songs))
                 }
 
                 itemsIndexed(
@@ -433,7 +433,7 @@ fun StatsScreen(
             // Top Artists Grid
             if (mostPlayedArtists.isNotEmpty()) {
                 item(key = "mostPlayedArtists") {
-                    SectionHeader(title = "Top Artists")
+                    SectionHeader(title = stringResource(R.string.top_artists))
                 }
 
                 itemsIndexed(
@@ -481,7 +481,7 @@ fun StatsScreen(
             // Top Albums
             if (mostPlayedAlbums.isNotEmpty()) {
                 item(key = "mostPlayedAlbums") {
-                    SectionHeader(title = "Top Albums")
+                    SectionHeader(title = stringResource(R.string.top_albums))
                     LazyRow {
                         itemsIndexed(
                             items = mostPlayedAlbums,
@@ -531,7 +531,7 @@ fun StatsScreen(
                 contentAlignment = Alignment.BottomEnd
             ) {
                 ExtendedFloatingActionButton(
-                    text = { Text("Shuffle", fontWeight = FontWeight.SemiBold) },
+                    text = { Text(stringResource(R.string.shuffle), fontWeight = FontWeight.SemiBold) },
                     icon = { Icon(painterResource(R.drawable.shuffle), contentDescription = null) },
                     onClick = {
                         playerConnection.playQueue(

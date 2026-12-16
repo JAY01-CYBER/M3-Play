@@ -268,7 +268,7 @@ fun StorageSettings(
             },
             onCancel = { clearCanvasCacheDialog = false }
         ) {
-            Text(text = "Are you sure you want to clear cached canvas videos?")
+            Text(text = stringResource(R.string.clear_canvas_cache_confirm))
         }
     }
 
@@ -409,7 +409,7 @@ fun StorageSettings(
                     items = listOf(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.motion_photos_on),
-                            title = { Text("Canvas Cache") },
+                            title = { Text(stringResource(R.string.canvas_cache)) },
                             description = {
                                 Text(
                                     if (maxCanvasCacheSize > 0) stringResource(R.string.canvas_cache_usage, stringResource(R.string.canvas_cache_items, canvasCacheSize), stringResource(R.string.canvas_cache_items, maxCanvasCacheSize))
@@ -429,7 +429,7 @@ fun StorageSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.clear_all),
-                            title = { Text("Clear Canvas Video Cache") },
+                            title = { Text(stringResource(R.string.clear_canvas_video_cache)) },
                             onClick = { clearCanvasCacheDialog = true }
                         )
                     )

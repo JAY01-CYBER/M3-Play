@@ -152,7 +152,7 @@ fun LibraryArtistsScreen(
                         }
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("TOP ARTIST", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.top_artist_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                             Text(
                                 text = topArtistName, 
                                 style = MaterialTheme.typography.titleMedium, 
@@ -170,12 +170,12 @@ fun LibraryArtistsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Artists", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.artists), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Icon(imageVector = Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.weight(1f))
                     Text("${optimizedArtists.size}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    Text("total", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.total_label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -207,9 +207,9 @@ fun LibraryArtistsScreen(
                 LazyColumn(state = lazyListState, modifier = Modifier.fillMaxSize(), contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()) {
                     item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                            Text("Artists", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                            Text(stringResource(R.string.artists), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                             Spacer(Modifier.height(4.dp))
-                            Text("All your artists, in one place", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.all_your_artists_organized), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item(key = "filter", contentType = CONTENT_TYPE_HEADER) { filterContent() }
@@ -235,9 +235,9 @@ fun LibraryArtistsScreen(
                 LazyVerticalGrid(state = lazyGridState, modifier = Modifier.fillMaxSize(), columns = GridCells.Adaptive(minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp), contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()) {
                     item(key = "large_title", span = { GridItemSpan(maxLineSpan) }, contentType = CONTENT_TYPE_HEADER) {
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                            Text("Artists", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                            Text(stringResource(R.string.artists), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                             Spacer(Modifier.height(4.dp))
-                            Text("All your artists, in one place", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.all_your_artists_organized), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     item(key = "filter", span = { GridItemSpan(maxLineSpan) }, contentType = CONTENT_TYPE_HEADER) { filterContent() }

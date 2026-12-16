@@ -313,11 +313,11 @@ fun AddToPlaylistDialogOnline(
     if (showResultDialog && processingSummary != null) {
         val summary = processingSummary!!
         DefaultDialog(
-            title = { Text("Import Complete") },
+            title = { Text(stringResource(R.string.import_complete)) },
             onDismiss = { showResultDialog = false },
             buttons = {
                 TextButton(onClick = { showResultDialog = false }) {
-                    Text("OK")
+                    Text(stringResource(R.string.ok_button))
                 }
             }
         ) {
@@ -327,7 +327,7 @@ fun AddToPlaylistDialogOnline(
                 if (summary.failed > 0) {
                     Text("Failed: ${summary.failed}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    Text("Failed Items:", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.failed_items), style = MaterialTheme.typography.labelLarge)
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()

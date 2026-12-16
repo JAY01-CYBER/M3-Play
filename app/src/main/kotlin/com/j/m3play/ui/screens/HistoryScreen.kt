@@ -482,7 +482,7 @@ fun HistoryScreen(
                         contentDescription = null
                     ) 
                 },
-                text = { Text("Shuffle") },
+                text = { Text(stringResource(R.string.shuffle)) },
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -530,7 +530,7 @@ fun HistoryScreen(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "Your recently played songs",
+                        text = stringResource(R.string.your_recently_played_songs),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

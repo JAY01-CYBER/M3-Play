@@ -191,7 +191,7 @@ fun AccountSettings(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.integration),
                         title = { Text(stringResource(R.string.integration)) },
-                        description = { Text("Discord, Last.fm, ListenBrainz") },
+                        description = { Text(stringResource(R.string.account_integrations_summary)) },
                         showChevron = true,
                         onClick = {
                             onClose()

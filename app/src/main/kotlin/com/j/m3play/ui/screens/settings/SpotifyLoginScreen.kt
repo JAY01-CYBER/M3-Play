@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -53,7 +55,7 @@ fun SpotifyLoginScreen(
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text("Spotify Integration", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.spotify_integration), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(
                         onClick = { navController.navigateUp() },
@@ -91,7 +93,7 @@ fun SpotifyLoginScreen(
                                 )
                             },
                             title = { Text(spotifyState.accountName.ifBlank { "Spotify User" }) },
-                            description = { Text("Connected via Spotify") },
+                            description = { Text(stringResource(R.string.connected_via_spotify)) },
                             trailingContent = {
                                 FilledTonalButton(
                                     onClick = { viewModel.logout() },
@@ -113,8 +115,8 @@ fun SpotifyLoginScreen(
                     items = listOf(
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.library_music),
-                            title = { Text("Show Spotify Playlists") },
-                            description = { Text("Display your playlists in the Library") },
+                            title = { Text(stringResource(R.string.show_spotify_playlists)) },
+                            description = { Text(stringResource(R.string.display_playlists_in_library)) },
                             trailingContent = {
                                 Switch(
                                     checked = showPlaylists,
@@ -162,7 +164,7 @@ fun SpotifyLoginScreen(
                             if (spotifyState.isLoading) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primaryContainer)
                             } else {
-                                Text("Login to Spotify", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.login_to_spotify), fontWeight = FontWeight.Bold)
                             }
                         }
                     }

@@ -9,6 +9,9 @@
  */
 package com.j.m3play.ui.component
 
+import androidx.compose.ui.res.stringResource
+import com.j.m3play.R
+
 import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -161,7 +164,7 @@ fun LyricsV2(
     }
     if (lyricsText == LYRICS_NOT_FOUND) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Lyrics not found", color = textColor.copy(alpha = 0.6f))
+            Text(stringResource(R.string.lyrics_not_found), color = textColor.copy(alpha = 0.6f))
         }
         return
     }

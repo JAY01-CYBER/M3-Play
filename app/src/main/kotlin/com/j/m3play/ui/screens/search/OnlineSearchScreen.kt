@@ -181,10 +181,10 @@ fun SuggestionItem(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
-            title = { Text("Remove from history?") },
-            text = { Text("Do you want to remove \"$query\" from your search history?") },
-            confirmButton = { TextButton(onClick = { onDelete(); showDeleteDialog = false }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel") } },
+            title = { Text(stringResource(R.string.remove_from_history_title)) },
+            text = { Text(stringResource(R.string.remove_from_history_confirm, query)) },
+            confirmButton = { TextButton(onClick = { onDelete(); showDeleteDialog = false }) { Text(stringResource(R.string.remove)) } },
+            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text(stringResource(R.string.cancel_button)) } },
             containerColor = if (pureBlack) Color.DarkGray else MaterialTheme.colorScheme.surface
         )
     }

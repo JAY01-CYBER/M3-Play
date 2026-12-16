@@ -832,7 +832,7 @@ private fun AlbumGlossyHeader(
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
                         Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(stringResource(R.string.play), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
@@ -847,12 +847,12 @@ private fun AlbumGlossyHeader(
                     
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Add to queue") },
+                            text = { Text(stringResource(R.string.add_to_queue)) },
                             onClick = { showMenu = false; playerConnection.addToQueue(items = albumWithSongs.songs.map { it.toMediaItem() }) },
                             leadingIcon = { Icon(painterResource(R.drawable.queue_music), null) }
                         )
                         DropdownMenuItem(
-                            text = { Text("Download") },
+                            text = { Text(stringResource(R.string.action_download)) },
                             onClick = {
                                 showMenu = false
                                 when (downloadState) {

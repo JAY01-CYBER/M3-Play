@@ -1185,7 +1185,7 @@ private fun PremiumHeroStoryCard(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Relive your year in sound.",
+                text = stringResource(R.string.relive_your_year_in_sound),
                 style = MaterialTheme.typography.titleMedium,
                 color = SoftWhite.copy(alpha = 0.7f)
             )
@@ -1220,7 +1220,7 @@ private fun PremiumHeroStoryCard(
             Spacer(modifier = Modifier.height(32.dp))
 
             Text(
-                text = "Tap to explore →",
+                text = stringResource(R.string.tap_to_explore),
                 style = MaterialTheme.typography.bodyMedium,
                 color = SoftWhite.copy(alpha = 0.5f)
             )

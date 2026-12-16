@@ -559,10 +559,10 @@ fun PlayerMenu(
             MenuSurfaceSection(modifier = Modifier.padding(vertical = 6.dp)) {
                 Column {
                     ListItem(
-                        headlineContent = { Text(text = "Play next") },
+                        headlineContent = { Text(text = stringResource(R.string.play_next)) },
                         supportingContent = {
                             Text(
-                                text = "Play next in the queue",
+                                text = stringResource(R.string.play_next_in_queue),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -579,11 +579,11 @@ fun PlayerMenu(
                             if (existingIndex != -1) {
                                 // Agar gaana pehle se queue me hai to dubara add nahi karenge, bas jagah change karenge
                                 if (existingIndex == currentIndex) {
-                                    Toast.makeText(context, "Already playing", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.already_playing), Toast.LENGTH_SHORT).show()
                                 } else {
                                     val targetIndex = if (existingIndex < currentIndex) currentIndex else currentIndex + 1
                                     playerConnection.player.moveMediaItem(existingIndex, targetIndex)
-                                    Toast.makeText(context, "Moved to Play Next", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.moved_to_play_next), Toast.LENGTH_SHORT).show()
                                 }
                             } else {
                                 // Agar queue me nahi hai to normally add karenge
@@ -616,10 +616,10 @@ fun PlayerMenu(
                     )
 
                     ListItem(
-                        headlineContent = { Text(text = "Add to queue") },
+                        headlineContent = { Text(text = stringResource(R.string.add_to_queue)) },
                         supportingContent = {
                             Text(
-                                text = "Add to the end of the queue",
+                                text = stringResource(R.string.add_to_end_of_queue),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -636,14 +636,14 @@ fun PlayerMenu(
                             if (existingIndex != -1) {
                                 // Agar gaana pehle se queue me hai to usko queue ke end me move kar denge
                                 if (existingIndex == currentIndex) {
-                                    Toast.makeText(context, "Already playing", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.already_playing), Toast.LENGTH_SHORT).show()
                                 } else {
                                     val targetIndex = queueWindows.size - 1
                                     if (existingIndex != targetIndex) {
                                         playerConnection.player.moveMediaItem(existingIndex, targetIndex)
-                                        Toast.makeText(context, "Moved to end of queue", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.moved_to_end_of_queue), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "Already at end of queue", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.already_at_end_of_queue), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             } else {
@@ -852,10 +852,10 @@ fun PlayerMenu(
             MenuSurfaceSection(modifier = Modifier.padding(vertical = 6.dp)) {
                 Column {
                     ListItem(
-                        headlineContent = { Text(text = "Refetch") },
+                        headlineContent = { Text(text = stringResource(R.string.refetch)) },
                         supportingContent = {
                             Text(
-                                text = "Refresh metadata from YouTube Music",
+                                text = stringResource(R.string.refresh_metadata_ytm),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -867,7 +867,7 @@ fun PlayerMenu(
                             )
                         },
                         modifier = Modifier.clickable {
-                            Toast.makeText(context, "Refetching...", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.refetching), Toast.LENGTH_SHORT).show()
                             // Yahan apna refetch logic add karein, example:
                             // coroutineScope.launch(Dispatchers.IO) { YouTube.getMetadata(mediaMetadata.id) }
                             onDismiss()

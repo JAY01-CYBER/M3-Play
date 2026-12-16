@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -65,7 +67,7 @@ fun SpotifySettingsScreen(navController: NavController) {
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text("Spotify Integration", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.spotify_integration), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(
                         onClick = { navController.navigateUp() },
@@ -96,8 +98,8 @@ fun SpotifySettingsScreen(navController: NavController) {
                         if (!isConnected) {
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.library_music),
-                                title = { Text("Connect Spotify") },
-                                description = { Text("Spotify is not connected") },
+                                title = { Text(stringResource(R.string.connect_spotify)) },
+                                description = { Text(stringResource(R.string.spotify_is_not_connected)) },
                                 onClick = { navController.navigate("spotify_login") },
                                 trailingContent = {
                                     Icon(
@@ -112,12 +114,12 @@ fun SpotifySettingsScreen(navController: NavController) {
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.library_music),
                                 title = { Text("Connected as $userName") },
-                                description = { Text("Spotify account linked") },
+                                description = { Text(stringResource(R.string.spotify_account_linked)) },
                             ))
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.library_music),
-                                title = { Text("Show Playlist") },
-                                description = { Text("Show Spotify playlists in Library.") },
+                                title = { Text(stringResource(R.string.show_playlist)) },
+                                description = { Text(stringResource(R.string.show_spotify_playlists_in_library)) },
                                 trailingContent = {
                                     Switch(
                                         checked = showPlaylist,
@@ -137,7 +139,7 @@ fun SpotifySettingsScreen(navController: NavController) {
                             ))
                             add(Material3SettingsItem(
                                 icon = painterResource(R.drawable.close),
-                                title = { Text("Log out") },
+                                title = { Text(stringResource(R.string.action_logout)) },
                                 onClick = {
                                     coroutineScope.launch {
                                         context.dataStore.edit {

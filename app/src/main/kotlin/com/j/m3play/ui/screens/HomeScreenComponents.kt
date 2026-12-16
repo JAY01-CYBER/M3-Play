@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.*
@@ -367,7 +369,7 @@ fun CommunityPlaylistCard(
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Most loved", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.most_loved), color = Color.White, style = MaterialTheme.typography.labelSmall)
                         }
                         Text(
                             text = item.playlist.title,
@@ -1120,7 +1122,7 @@ fun HomePageSectionTitle(
                     else navController.navigate("browse/$browseId")
                 }
             ) {
-                Text(text = "Play all", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                Text(text = stringResource(R.string.play_all), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
         }
     }
@@ -1497,7 +1499,7 @@ private fun YTMExpressiveMixCard(
                 shape = CircleShape,
                 modifier = Modifier.align(Alignment.TopStart).padding(12.dp)
             ) {
-                Text("FOR YOU", style = MaterialTheme.typography.labelSmall,
+                Text(stringResource(R.string.for_you_badge), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
             }

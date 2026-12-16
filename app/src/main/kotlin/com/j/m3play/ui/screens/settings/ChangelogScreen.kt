@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -81,7 +83,7 @@ fun ChangelogScreen(
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text(text = "Changelog", fontWeight = FontWeight.Bold) },
+                title = { Text(text = stringResource(R.string.changelog), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
@@ -113,9 +115,9 @@ fun ChangelogScreen(
                     )
                 ) {
                     Column(modifier = Modifier.padding(24.dp)) {
-                        Text("What's New", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text(stringResource(R.string.whats_new), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text("Loaded directly from CHANGELOG.md", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                        Text(stringResource(R.string.loaded_from_changelog), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
                     }
                 }
             }
@@ -127,7 +129,7 @@ fun ChangelogScreen(
             item {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 Text(
-                    text = "M3Play • Offline Changelog System",
+                    text = stringResource(R.string.offline_changelog_system),
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -160,7 +162,7 @@ fun ExpressiveVersionCard(item: ChangeLog) {
                 }
                 if (item.isLatest) {
                     Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Text(text = "Latest", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        Text(text = stringResource(R.string.latest_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                 }
             }

@@ -15,6 +15,8 @@
 
 package com.j.m3play
 
+import com.j.m3play.R
+
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.j.m3play.ui.theme.appBackdropSource
@@ -1133,7 +1135,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             label = {
                                                 if (!slimNav) {
-                                                    Text(text = "More", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(text = stringResource(R.string.more), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                         )
@@ -1146,7 +1148,7 @@ class MainActivity : ComponentActivity() {
                                             tonalElevation = 6.dp,
                                         ) {
                                             DropdownMenuItem(
-                                                text = { Text("Identify Music") },
+                                                text = { Text(stringResource(R.string.identify_music)) },
                                                 onClick = {
                                                     railMenuExpanded = false
                                                     navController.navigate(com.j.m3play.ui.screens.musicrecognition.MusicRecognitionRoute)
@@ -1164,7 +1166,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                             
                                             DropdownMenuItem(
-                                                text = { Text("Mood & Genres") },
+                                                text = { Text(stringResource(R.string.mood_and_genres)) },
                                                 onClick = {
                                                     railMenuExpanded = false
                                                     // FIX FOR MOOD & GENRES IN RAIL NAV
@@ -1187,7 +1189,7 @@ class MainActivity : ComponentActivity() {
                                             )
 
                                             DropdownMenuItem(
-                                                text = { Text("Shuffle") },
+                                                text = { Text(stringResource(R.string.shuffle)) },
                                                 onClick = {
                                                     railMenuExpanded = false
                                                     

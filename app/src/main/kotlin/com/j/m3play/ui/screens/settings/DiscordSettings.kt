@@ -532,7 +532,7 @@ fun RichPresence(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = "Rich Presence Preview",
+                    text = stringResource(R.string.rich_presence_preview),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -610,14 +610,14 @@ fun RichPresence(
                             onClick = { },
                             modifier = Modifier.weight(1f).height(36.dp),
                             contentPadding = PaddingValues(0.dp)
-                        ) { Text("Button 1", fontSize = 12.sp) }
+                        ) { Text(stringResource(R.string.button_1), fontSize = 12.sp) }
                     }
                     if (button2Enabled) {
                         OutlinedButton(
                             onClick = { },
                             modifier = Modifier.weight(1f).height(36.dp),
                             contentPadding = PaddingValues(0.dp)
-                        ) { Text("Button 2", fontSize = 12.sp) }
+                        ) { Text(stringResource(R.string.button_2), fontSize = 12.sp) }
                     }
                 }
             }
