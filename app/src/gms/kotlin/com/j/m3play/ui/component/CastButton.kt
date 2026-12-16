@@ -1,5 +1,7 @@
 package com.j.m3play.ui.component
 
+import com.j.m3play.playback.CastConnectionHandler
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -96,5 +98,32 @@ fun CastButton(
                 modifier = Modifier.size(22.dp),
             )
         }
+    }
+}
+
+fun openCastPicker(
+    menuState: MenuState,
+    castHandler: CastConnectionHandler?,
+) {
+    castHandler?.initialize()
+    castHandler?.refreshDiscovery()
+    menuState.show {
+        val isConnecting by (castHandler?.isConnecting ?: remember { mutableStateOf(false) }).collectAsStateWithLifecycle()
+        val isCasting by (castHandler?.isCasting ?: remember { mutableStateOf(false) }).collectAsStateWithLifecycle()
+        val availableRoutes by (castHandler?.availableRoutes ?: remember { mutableStateOf(emptyList()) }).collectAsStateWithLifecycle()
+        CastPickerSheet(
+            routes = availableRoutes,
+            isConnecting = isConnecting,
+            currentlyConnectedRoute = if (isCasting) castHandler?.selectedRoute else null,
+            onRouteSelected = { route ->
+                castHandler?.connectToRoute(route)
+                menuState.dismiss()
+            },
+            onDisconnect = {
+                castHandler?.disconnect()
+                menuState.dismiss()
+            },
+            onRefresh = { castHandler?.refreshDiscovery() },
+        )
     }
 }

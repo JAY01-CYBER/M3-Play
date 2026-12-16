@@ -15,6 +15,14 @@
 
 package com.j.m3play.ui.menu
 
+import com.j.m3play.ui.component.openCastPicker
+
+import com.j.m3play.ui.component.LocalMenuState
+
+import com.j.m3play.constants.EnableGoogleCastKey
+
+import com.j.m3play.BuildConfig
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -167,6 +175,10 @@ fun PlayerMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val menuState = LocalMenuState.current
+    val (enableGoogleCast) = rememberPreference(EnableGoogleCastKey, defaultValue = true)
+    val castHandler = playerConnection.service.castConnectionHandler
+    val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
     
     // Duplicate fix: Fetching queue state and current item index to avoid duplicates
@@ -446,7 +458,7 @@ fun PlayerMenu(
     ) {
         item {
             NewActionGrid(
-                actions = listOf(
+                actions = listOfNotNull(
                     NewAction(
                         icon = {
                             Icon(
@@ -546,7 +558,24 @@ fun PlayerMenu(
                             playerBottomSheetState.snapTo(playerBottomSheetState.collapsedBound)
                             navController.navigate("settings/music_together")
                         }
-                    )
+                    ),
+                    if (BuildConfig.CAST_AVAILABLE && enableGoogleCast) {
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(if (isCasting) R.drawable.cast_connected else R.drawable.cast),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = if (isCasting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            text = stringResource(if (isCasting) R.string.casting else R.string.cast_to),
+                            onClick = {
+                                onDismiss()
+                                openCastPicker(menuState, castHandler)
+                            },
+                        )
+                    } else null
                 ),
                 modifier = Modifier.padding(vertical = 4.dp)
             )

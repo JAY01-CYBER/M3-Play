@@ -13,3 +13,10 @@ fun CastButton(
 ) {
     // No-op: Cast not available without GMS
 }
+
+fun openCastPicker(
+    menuState: MenuState,
+    castHandler: com.j.m3play.playback.CastConnectionHandler?,
+) {
+    // No-op: Cast not available in non-GMS builds
+}
