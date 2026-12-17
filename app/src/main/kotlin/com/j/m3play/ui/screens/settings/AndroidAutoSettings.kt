@@ -8,11 +8,14 @@
 
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,9 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,7 +67,9 @@ import com.j.m3play.constants.AndroidAutoYouTubePlaylistsKey
 import com.j.m3play.constants.MediaSessionConstants
 import com.j.m3play.ui.component.IconButton
 import com.j.m3play.ui.component.Material3SettingsGroup
+import com.j.m3play.ui.component.Material3SettingsGroupedItemCard
 import com.j.m3play.ui.component.Material3SettingsItem
+import com.j.m3play.ui.component.Material3SettingsSectionTitle
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeTopBarSource
 import com.j.m3play.ui.utils.backToMain
@@ -145,11 +150,11 @@ fun AndroidAutoSettings(
 
     val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        val fromReal = from.index
-        val toReal = to.index
-        if (fromReal >= 0 && toReal >= 0 && fromReal < sections.size && toReal < sections.size) {
+        val fromIndex = sections.indexOfFirst { (section, _) -> section.id == from.key }
+        val toIndex = sections.indexOfFirst { (section, _) -> section.id == to.key }
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
             sections = sections.toMutableList().apply {
-                add(toReal, removeAt(fromReal))
+                add(toIndex, removeAt(fromIndex))
             }
             onSectionsChange(serializeSections(sections))
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -209,6 +214,8 @@ fun AndroidAutoSettings(
         )
     }
 
+    val playerInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
+
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -233,187 +240,205 @@ fun AndroidAutoSettings(
             )
         },
     ) { innerPadding ->
-        Column(
+        LazyColumn(
+            state = lazyListState,
             modifier = Modifier
                 .fillMaxSize()
                 .hazeTopBarSource(topBarHazeState)
-                .verticalScroll(rememberScrollState())
-                .padding(top = innerPadding.calculateTopPadding())
                 .windowInsetsPadding(
-                    LocalPlayerAwareWindowInsets.current.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                    ),
+                    LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal),
                 ),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding(),
+                bottom = playerInsets.calculateBottomPadding() + 24.dp,
+            ),
         ) {
-            // Visible sections
-            Material3SettingsGroup(
-                title = stringResource(R.string.android_auto_visible_sections),
-                items = listOf(
-                    Material3SettingsItem(
-                        title = {},
-                        description = { Text(stringResource(R.string.android_auto_reorder_hint)) },
-                        onClick = null,
-                    ),
-                ),
-            )
+            item(key = "header_visible_sections") {
+                Material3SettingsSectionTitle(
+                    title = stringResource(R.string.android_auto_visible_sections),
+                )
+            }
 
-            Spacer(Modifier.height(8.dp))
+            itemsIndexed(
+                items = sections,
+                key = { _, (section, _) -> section.id },
+            ) { index, (section, enabled) ->
+                ReorderableItem(reorderableState, key = section.id) { isDragging ->
+                    val isFirst = index == 0
+                    val isLast = index == sections.lastIndex
+                    val topCorner by animateDpAsState(
+                        targetValue = if (isDragging || isFirst) 32.dp else 8.dp,
+                        label = "aa_top_corner",
+                    )
+                    val bottomCorner by animateDpAsState(
+                        targetValue = if (isDragging || isLast) 32.dp else 8.dp,
+                        label = "aa_bottom_corner",
+                    )
+                    val dragElevation by animateDpAsState(
+                        targetValue = if (isDragging) 6.dp else 0.dp,
+                        label = "aa_drag_elevation",
+                    )
 
-            LazyColumn(
-                state = lazyListState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((sections.size * 80).dp),
-                userScrollEnabled = false,
-            ) {
-                items(sections, key = { (section, _) -> section.id }) { (section, enabled) ->
-                    ReorderableItem(reorderableState, key = section.id) {
-                        Material3SettingsGroup(
-                            items = listOf(
-                                Material3SettingsItem(
-                                    icon = painterResource(
-                                        when (section) {
-                                            AndroidAutoSection.LIKED -> R.drawable.favorite
-                                            AndroidAutoSection.SONGS -> R.drawable.music_note
-                                            AndroidAutoSection.ARTISTS -> R.drawable.artist
-                                            AndroidAutoSection.ALBUMS -> R.drawable.album
-                                            AndroidAutoSection.PLAYLISTS -> R.drawable.queue_music
-                                        },
-                                    ),
-                                    title = { Text(section.label()) },
-                                    trailingContent = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.drag_handle),
-                                                contentDescription = null,
-                                                modifier = Modifier
-                                                    .size(24.dp)
-                                                    .longPressDraggableHandle(
-                                                        onDragStarted = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        },
-                                                    ),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Switch(
-                                                checked = enabled,
-                                                onCheckedChange = { newValue ->
-                                                    sections = sections.map { (s, e) ->
-                                                        if (s == section) s to newValue else s to e
-                                                    }
-                                                    onSectionsChange(serializeSections(sections))
-                                                },
-                                                thumbContent = {
-                                                    Icon(
-                                                        painter = painterResource(
-                                                            if (enabled) R.drawable.check else R.drawable.close,
-                                                        ),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    },
-                                    onClick = {
-                                        sections = sections.map { (s, e) ->
-                                            if (s == section) s to !e else s to e
-                                        }
-                                        onSectionsChange(serializeSections(sections))
-                                    },
-                                ),
+                    Material3SettingsGroupedItemCard(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .padding(bottom = if (isLast) 0.dp else 4.dp),
+                        shape = RoundedCornerShape(
+                            topStart = topCorner,
+                            topEnd = topCorner,
+                            bottomStart = bottomCorner,
+                            bottomEnd = bottomCorner,
+                        ),
+                        elevation = dragElevation,
+                        item = Material3SettingsItem(
+                            icon = painterResource(
+                                when (section) {
+                                    AndroidAutoSection.LIKED -> R.drawable.favorite
+                                    AndroidAutoSection.SONGS -> R.drawable.music_note
+                                    AndroidAutoSection.ARTISTS -> R.drawable.artist
+                                    AndroidAutoSection.ALBUMS -> R.drawable.album
+                                    AndroidAutoSection.PLAYLISTS -> R.drawable.queue_music
+                                },
                             ),
-                        )
-                    }
+                            title = { Text(section.label()) },
+                            trailingContent = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.drag_handle),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .longPressDraggableHandle(
+                                                onDragStarted = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                            ),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Switch(
+                                        checked = enabled,
+                                        onCheckedChange = { newValue ->
+                                            sections = sections.map { (s, e) ->
+                                                if (s == section) s to newValue else s to e
+                                            }
+                                            onSectionsChange(serializeSections(sections))
+                                        },
+                                        thumbContent = {
+                                            Icon(
+                                                painter = painterResource(
+                                                    if (enabled) R.drawable.check else R.drawable.close,
+                                                ),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        },
+                                    )
+                                }
+                            },
+                            onClick = {
+                                sections = sections.map { (s, e) ->
+                                    if (s == section) s to !e else s to e
+                                }
+                                onSectionsChange(serializeSections(sections))
+                            },
+                        ),
+                    )
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            item(key = "hint_visible_sections") {
+                Text(
+                    text = stringResource(R.string.android_auto_reorder_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 4.dp),
+                )
+            }
 
-            // Quick-add destination playlist
-            Material3SettingsGroup(
-                title = stringResource(R.string.android_auto_target_playlist),
-                items = listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.playlist_add),
-                        title = { Text(stringResource(R.string.android_auto_target_playlist)) },
-                        description = { Text(playlistLabels(targetPlaylist)) },
-                        onClick = { showTargetPlaylistDialog = true },
+            item(key = "section_target_playlist") {
+                Spacer(Modifier.height(8.dp))
+                Material3SettingsGroup(
+                    title = stringResource(R.string.android_auto_target_playlist),
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.playlist_add),
+                            title = { Text(stringResource(R.string.android_auto_target_playlist)) },
+                            description = { Text(playlistLabels(targetPlaylist)) },
+                            onClick = { showTargetPlaylistDialog = true },
+                        ),
                     ),
-                ),
-            )
+                )
+            }
 
-            Spacer(Modifier.height(16.dp))
+            item(key = "section_mixes") {
+                Spacer(Modifier.height(8.dp))
+                Material3SettingsGroup(
+                    title = stringResource(R.string.mixes),
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.queue_music),
+                            title = { Text(stringResource(R.string.android_auto_youtube_playlists)) },
+                            description = { Text(stringResource(R.string.android_auto_youtube_playlists_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = youtubePlaylistsEnabled,
+                                    onCheckedChange = onYoutubePlaylistsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (youtubePlaylistsEnabled) R.drawable.check else R.drawable.close,
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onYoutubePlaylistsChange(!youtubePlaylistsEnabled) },
+                        ),
+                    ),
+                )
+            }
 
-            // YouTube playlists
-            Material3SettingsGroup(
-                title = stringResource(R.string.mixes),
-                items = listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.queue_music),
-                        title = { Text(stringResource(R.string.android_auto_youtube_playlists)) },
-                        description = { Text(stringResource(R.string.android_auto_youtube_playlists_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = youtubePlaylistsEnabled,
-                                onCheckedChange = onYoutubePlaylistsChange,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (youtubePlaylistsEnabled) R.drawable.check else R.drawable.close,
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+            item(key = "section_search") {
+                Spacer(Modifier.height(8.dp))
+                Material3SettingsGroup(
+                    title = stringResource(R.string.android_auto_search_options),
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.manage_search),
+                            title = { Text(stringResource(R.string.android_auto_search_local_songs_limit)) },
+                            description = {
+                                val limitValues = remember { listOf(10, 25, 50, 75, 100, 150, 200, -1) }
+                                val currentIdx = limitValues.indexOf(androidAutoSearchLocalLimit).let {
+                                    if (it >= 0) it else limitValues.indexOf(75)
+                                }
+                                Column {
+                                    Text(stringResource(R.string.android_auto_search_local_songs_limit_desc))
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = when (androidAutoSearchLocalLimit) {
+                                            -1 -> stringResource(R.string.unlimited)
+                                            else -> "$androidAutoSearchLocalLimit ${stringResource(R.string.songs)}"
+                                        },
                                     )
-                                },
-                            )
-                        },
-                        onClick = { onYoutubePlaylistsChange(!youtubePlaylistsEnabled) },
+                                    Slider(
+                                        value = currentIdx.toFloat(),
+                                        enabled = true,
+                                        onValueChange = {
+                                            val newValue = limitValues[it.roundToInt().coerceIn(0, limitValues.lastIndex)]
+                                            onAndroidAutoSearchLocalLimitChange(newValue)
+                                        },
+                                        steps = limitValues.size - 2,
+                                        valueRange = 0f..(limitValues.size - 1).toFloat(),
+                                    )
+                                }
+                            },
+                        ),
                     ),
-                ),
-            )
-
-            Spacer(Modifier.height(16.dp))
-
-            // Search options
-            Material3SettingsGroup(
-                title = stringResource(R.string.android_auto_search_options),
-                items = listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.manage_search),
-                        title = { Text(stringResource(R.string.android_auto_search_local_songs_limit)) },
-                        description = {
-                            val limitValues = remember { listOf(10, 25, 50, 75, 100, 150, 200, -1) }
-                            val currentIdx = limitValues.indexOf(androidAutoSearchLocalLimit).let {
-                                if (it >= 0) it else limitValues.indexOf(75)
-                            }
-                            Column {
-                                Text(stringResource(R.string.android_auto_search_local_songs_limit_desc))
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = when (androidAutoSearchLocalLimit) {
-                                        -1 -> stringResource(R.string.unlimited)
-                                        else -> "$androidAutoSearchLocalLimit ${stringResource(R.string.songs)}"
-                                    },
-                                )
-                                Slider(
-                                    value = currentIdx.toFloat(),
-                                    enabled = true,
-                                    onValueChange = {
-                                        val newValue = limitValues[it.roundToInt().coerceIn(0, limitValues.lastIndex)]
-                                        onAndroidAutoSearchLocalLimitChange(newValue)
-                                    },
-                                    steps = limitValues.size - 2,
-                                    valueRange = 0f..(limitValues.size - 1).toFloat(),
-                                )
-                            }
-                        },
-                    ),
-                ),
-            )
-
-            Spacer(Modifier.height(27.dp))
+                )
+            }
         }
     }
 }

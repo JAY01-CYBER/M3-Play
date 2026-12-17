@@ -155,3 +155,44 @@ data class Material3SettingsItem(
     val showChevron: Boolean = false,
     val onClick: (() -> Unit)? = null
 )
+
+@Composable
+fun Material3SettingsSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = SectionTitleGap),
+    )
+}
+
+@Composable
+fun Material3SettingsGroupedItemCard(
+    item: Material3SettingsItem,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+    elevation: androidx.compose.ui.unit.Dp = 0.dp,
+    useLowContrast: Boolean = false,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (!useLowContrast) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+        elevation = CardDefaults.cardElevation(elevation),
+    ) {
+        Material3SettingsItemRow(item = item)
+    }
+}
