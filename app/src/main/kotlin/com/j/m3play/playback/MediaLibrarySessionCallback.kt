@@ -8,6 +8,8 @@
 
 package com.j.m3play.playback
 
+import com.j.m3play.ui.utils.resize
+
 import kotlinx.coroutines.plus
 
 import android.content.ContentResolver
@@ -895,15 +897,17 @@ constructor(
         isPlayable: Boolean = true,
         isBrowsable: Boolean = false,
     ): MediaItem {
+        val hdUrl = song.thumbnailUrl?.resize(1080, 1080)
         val artworkBytes = try {
-            song.thumbnailUrl?.let { url ->
+            hdUrl?.let { url ->
                 context.imageLoader.enqueue(
                     ImageRequest.Builder(context)
                         .data(url)
                         .build(),
                 )
                 context.imageLoader.diskCache?.openSnapshot(url)?.use { snapshot ->
-                    snapshot.data.toFile().readBytes()
+                    val bytes = snapshot.data.toFile().readBytes()
+                    bytes.takeIf { it.isNotEmpty() && it.size <= 350_000 }
                 }
             }
         } catch (_: Exception) {
@@ -920,7 +924,12 @@ constructor(
                     .setTitle(song.title)
                     .setSubtitle(artistText)
                     .setArtist(artistText)
-                    .setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_ILLUSTRATION)
+                    .setArtworkUri(hdUrl?.toUri())
+                    .apply {
+                        if (artworkBytes != null) {
+                            setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                        }
+                    }
                     .setIsPlayable(isPlayable)
                     .setIsBrowsable(isBrowsable)
                     .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)

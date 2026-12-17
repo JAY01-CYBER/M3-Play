@@ -2,11 +2,22 @@ package com.j.m3play.playback
 
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.DeviceInfo
 import androidx.media3.common.FlagSet
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +41,7 @@ class CastSessionPlayer(
 
     private val listenerWrappers = ConcurrentHashMap<Player.Listener, Player.Listener>()
     private var observeJob: Job? = null
+    private var deviceNameWatchJob: Job? = null
     private var positionWatchJob: Job? = null
 
     private val isCasting: Boolean
@@ -55,45 +67,13 @@ class CastSessionPlayer(
         val volume: Float,
     )
 
+    /**
+     * Explicit Player.Listener forwarding (avoids Kotlin `by delegate` bug KT-18324
+     * where Java interface default methods like onTimelineChanged are silently dropped).
+     */
     private inner class CastFilteredListener(
         private val delegate: Player.Listener,
-    ) : Player.Listener by delegate {
-
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            if (!isCasting) delegate.onPlaybackStateChanged(playbackState)
-        }
-
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!isCasting) delegate.onPlayWhenReadyChanged(playWhenReady, reason)
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isCasting) delegate.onIsPlayingChanged(isPlaying)
-        }
-
-        override fun onIsLoadingChanged(isLoading: Boolean) {
-            if (!isCasting) delegate.onIsLoadingChanged(isLoading)
-        }
-
-        override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
-            if (!isCasting) delegate.onDeviceInfoChanged(deviceInfo)
-        }
-
-        override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
-            if (!isCasting) delegate.onDeviceVolumeChanged(volume, muted)
-        }
-
-        override fun onPositionDiscontinuity(
-            oldPosition: Player.PositionInfo,
-            newPosition: Player.PositionInfo,
-            reason: Int,
-        ) {
-            if (!isCasting) delegate.onPositionDiscontinuity(oldPosition, newPosition, reason)
-        }
-
-        override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
-            delegate.onAvailableCommandsChanged(this@CastSessionPlayer.availableCommands)
-        }
+    ) : Player.Listener {
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (!isCasting) {
@@ -111,6 +91,138 @@ class CastSessionPlayer(
             if (filtered.size() > 0) {
                 delegate.onEvents(this@CastSessionPlayer, Player.Events(filtered))
             }
+        }
+
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            delegate.onTimelineChanged(timeline, reason)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            delegate.onMediaItemTransition(mediaItem, reason)
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            delegate.onTracksChanged(tracks)
+        }
+
+        override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
+            delegate.onMediaMetadataChanged(mediaMetadata)
+        }
+
+        override fun onPlaylistMetadataChanged(mediaMetadata: MediaMetadata) {
+            delegate.onPlaylistMetadataChanged(mediaMetadata)
+        }
+
+        override fun onIsLoadingChanged(isLoading: Boolean) {
+            if (!isCasting) delegate.onIsLoadingChanged(isLoading)
+        }
+
+        override fun onAvailableCommandsChanged(availableCommands: Player.Commands) {
+            delegate.onAvailableCommandsChanged(this@CastSessionPlayer.availableCommands)
+        }
+
+        override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+            delegate.onTrackSelectionParametersChanged(parameters)
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (!isCasting) delegate.onPlaybackStateChanged(playbackState)
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!isCasting) delegate.onPlayWhenReadyChanged(playWhenReady, reason)
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            if (!isCasting) delegate.onPlaybackSuppressionReasonChanged(playbackSuppressionReason)
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isCasting) delegate.onIsPlayingChanged(isPlaying)
+        }
+
+        override fun onRepeatModeChanged(repeatMode: Int) {
+            delegate.onRepeatModeChanged(repeatMode)
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            delegate.onShuffleModeEnabledChanged(shuffleModeEnabled)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (!isCasting) delegate.onPlayerError(error)
+        }
+
+        override fun onPlayerErrorChanged(error: PlaybackException?) {
+            if (!isCasting) delegate.onPlayerErrorChanged(error)
+        }
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (!isCasting) delegate.onPositionDiscontinuity(oldPosition, newPosition, reason)
+        }
+
+        override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+            delegate.onPlaybackParametersChanged(playbackParameters)
+        }
+
+        override fun onSeekBackIncrementChanged(seekBackIncrementMs: Long) {
+            delegate.onSeekBackIncrementChanged(seekBackIncrementMs)
+        }
+
+        override fun onSeekForwardIncrementChanged(seekForwardIncrementMs: Long) {
+            delegate.onSeekForwardIncrementChanged(seekForwardIncrementMs)
+        }
+
+        override fun onMaxSeekToPreviousPositionChanged(maxSeekToPreviousPositionMs: Long) {
+            delegate.onMaxSeekToPreviousPositionChanged(maxSeekToPreviousPositionMs)
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            delegate.onAudioSessionIdChanged(audioSessionId)
+        }
+
+        override fun onAudioAttributesChanged(audioAttributes: AudioAttributes) {
+            delegate.onAudioAttributesChanged(audioAttributes)
+        }
+
+        override fun onVolumeChanged(volume: Float) {
+            if (!isCasting) delegate.onVolumeChanged(volume)
+        }
+
+        override fun onSkipSilenceEnabledChanged(skipSilenceEnabled: Boolean) {
+            delegate.onSkipSilenceEnabledChanged(skipSilenceEnabled)
+        }
+
+        override fun onDeviceInfoChanged(deviceInfo: DeviceInfo) {
+            if (!isCasting) delegate.onDeviceInfoChanged(deviceInfo)
+        }
+
+        override fun onDeviceVolumeChanged(volume: Int, muted: Boolean) {
+            if (!isCasting) delegate.onDeviceVolumeChanged(volume, muted)
+        }
+
+        override fun onVideoSizeChanged(videoSize: VideoSize) {
+            delegate.onVideoSizeChanged(videoSize)
+        }
+
+        override fun onSurfaceSizeChanged(width: Int, height: Int) {
+            delegate.onSurfaceSizeChanged(width, height)
+        }
+
+        override fun onRenderedFirstFrame() {
+            delegate.onRenderedFirstFrame()
+        }
+
+        override fun onCues(cueGroup: CueGroup) {
+            delegate.onCues(cueGroup)
+        }
+
+        override fun onMetadata(metadata: Metadata) {
+            delegate.onMetadata(metadata)
         }
     }
 
@@ -140,14 +252,15 @@ class CastSessionPlayer(
                 syncFromCastState()
             }
         }
-        positionWatchJob?.cancel()
-        positionWatchJob = scope.launch(Dispatchers.Main) {
+        deviceNameWatchJob?.cancel()
+        deviceNameWatchJob = scope.launch(Dispatchers.Main) {
             castHandler.castDeviceName.collect {
                 syncFromCastState()
             }
         }
-        // Also snap lock screen seekbar if Cast jumps externally (e.g. Google Home / TV remote)
-        scope.launch(Dispatchers.Main) {
+        // Snap lock screen seekbar if Cast jumps externally (e.g. Google Home / TV remote)
+        positionWatchJob?.cancel()
+        positionWatchJob = scope.launch(Dispatchers.Main) {
             castHandler.castPosition.collect { pos ->
                 if (!isCasting) return@collect
                 val now = SystemClock.elapsedRealtime()
@@ -166,6 +279,8 @@ class CastSessionPlayer(
     fun detach() {
         observeJob?.cancel()
         observeJob = null
+        deviceNameWatchJob?.cancel()
+        deviceNameWatchJob = null
         positionWatchJob?.cancel()
         positionWatchJob = null
         listenerWrappers.values.forEach { localPlayer.removeListener(it) }
@@ -511,6 +626,9 @@ class CastSessionPlayer(
             Player.EVENT_DEVICE_INFO_CHANGED,
             Player.EVENT_DEVICE_VOLUME_CHANGED,
             Player.EVENT_POSITION_DISCONTINUITY,
+            Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED,
+            Player.EVENT_PLAYER_ERROR,
+            Player.EVENT_VOLUME_CHANGED,
         )
     }
 }

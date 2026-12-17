@@ -1297,8 +1297,8 @@ class MusicService :
                         .loadBitmap(android.net.Uri.parse(artworkUrl))
                         .get(1500L, java.util.concurrent.TimeUnit.MILLISECONDS)
                     val binderSafeBitmap =
-                        if (bitmap.width > 640 || bitmap.height > 640) {
-                            val scale = minOf(640f / bitmap.width, 640f / bitmap.height)
+                        if (bitmap.width > 1080 || bitmap.height > 1080) {
+                            val scale = minOf(1080f / bitmap.width, 1080f / bitmap.height)
                             android.graphics.Bitmap.createScaledBitmap(
                                 bitmap,
                                 (bitmap.width * scale).toInt().coerceAtLeast(1),
@@ -1309,9 +1309,9 @@ class MusicService :
                             bitmap
                         }
                     val output = java.io.ByteArrayOutputStream()
-                    binderSafeBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, output)
+                    binderSafeBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
                     val artworkBytes = output.toByteArray()
-                    if (artworkBytes.isNotEmpty()) {
+                    if (artworkBytes.isNotEmpty() && artworkBytes.size <= 350_000) {
                         val metadata = currentItem.mediaMetadata.buildUpon()
                             .setArtworkUri(android.net.Uri.parse(artworkUrl))
                             .setArtworkData(

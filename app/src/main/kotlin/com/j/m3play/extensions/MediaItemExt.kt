@@ -15,6 +15,8 @@
 
 package com.j.m3play.extensions
 
+import com.j.m3play.ui.utils.resize
+
 import android.os.Bundle
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
@@ -31,8 +33,9 @@ const val ExtraIsMusicVideo = "com.j.m3play.extra.IS_MUSIC_VIDEO"
 val MediaItem.metadata: MediaMetadata?
     get() = localConfiguration?.tag as? MediaMetadata
 
-fun Song.toMediaItem() =
-    MediaItem
+fun Song.toMediaItem(): MediaItem {
+    val hdArtworkUrl = song.thumbnailUrl?.resize(1080, 1080)
+    return MediaItem
         .Builder()
         .setMediaId(song.id)
         .setUri(song.id)
@@ -44,23 +47,26 @@ fun Song.toMediaItem() =
                 .setTitle(song.title)
                 .setSubtitle(artists.joinToString { it.name })
                 .setArtist(artists.joinToString { it.name })
-                .setArtworkUri(song.thumbnailUrl?.toUri())
+                .setArtworkUri(hdArtworkUrl?.toUri())
                 .setAlbumTitle(song.albumName)
-                .setAlbumArtist(artists.firstOrNull()?.name)
-                .setDisplayTitle(song.title)
-                .setIsBrowsable(false)
-                .setIsPlayable(true)
                 .setAlbumArtist(artists.firstOrNull()?.name)
                 .setDisplayTitle(song.title)
                 .setMediaType(MEDIA_TYPE_MUSIC)
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
-                .setExtras(Bundle().apply { putBoolean(ExtraIsMusicVideo, false) })
+                .setExtras(
+                    Bundle().apply {
+                        putBoolean(ExtraIsMusicVideo, false)
+                        hdArtworkUrl?.let { putString("artwork_uri", it) }
+                    },
+                )
                 .build(),
         ).build()
+}
 
-fun SongItem.toMediaItem() =
-    MediaItem
+fun SongItem.toMediaItem(): MediaItem {
+    val hdArtworkUrl = thumbnail.resize(1080, 1080)
+    return MediaItem
         .Builder()
         .setMediaId(id)
         .setUri(id)
@@ -72,23 +78,26 @@ fun SongItem.toMediaItem() =
                 .setTitle(title)
                 .setSubtitle(artists.joinToString { it.name })
                 .setArtist(artists.joinToString { it.name })
-                .setArtworkUri(thumbnail.toUri())
+                .setArtworkUri(hdArtworkUrl.toUri())
                 .setAlbumTitle(album?.name)
-                .setAlbumArtist(artists.firstOrNull()?.name)
-                .setDisplayTitle(title)
-                .setIsBrowsable(false)
-                .setIsPlayable(true)
                 .setAlbumArtist(artists.firstOrNull()?.name)
                 .setDisplayTitle(title)
                 .setMediaType(MEDIA_TYPE_MUSIC)
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
-                .setExtras(Bundle().apply { putBoolean(ExtraIsMusicVideo, isMusicVideo()) })
+                .setExtras(
+                    Bundle().apply {
+                        putBoolean(ExtraIsMusicVideo, isMusicVideo())
+                        putString("artwork_uri", hdArtworkUrl)
+                    },
+                )
                 .build(),
         ).build()
+}
 
-fun MediaMetadata.toMediaItem() =
-    MediaItem
+fun MediaMetadata.toMediaItem(): MediaItem {
+    val hdArtworkUrl = thumbnailUrl?.resize(1080, 1080)
+    return MediaItem
         .Builder()
         .setMediaId(id)
         .setUri(id)
@@ -100,20 +109,22 @@ fun MediaMetadata.toMediaItem() =
                 .setTitle(title)
                 .setSubtitle(artists.joinToString { it.name })
                 .setArtist(artists.joinToString { it.name })
-                .setArtworkUri(thumbnailUrl?.toUri())
+                .setArtworkUri(hdArtworkUrl?.toUri())
                 .setAlbumTitle(album?.title)
-                .setAlbumArtist(artists.firstOrNull()?.name)
-                .setDisplayTitle(title)
-                .setIsBrowsable(false)
-                .setIsPlayable(true)
                 .setAlbumArtist(artists.firstOrNull()?.name)
                 .setDisplayTitle(title)
                 .setMediaType(MEDIA_TYPE_MUSIC)
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
-                .setExtras(Bundle().apply { putBoolean(ExtraIsMusicVideo, false) })
+                .setExtras(
+                    Bundle().apply {
+                        putBoolean(ExtraIsMusicVideo, false)
+                        hdArtworkUrl?.let { putString("artwork_uri", it) }
+                    },
+                )
                 .build(),
         ).build()
+}
 
 private fun SongItem.isMusicVideo(): Boolean {
     val musicVideoType = endpoint?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType
