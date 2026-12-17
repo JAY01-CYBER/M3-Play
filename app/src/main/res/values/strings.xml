@@ -1023,4 +1023,7 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="connected">Connected</string>
     <string name="disconnect">Disconnect</string>
     <string name="no_cast_devices_found">No Cast devices found</string>
+    <string name="cast_local_network_title">Local network access needed</string>
+    <string name="cast_local_network_allow">Allow</string>
+    <string name="cast_android17_restart_hint">If no devices appear right after granting permission, restart the app and try again.</string>
 </resources>

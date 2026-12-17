@@ -423,6 +423,7 @@ class MusicService :
 
     lateinit var player: ExoPlayer
     var castConnectionHandler: CastConnectionHandler? = null
+    private var castSessionPlayer: CastSessionPlayer? = null
     private lateinit var mediaSession: MediaLibrarySession
 
     private var isAudioEffectSessionOpened = false
@@ -647,7 +648,11 @@ class MusicService :
         )
         ensureScopesActive()
         if (com.j.m3play.BuildConfig.CAST_AVAILABLE) {
-            castConnectionHandler = CastConnectionHandler(this, scope, this).apply { initialize() }
+            castConnectionHandler = CastConnectionHandler(this, scope, this).apply {
+                if (com.j.m3play.ui.screens.settings.hasLocalNetworkAccess(this@MusicService)) {
+                    initialize()
+                }
+            }
         }
 
         ensureForegroundChannelExists()
@@ -793,9 +798,16 @@ class MusicService :
                 }
             }
         }
+        val sessionPlayer: Player =
+            castConnectionHandler?.let { handler ->
+                CastSessionPlayer(player, handler).also {
+                    castSessionPlayer = it
+                    it.observeCastState(scope)
+                }
+            } ?: player
         mediaSession =
             MediaLibrarySession
-                .Builder(this, player, mediaLibrarySessionCallback)
+                .Builder(this, sessionPlayer, mediaLibrarySessionCallback)
                 .setSessionActivity(
                     PendingIntent.getActivity(
                         this,
@@ -5123,6 +5135,10 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        try {
+            castSessionPlayer?.detach()
+            castSessionPlayer = null
+        } catch (_: Exception) {}
         try {
             castConnectionHandler?.release()
             castConnectionHandler = null

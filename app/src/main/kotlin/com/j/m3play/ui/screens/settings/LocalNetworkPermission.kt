@@ -8,6 +8,7 @@
 
 package com.j.m3play.ui.screens.settings
 
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
@@ -22,11 +23,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import com.j.m3play.R
 
-/** Android 17 requires explicit consent before Music Together accesses the local network. */
+internal const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+
+internal fun hasLocalNetworkAccess(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 37 ||
+        ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED
+
+/** Android 17 requires explicit consent before local-network features (Music Together, Cast) access LAN devices. */
 @Composable
 internal fun rememberLocalNetworkAccess(): (() -> Unit) -> Unit {
     val context = LocalContext.current
-    val permission = "android.permission.ACCESS_LOCAL_NETWORK"
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pending
@@ -35,10 +41,10 @@ internal fun rememberLocalNetworkAccess(): (() -> Unit) -> Unit {
         else Toast.makeText(context, R.string.local_network_permission_required, Toast.LENGTH_LONG).show()
     }
     return { action ->
-        if (Build.VERSION.SDK_INT < 37 || ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) action()
+        if (hasLocalNetworkAccess(context)) action()
         else if (pending == null) {
             pending = action
-            launcher.launch(permission)
+            launcher.launch(LOCAL_NETWORK_PERMISSION)
         }
     }
 }
