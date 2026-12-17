@@ -14,6 +14,7 @@
  */
 
 package com.j.m3play
+import coil3.memory.MemoryCache
 
 import com.j.m3play.R
 
@@ -310,6 +311,12 @@ class App : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(this)
             .crossfade(true)
             .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            .memoryCache {
+                MemoryCache
+                    .Builder()
+                    .maxSizePercent(context, 0.15)
+                    .build()
+            }
             .diskCache(diskCache)
             .diskCachePolicy(imageCacheConfig.policy)
             .build()

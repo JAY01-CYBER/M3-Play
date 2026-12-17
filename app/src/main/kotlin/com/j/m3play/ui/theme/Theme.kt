@@ -350,6 +350,19 @@ private fun m3Scheme(
     }
 }
 
+fun paletteStylePreviewColors(
+    seedColor: Color,
+    isDark: Boolean,
+    paletteStyle: ThemePaletteStyle,
+): List<Color> {
+    val scheme = m3Scheme(seedColor, isDark, 0.0, paletteStyle)
+    return listOf(
+        scheme.primary.toComposeColor(),
+        scheme.secondary.toComposeColor(),
+        scheme.tertiary.toComposeColor(),
+    )
+}
+
 private fun Int.toComposeColor(): Color = Color(this.toLong() and 0xFFFFFFFFL)
 
 fun Bitmap.extractThemeColor(): Color {
