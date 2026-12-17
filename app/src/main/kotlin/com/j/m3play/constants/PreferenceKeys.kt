@@ -28,6 +28,19 @@ import java.time.ZoneOffset
 
 val DynamicThemeKey = booleanPreferencesKey("dynamicTheme")
 val CustomThemeColorKey = stringPreferencesKey("customThemeColor")
+val ThemePaletteStyleKey = stringPreferencesKey("themePaletteStyle")
+
+enum class ThemePaletteStyle(val displayName: String) {
+    EXPRESSIVE("Expressive"),
+    TONAL_SPOT("Tonal Spot"),
+    VIBRANT("Vibrant"),
+    NEUTRAL("Neutral"),
+    MONOCHROME("Monochrome"),
+    FIDELITY("Fidelity"),
+    CONTENT("Content"),
+    RAINBOW("Rainbow"),
+    FRUIT_SALAD("Fruit Salad"),
+}
 val RandomThemeOnStartupKey = booleanPreferencesKey("randomThemeOnStartup")
 val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
 val DarkModeKey = stringPreferencesKey("darkMode")
