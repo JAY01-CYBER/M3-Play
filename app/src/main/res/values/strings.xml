@@ -1054,7 +1054,7 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="update_confirm_title">Download update</string>
     <string name="update_confirm_desc">M3Play %1$s is available for your device (%2$s). Download it now?</string>
     <string name="update_failed_title">Update download failed</string>
-    <string name="update_failed_notification_text">Couldn't download M3Play %s. Tap to retry.</string>
+    <string name="update_failed_notification_text">Could not download M3Play %s. Tap to retry.</string>
     <string name="update_install_permission_title">Allow app installs</string>
     <string name="update_install_permission_desc">To install the downloaded update, allow M3Play to install unknown apps in Settings.</string>
     <string name="update_open_settings">Open Settings</string>
