@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.screens.settings.AndroidAutoSettings
+
 import android.net.Uri
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -364,6 +366,9 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable("settings/lyrics") {
         LyricsSettings(navController, scrollBehavior)
+    }
+    composable("settings/android_auto") {
+        AndroidAutoSettings(navController)
     }
     composable("settings/content") {
         ContentSettings(navController, scrollBehavior)

@@ -19,6 +19,12 @@
 
 package com.j.m3play.playback
 
+import com.j.m3play.constants.MediaSessionConstants.CommandAddToTargetPlaylist
+
+import com.j.m3play.constants.MediaSessionConstants
+
+import com.j.m3play.constants.AndroidAutoTargetPlaylistKey
+
 import android.app.PendingIntent
 import android.app.ActivityManager
 import android.content.ComponentName
@@ -755,9 +761,11 @@ class MusicService :
         setupAudioFocusRequest()
 
         mediaLibrarySessionCallback.apply {
+            service = this@MusicService
             toggleLike = ::toggleLike
             toggleStartRadio = ::toggleStartRadio
             toggleLibrary = ::toggleLibrary
+            addToTargetPlaylist = ::addToTargetPlaylist
             resumePlayback = {
                 if (player.mediaItemCount > 0) {
                     val items = List(player.mediaItemCount) { idx -> player.getMediaItemAt(idx) }
@@ -1731,6 +1739,13 @@ class MusicService :
                     )
                     .setIconResId(if (isInLibrary == true) R.drawable.library_add_check else R.drawable.library_add)
                     .setSessionCommand(CommandToggleLibrary)
+                    .setEnabled(currentSong.value != null)
+                    .build(),
+                CommandButton
+                    .Builder()
+                    .setDisplayName(getString(R.string.android_auto_target_playlist))
+                    .setIconResId(R.drawable.playlist_add)
+                    .setSessionCommand(CommandAddToTargetPlaylist)
                     .setEnabled(currentSong.value != null)
                     .build(),
             )
@@ -3504,6 +3519,40 @@ class MusicService :
         }.getOrNull()
     }
 
+    fun adoptQueue(queue: Queue, title: String? = null, initialQueueSize: Int = 0) {
+        currentQueue = queue
+        queueTitle = title
+    }
+
+    fun addToTargetPlaylist() {
+        scope.launch {
+            val song = currentSong.value ?: return@launch
+            val targetPlaylistId = dataStore.get(
+                AndroidAutoTargetPlaylistKey,
+                MediaSessionConstants.TARGET_PLAYLIST_AUTO,
+            )
+
+            if (targetPlaylistId == MediaSessionConstants.TARGET_PLAYLIST_AUTO) {
+                withContext(Dispatchers.Main) {
+                    Toast
+                        .makeText(
+                            this@MusicService,
+                            getString(R.string.android_auto_target_playlist_not_set),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
+                return@launch
+            }
+
+            val targetPlaylist = database.playlist(targetPlaylistId).first()
+            if (targetPlaylist != null) {
+                database.query {
+                    addSongToPlaylist(targetPlaylist, listOf(song.id))
+                }
+            }
+        }
+    }
+
     private fun toggleLibrary() {
         database.query {
             currentSong.value?.let {
@@ -5206,6 +5255,9 @@ class MusicService :
             }
         } catch (_: Exception) {}
         try {
+            mediaLibrarySessionCallback.release()
+        } catch (_: Exception) {}
+        try {
             mediaSession.release()
         } catch (_: Exception) {}
         try {
@@ -5387,6 +5439,9 @@ class MusicService :
         const val ARTIST = "artist"
         const val ALBUM = "album"
         const val PLAYLIST = "playlist"
+        const val YOUTUBE_PLAYLIST = "youtube_playlist"
+        const val SHUFFLE_ACTION = "shuffle"
+        const val SEARCH = "search"
 
         const val CHANNEL_ID = "music_playback_channel_v2"
         const val NOTIFICATION_ID = 888

@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.runtime.remember
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -31,6 +33,15 @@ fun buildSettingsGroups(
     context: Context,
     resetSearch: () -> Unit,
 ): List<SettingsGroup> = buildList {
+    val hasAndroidAuto = remember(context) {
+        try {
+            context.packageManager.getPackageInfo("com.google.android.projection.gearhead", 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
 
     add(
         SettingsGroup(
@@ -51,7 +62,7 @@ fun buildSettingsGroups(
     add(
         SettingsGroup(
             title = stringResource(R.string.settings_section_player_content),
-            items = listOf(
+            items = listOfNotNull(
                 SettingsItem(
                     icon = painterResource(R.drawable.play),
                     title = stringResource(R.string.player_and_audio),
@@ -76,6 +87,18 @@ fun buildSettingsGroups(
                     keywords = listOf("language", "content", "region", "country", "explicit", "home", "quick picks"),
                     onClick = { resetSearch(); navController.navigate("settings/content") },
                 ),
+                if (hasAndroidAuto) {
+                    SettingsItem(
+                        icon = painterResource(R.drawable.ic_android_auto),
+                        title = stringResource(R.string.android_auto),
+                        subtitle = "Sections, quick-add playlist & search",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        keywords = listOf("android auto", "car", "automotive", "driving", "voice", "search", "playlist", "mixes"),
+                        onClick = { resetSearch(); navController.navigate("settings/android_auto") },
+                    )
+                } else {
+                    null
+                },
                 SettingsItem(
                     icon = painterResource(R.drawable.wifi_proxy),
                     title = stringResource(R.string.proxy),
