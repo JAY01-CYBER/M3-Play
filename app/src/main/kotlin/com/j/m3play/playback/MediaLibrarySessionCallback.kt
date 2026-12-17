@@ -66,10 +66,10 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.withContext
-import moe.koiverse.archivetune.innertube.YouTube
-import moe.koiverse.archivetune.innertube.models.PlaylistItem
-import moe.koiverse.archivetune.innertube.models.SongItem
-import moe.koiverse.archivetune.innertube.pages.HomePage
+import com.j.m3play.innertube.YouTube
+import com.j.m3play.innertube.models.PlaylistItem
+import com.j.m3play.innertube.models.SongItem
+import com.j.m3play.innertube.pages.HomePage
 import javax.inject.Inject
 
 class MediaLibrarySessionCallback
