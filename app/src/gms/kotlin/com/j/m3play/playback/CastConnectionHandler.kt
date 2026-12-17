@@ -217,7 +217,9 @@ class CastConnectionHandler(
                     }
                     if (itemsToAdd.isNotEmpty()) {
                         withContext(Dispatchers.Main) {
-                            client.queueAppendItem(itemsToAdd.first(), null)
+                            itemsToAdd.forEach { item ->
+                                client.queueAppendItem(item, null)
+                            }
                         }
                     }
                 }

@@ -3811,7 +3811,9 @@ class MusicService :
             ?: player.currentMediaItem?.mediaId
     )
 
-    crossfadeAudio?.onMediaItemTransition(mediaItem, reason)
+    if (castConnectionHandler?.isCasting?.value != true) {
+        crossfadeAudio?.onMediaItemTransition(mediaItem, reason)
+    }
     val currentIndex = player.currentMediaItemIndex
     val queue = player.mediaItems.mapNotNull { it.metadata }
     if (queue.isNotEmpty()) {

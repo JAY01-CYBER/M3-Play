@@ -64,6 +64,7 @@ import com.j.m3play.constants.AndroidAutoSearchLocalLimitKey
 import com.j.m3play.constants.AndroidAutoSectionsOrderKey
 import com.j.m3play.constants.AndroidAutoTargetPlaylistKey
 import com.j.m3play.constants.AndroidAutoYouTubePlaylistsKey
+import com.j.m3play.constants.AutoRadioQueueKey
 import com.j.m3play.constants.MediaSessionConstants
 import com.j.m3play.ui.component.IconButton
 import com.j.m3play.ui.component.Material3SettingsGroup
@@ -127,6 +128,11 @@ fun AndroidAutoSettings(
     val (youtubePlaylistsEnabled, onYoutubePlaylistsChange) = rememberPreference(
         key = AndroidAutoYouTubePlaylistsKey,
         defaultValue = false,
+    )
+
+    val (autoRadioQueueEnabled, onAutoRadioQueueChange) = rememberPreference(
+        key = AutoRadioQueueKey,
+        defaultValue = true,
     )
 
     val (sectionsRaw, onSectionsChange) = rememberPreference(
@@ -406,6 +412,27 @@ fun AndroidAutoSettings(
                 Material3SettingsGroup(
                     title = stringResource(R.string.android_auto_search_options),
                     items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.radio),
+                            title = { Text(stringResource(R.string.android_auto_auto_radio_queue)) },
+                            description = { Text(stringResource(R.string.android_auto_auto_radio_queue_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = autoRadioQueueEnabled,
+                                    onCheckedChange = onAutoRadioQueueChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (autoRadioQueueEnabled) R.drawable.check else R.drawable.close,
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onAutoRadioQueueChange(!autoRadioQueueEnabled) },
+                        ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.manage_search),
                             title = { Text(stringResource(R.string.android_auto_search_local_songs_limit)) },

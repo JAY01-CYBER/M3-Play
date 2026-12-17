@@ -1038,4 +1038,6 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="android_auto_youtube_playlists">Show YouTube suggested playlists</string>
     <string name="android_auto_youtube_playlists_desc">Show YouTube Music recommended playlists in the playlists section while browsing with Android Auto</string>
     <string name="mixes">Mixes</string>
+    <string name="android_auto_auto_radio_queue">Auto-start radio queue</string>
+    <string name="android_auto_auto_radio_queue_desc">Automatically load a YouTube Music radio queue when playing a track from Android Auto or voice search</string>
 </resources>
