@@ -167,15 +167,13 @@ fun AppearanceSettings(
     }
 
     if (showPaletteStyleDialog) {
-        PaletteStylePickerDialog(
-            current = paletteStyle,
-            seedColor = previewSeedColor,
-            isDark = useDarkTheme,
+        EnumDialog(
             onDismiss = { showPaletteStyleDialog = false },
-            onSelect = {
-                onPaletteStyleChange(it)
-                showPaletteStyleDialog = false
-            },
+            onSelect = { onPaletteStyleChange(it); showPaletteStyleDialog = false },
+            title = "Palette style",
+            current = paletteStyle,
+            values = ThemePaletteStyle.entries,
+            valueText = { it.displayName },
         )
     }
 
@@ -642,149 +640,4 @@ private fun playerBackgroundStyleDescription(style: PlayerBackgroundStyle): Stri
     PlayerBackgroundStyle.GLOW_ANIMATED -> "Slowly drifting multi-point color glow"
     PlayerBackgroundStyle.LIVE_MESH -> "Saturated rotating fluid artwork mesh"
     PlayerBackgroundStyle.LIQUID_GLASS -> "Translucent refractive glass backdrop"
-}
-
-
-private fun ThemePaletteStyle.subtitle(): String = when (this) {
-    ThemePaletteStyle.EXPRESSIVE -> "Playful & dynamic"
-    ThemePaletteStyle.TONAL_SPOT -> "Calm & balanced (default)"
-    ThemePaletteStyle.VIBRANT -> "Bold & saturated"
-    ThemePaletteStyle.NEUTRAL -> "Muted with a subtle tint"
-    ThemePaletteStyle.MONOCHROME -> "Clean grayscale tones"
-    ThemePaletteStyle.FIDELITY -> "Closest to seed color"
-    ThemePaletteStyle.CONTENT -> "Matched for album art"
-    ThemePaletteStyle.RAINBOW -> "Bright multi-hue mix"
-    ThemePaletteStyle.FRUIT_SALAD -> "Distinct contrasting hues"
-}
-
-@Composable
-private fun PaletteSwatchCircle(
-    colors: List<Color>,
-    isSelected: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val primary = colors.getOrElse(0) { MaterialTheme.colorScheme.primary }
-    val secondary = colors.getOrElse(1) { MaterialTheme.colorScheme.secondary }
-    val tertiary = colors.getOrElse(2) { MaterialTheme.colorScheme.tertiary }
-    val ringColor = if (isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant
-    }
-
-    Box(
-        modifier = modifier
-            .size(38.dp)
-            .border(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = ringColor,
-                shape = CircleShape,
-            )
-            .padding(if (isSelected) 3.dp else 0.dp)
-            .clip(CircleShape),
-    ) {
-        Canvas(modifier = Modifier.size(38.dp)) {
-            drawArc(
-                color = primary,
-                startAngle = 180f,
-                sweepAngle = 180f,
-                useCenter = true,
-            )
-            drawArc(
-                color = tertiary,
-                startAngle = 0f,
-                sweepAngle = 90f,
-                useCenter = true,
-            )
-            drawArc(
-                color = secondary,
-                startAngle = 90f,
-                sweepAngle = 90f,
-                useCenter = true,
-            )
-        }
-    }
-}
-
-@Composable
-private fun PaletteStylePickerDialog(
-    current: ThemePaletteStyle,
-    seedColor: Color,
-    isDark: Boolean,
-    onDismiss: () -> Unit,
-    onSelect: (ThemePaletteStyle) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Palette style") },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                ThemePaletteStyle.entries.forEach { style ->
-                    val isSelected = style == current
-                    val swatchColors = remember(seedColor, isDark, style) {
-                        paletteStylePreviewColors(seedColor, isDark, style)
-                    }
-                    Surface(
-                        onClick = { onSelect(style) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                        } else {
-                            Color.Transparent
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PaletteSwatchCircle(
-                                colors = swatchColors,
-                                isSelected = isSelected,
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.displayName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = style.subtitle(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (isSelected) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    painter = painterResource(R.drawable.check),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        },
-    )
 }

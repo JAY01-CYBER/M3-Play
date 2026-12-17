@@ -17,6 +17,7 @@
  */
 
 package com.j.m3play.ui.screens
+import com.j.m3play.ui.screens.settings.DonationScreen
 
 import com.j.m3play.ui.screens.settings.AndroidAutoSettings
 
@@ -417,6 +418,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
     composable("settings/about") {
         AboutScreen(navController, scrollBehavior)
+    }
+    composable("settings/donate") {
+        DonationScreen(navController, scrollBehavior)
     }
     composable("settings/po_token") {
         PoTokenScreen(navController, scrollBehavior)

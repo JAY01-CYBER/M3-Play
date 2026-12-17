@@ -241,6 +241,16 @@ fun buildSettingsGroups(
                 }
                 add(
                     SettingsItem(
+                        icon = painterResource(R.drawable.favorite),
+                        title = "Support & Donate",
+                        subtitle = "UPI, Razorpay, GitHub Sponsors & Buy Me a Coffee",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        keywords = listOf("donate", "support", "sponsor", "upi", "razorpay", "github", "coffee", "buy me a coffee"),
+                        onClick = { resetSearch(); navController.navigate("settings/donate") },
+                    ),
+                )
+                add(
+                    SettingsItem(
                         icon = painterResource(R.drawable.info),
                         title = stringResource(R.string.about),
                         subtitle = "M3Play",
