@@ -6,6 +6,10 @@
 
 package com.j.m3play.utils
 
+import com.j.m3play.constants.LastUpdateCheckKey
+
+import androidx.datastore.preferences.core.edit
+
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -23,6 +27,9 @@ class UpdateCheckWorker(
 
     override suspend fun doWork(): Result =
         try {
+            if (!BuildConfig.UPDATER_AVAILABLE) {
+                return Result.success()
+            }
             val dataStore = applicationContext.dataStore
 
             val enabled =
@@ -57,6 +64,8 @@ class UpdateCheckWorker(
                 Updater.getLatestVersionName()
                     .getOrNull()
                     ?: return Result.retry()
+
+            dataStore.edit { it[LastUpdateCheckKey] = System.currentTimeMillis() }
 
             /*
              * IMPORTANT:

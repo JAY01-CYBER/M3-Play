@@ -1,14 +1,17 @@
 package com.j.m3play.utils
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.datastore.preferences.core.edit
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.datastore.preferences.core.edit
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -54,6 +57,7 @@ object UpdateNotificationManager {
     }
 
     fun schedulePeriodicUpdateCheck(context: Context) {
+        if (!BuildConfig.UPDATER_AVAILABLE) return
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .setRequiresBatteryNotLow(true)
@@ -77,17 +81,28 @@ object UpdateNotificationManager {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
 
-    fun checkForUpdates(context: Context) {
+    fun checkForUpdates(
+        context: Context,
+        onLatestVersion: ((String) -> Unit)? = null,
+    ) {
+        if (!BuildConfig.UPDATER_AVAILABLE) return
         scope.launch {
             try {
                 val dataStore = context.dataStore
-                val enabled = dataStore.data
+
+                val cachedLatest = Updater.getCachedReleases()
+                    .let { Updater.findLatestRelease(it) }
+                    ?.let { Updater.releaseVersionName(it) }
+                if (!cachedLatest.isNullOrBlank()) {
+                    onLatestVersion?.invoke(cachedLatest)
+                }
+
+                val notificationsEnabled = dataStore.data
                     .map { it[EnableUpdateNotificationKey] ?: false }
                     .first()
 
-                if (!enabled) {
+                if (!notificationsEnabled) {
                     cancelPeriodicUpdateCheck(context)
-                    return@launch
                 }
 
                 val channel = dataStore.data
@@ -108,10 +123,10 @@ object UpdateNotificationManager {
                 val now = System.currentTimeMillis()
                 if (now - lastCheck < CHECK_INTERVAL_MS) return@launch
 
-                dataStore.edit { it[LastUpdateCheckKey] = now }
-
                 Updater.getLatestVersionName().onSuccess { latest ->
-                    if (Updater.isUpdateAvailable(latest, BuildConfig.VERSION_NAME)) {
+                    dataStore.edit { it[LastUpdateCheckKey] = now }
+                    onLatestVersion?.invoke(latest)
+                    if (notificationsEnabled && Updater.isUpdateAvailable(latest, BuildConfig.VERSION_NAME)) {
                         notifyIfNewVersion(context, latest)
                     }
                 }
@@ -122,7 +137,16 @@ object UpdateNotificationManager {
     }
 
     suspend fun notifyIfNewVersion(context: Context, latestVersion: String) {
+        if (!BuildConfig.UPDATER_AVAILABLE) return
         if (!Updater.isUpdateAvailable(latestVersion, BuildConfig.VERSION_NAME)) return
+
+        val notificationManager = NotificationManagerCompat.from(context)
+        if (!notificationManager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
 
         val dataStore = context.dataStore
         val lastNotified = dataStore.data
@@ -156,11 +180,14 @@ object UpdateNotificationManager {
             .setAutoCancel(true)
             .build()
 
-        runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-        }
+        val posted = runCatching {
+            notificationManager.notify(NOTIFICATION_ID, notification)
+            true
+        }.getOrDefault(false)
 
-        dataStore.edit { it[LastNotifiedVersionKey] = latestVersion }
+        if (posted) {
+            dataStore.edit { it[LastNotifiedVersionKey] = latestVersion }
+        }
     }
 
     fun cancelUpdateNotification(context: Context) {

@@ -224,16 +224,18 @@ object Updater {
         findLatestRelease(releases) ?: error("No stable GitHub release found")
     }
 
+    internal fun releaseVersionName(release: ReleaseInfo): String =
+        parseReleaseVersion(release)?.normalizedName()
+            ?: release.name.ifBlank { release.tagName }
+
     suspend fun getLatestVersionName(): Result<String> =
-        getLatestReleaseInfo().map { release ->
-            parseReleaseVersion(release)?.normalizedName()
-                ?: release.name.ifBlank { release.tagName }
-        }
+        getLatestReleaseInfo().map(::releaseVersionName)
 
     suspend fun getLatestReleaseNotes(): Result<String?> =
         getLatestReleaseInfo().map { it.body }
 
     fun getAssetFileName(): String {
+        if (BuildConfig.VARIANT == "izzy") return "M3Play-izzy.apk"
         val isGms = BuildConfig.CAST_AVAILABLE
         return when (BuildConfig.ARCHITECTURE.lowercase()) {
             "arm64", "arm64-v8a" -> if (isGms) "app-gms-arm64-release.apk" else "app-foss-arm64-release.apk"
@@ -245,17 +247,23 @@ object Updater {
     }
 
     fun getDownloadUrl(release: ReleaseInfo): String? {
+        if (!BuildConfig.UPDATER_AVAILABLE) return null
+        val isGms = BuildConfig.CAST_AVAILABLE
         val target = getAssetFileName()
-        val universalFallback = if (BuildConfig.CAST_AVAILABLE) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
+        val universalFallback = if (isGms) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
         return release.assets.firstOrNull {
             it.name.equals(target, ignoreCase = true)
         }?.downloadUrl
             ?: release.assets.firstOrNull {
                 it.name.equals(universalFallback, ignoreCase = true)
             }?.downloadUrl
-            ?: release.assets.firstOrNull {
-                it.name.equals("M3Play.apk", ignoreCase = true)
-            }?.downloadUrl
+            ?: if (!isGms) {
+                release.assets.firstOrNull {
+                    it.name.equals("M3Play.apk", ignoreCase = true)
+                }?.downloadUrl
+            } else {
+                null
+            }
     }
 
     // Kept non-suspending for existing callers such as AccountSettings.

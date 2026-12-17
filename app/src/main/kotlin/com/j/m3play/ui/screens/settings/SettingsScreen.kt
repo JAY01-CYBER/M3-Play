@@ -99,7 +99,7 @@ fun SettingsScreen(
     }
 
     val shouldShowPermissionHint = !isStorageGranted || !isNotificationGranted
-    val hasUpdate = !Updater.isSameVersion(latestVersionName, BuildConfig.VERSION_NAME)
+    val hasUpdate = BuildConfig.UPDATER_AVAILABLE && Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
 
     val resetSearch: () -> Unit = {
         query = ""

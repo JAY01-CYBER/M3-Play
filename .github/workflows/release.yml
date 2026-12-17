@@ -28,7 +28,7 @@ jobs:
           fi
 
           # Extract the version from Gradle
-          NEW_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts || echo "")
+          NEW_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1 || echo "")
           
           if [ -z "$NEW_VERSION" ]; then
             echo "Error: Could not find versionName in app/build.gradle.kts"
@@ -211,6 +211,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
  
+      - name: Inject Secrets into local.properties
+        if: matrix.variant != 'izzy'
+        run: |
+          echo "SPOTIFY_CLIENT_ID=${{ secrets.SPOTIFY_CLIENT_ID }}" >> local.properties
+
       - name: Build Release APK
         run: ./gradlew assemble${{ matrix.variantCap }}${{ matrix.abiCap }}Release
         env:
@@ -266,20 +271,25 @@ jobs:
           buildToolsVersion: 35.0.0
       
       - name: Move and rename signed APKs
+        shell: bash
         run: |
+          set -euo pipefail
           RELEASE_DIR="${{ steps.release_dir.outputs.release_dir }}"
           mkdir -p "$RELEASE_DIR/out"
-          if [ "${{ matrix.abi }}" = "universal" ]; then
-            find "$RELEASE_DIR" -name "*-signed.apk" -o -name "*-unsigned-signed.apk" | xargs -I{} mv {} "$RELEASE_DIR/out/M3Play.apk"
-          else
-            find "$RELEASE_DIR" -name "*-signed.apk" -o -name "*-unsigned-signed.apk" | xargs -I{} mv {} "$RELEASE_DIR/out/app-${{ matrix.abi }}-release.apk"
+          SIGNED_APK="$(find "$RELEASE_DIR" -maxdepth 1 -type f \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \) | head -n 1 || true)"
+          if [ -z "${SIGNED_APK:-}" ] || [ ! -f "$SIGNED_APK" ]; then
+            echo "No signed APK found in $RELEASE_DIR"
+            find "$RELEASE_DIR" -maxdepth 2 -type f -print || true
+            exit 1
           fi
-  
+          mv "$SIGNED_APK" "$RELEASE_DIR/out/${{ matrix.fileName }}"
+          echo "Prepared: $RELEASE_DIR/out/${{ matrix.fileName }}"
+
       - name: Upload Signed APKs
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.abi == 'universal' && 'M3Play' || format('app-{0}-release', matrix.abi) }}
-          path: ${{ steps.release_dir.outputs.release_dir }}/out/${{ matrix.abi == 'universal' && 'M3Play.apk' || format('app-{0}-release.apk', matrix.abi) }}
+          name: ${{ matrix.artifactName }}
+          path: ${{ steps.release_dir.outputs.release_dir }}/out/${{ matrix.fileName }}
 
   create-release:
     needs: [check-version, build]
@@ -328,9 +338,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ALL_APKS=$(find downloaded_artifacts -name "*.apk")
+          set -euo pipefail
+          mapfile -t ALL_APKS < <(find downloaded_artifacts -type f -name "*.apk" | sort)
+          if [ "${#ALL_APKS[@]}" -eq 0 ]; then
+            echo "No APK files found in downloaded_artifacts/"
+            exit 1
+          fi
+          printf 'Uploading APKs:\n'
+          printf '  %s\n' "${ALL_APKS[@]}"
 
           gh release create "v${{ needs.check-version.outputs.new_version }}" \
             --title "${{ needs.check-version.outputs.new_version }}" \
             --notes-file release_notes.md \
-            $ALL_APKS
+            "${ALL_APKS[@]}"

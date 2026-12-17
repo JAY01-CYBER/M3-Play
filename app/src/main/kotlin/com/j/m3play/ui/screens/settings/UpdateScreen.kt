@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.utils.UpdateDownloadReceiver
+
 import androidx.compose.ui.res.stringResource
 
 import com.j.m3play.ui.component.ExpressiveBottomSheet
@@ -107,7 +109,8 @@ fun UpdateScreen(
             .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "M3Play-update.apk")
 
         val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        manager.enqueue(request)
+        val downloadId = manager.enqueue(request)
+        UpdateDownloadReceiver.trackDownloadId(context, downloadId)
         downloading = true
     }
 
