@@ -60,10 +60,13 @@ class UpdateCheckWorker(
                 return Result.success()
             }
 
-            val latestVersion =
-                Updater.getLatestVersionName()
+            val latestRelease =
+                Updater.getLatestReleaseInfo()
                     .getOrNull()
                     ?: return Result.retry()
+
+            val latestVersion = Updater.releaseVersionName(latestRelease)
+            val downloadUrl = Updater.getDownloadUrl(latestRelease)
 
             dataStore.edit { it[LastUpdateCheckKey] = System.currentTimeMillis() }
 
@@ -79,8 +82,9 @@ class UpdateCheckWorker(
                 )
             ) {
                 UpdateNotificationManager.notifyIfNewVersion(
-                    applicationContext,
-                    latestVersion,
+                    context = applicationContext,
+                    latestVersion = latestVersion,
+                    downloadUrl = downloadUrl,
                 )
             }
 

@@ -3,4 +3,7 @@
     <cache-path
         name="shared_images"
         path="images/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
 </paths>

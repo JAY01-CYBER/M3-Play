@@ -161,6 +161,11 @@
                 android:resource="@xml/provider_paths" />
         </provider>
 
+        <service
+            android:name=".utils.UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <receiver
             android:name=".utils.UpdateDownloadReceiver"
             android:exported="false" />

@@ -1040,4 +1040,26 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="mixes">Mixes</string>
     <string name="android_auto_auto_radio_queue">Auto-start radio queue</string>
     <string name="android_auto_auto_radio_queue_desc">Automatically load a YouTube Music radio queue when playing a track from Android Auto or voice search</string>
+    <string name="update_download_channel_name">Update Downloads</string>
+    <string name="update_download_channel_desc">Progress notifications while downloading app updates</string>
+    <string name="update_download_action">Download</string>
+    <string name="update_install_action">Install</string>
+    <string name="update_downloading_title">Downloading update</string>
+    <string name="update_downloading_preparing">Preparing download…</string>
+    <string name="update_download_progress_text">Downloading M3Play %1$s (%2$d%%)</string>
+    <string name="update_ready_title">Ready to install</string>
+    <string name="update_ready_notification_title">Update ready to install</string>
+    <string name="update_ready_notification_text">M3Play %s downloaded. Tap Install to update.</string>
+    <string name="update_ready_desc">M3Play %s has been downloaded. Tap Install to open the Android installer.</string>
+    <string name="update_confirm_title">Download update</string>
+    <string name="update_confirm_desc">M3Play %1$s is available for your device (%2$s). Download it now?</string>
+    <string name="update_failed_title">Update download failed</string>
+    <string name="update_failed_notification_text">Couldn't download M3Play %s. Tap to retry.</string>
+    <string name="update_install_permission_title">Allow app installs</string>
+    <string name="update_install_permission_desc">To install the downloaded update, allow M3Play to install unknown apps in Settings.</string>
+    <string name="update_open_settings">Open Settings</string>
+    <string name="update_hide">Hide</string>
+    <string name="update_retry">Retry</string>
+    <string name="update_close">Close</string>
+    <string name="update_install_now">Install update</string>
 </resources>
