@@ -198,6 +198,8 @@ import com.j.m3play.constants.MiniPlayerLastAnchorKey
 import com.j.m3play.constants.NavigationBarAnimationSpec
 import com.j.m3play.constants.PauseSearchHistoryKey
 import com.j.m3play.constants.PureBlackKey
+import com.j.m3play.constants.ThemePaletteStyle
+import com.j.m3play.constants.ThemePaletteStyleKey
 import com.j.m3play.constants.RemindAfterKey
 import com.j.m3play.constants.SYSTEM_DEFAULT
 import com.j.m3play.constants.SearchSource
@@ -544,6 +546,7 @@ class MainActivity : ComponentActivity() {
                 setSystemBarAppearance(useDarkTheme)
             }
             val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
+            val themePaletteStyle by rememberEnumPreference(ThemePaletteStyleKey, defaultValue = ThemePaletteStyle.TONAL_SPOT)
             val pureBlack = pureBlackEnabled && useDarkTheme
 
             val customThemeSeedPalette = remember(customThemeColorValue) {
@@ -624,6 +627,7 @@ class MainActivity : ComponentActivity() {
                 pureBlack = pureBlack,
                 themeColor = themeColor,
                 seedPalette = if (!enableDynamicTheme) customThemeSeedPalette else null,
+                paletteStyle = themePaletteStyle,
                 useSystemFont = useSystemFont,
             ) {
                 BoxWithConstraints(

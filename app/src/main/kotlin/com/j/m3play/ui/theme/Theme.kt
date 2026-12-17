@@ -38,9 +38,16 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import com.kyant.m3color.hct.Hct
+import com.j.m3play.constants.ThemePaletteStyle
+import com.kyant.m3color.scheme.SchemeContent
+import com.kyant.m3color.scheme.SchemeExpressive
+import com.kyant.m3color.scheme.SchemeFidelity
+import com.kyant.m3color.scheme.SchemeFruitSalad
 import com.kyant.m3color.scheme.SchemeMonochrome
 import com.kyant.m3color.scheme.SchemeNeutral
+import com.kyant.m3color.scheme.SchemeRainbow
 import com.kyant.m3color.scheme.SchemeTonalSpot
+import com.kyant.m3color.scheme.SchemeVibrant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -66,18 +73,19 @@ fun M3PlayTheme(
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
     seedPalette: ThemeSeedPalette? = null,
+    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
     useSystemFont: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val useSystemDynamicColor =
-        (seedPalette == null && themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+        (seedPalette == null && themeColor == DefaultThemeColor && paletteStyle == ThemePaletteStyle.TONAL_SPOT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
 
     val fontFamily = rememberAppFontFamily(useSystemFont)
     val typography = remember(fontFamily) { buildTypography(fontFamily) }
 
     val appColorScheme =
-        remember(seedPalette, themeColor, darkTheme) {
+        remember(seedPalette, themeColor, darkTheme, paletteStyle) {
             if (seedPalette != null) {
                 exactPaletteColorScheme(
                     palette = seedPalette,
@@ -88,6 +96,7 @@ fun M3PlayTheme(
                     seedPalette = null,
                     keyColor = themeColor,
                     isDark = darkTheme,
+                    paletteStyle = paletteStyle,
                 )
             }
         }
@@ -247,16 +256,17 @@ private fun m3DynamicColorScheme(
     keyColor: Color,
     isDark: Boolean,
     contrastLevel: Double = 0.0,
+    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
 ): ColorScheme {
     val primarySeed = seedPalette?.primary ?: keyColor
     val secondarySeed = seedPalette?.secondary ?: primarySeed
     val tertiarySeed = seedPalette?.tertiary ?: primarySeed
     val neutralSeed = seedPalette?.neutral ?: primarySeed
 
-    val primaryScheme = m3Scheme(primarySeed, isDark, contrastLevel)
-    val secondaryScheme = m3Scheme(secondarySeed, isDark, contrastLevel)
-    val tertiaryScheme = m3Scheme(tertiarySeed, isDark, contrastLevel)
-    val neutralScheme = m3Scheme(neutralSeed, isDark, contrastLevel)
+    val primaryScheme = m3Scheme(primarySeed, isDark, contrastLevel, paletteStyle)
+    val secondaryScheme = m3Scheme(secondarySeed, isDark, contrastLevel, paletteStyle)
+    val tertiaryScheme = m3Scheme(tertiarySeed, isDark, contrastLevel, paletteStyle)
+    val neutralScheme = m3Scheme(neutralSeed, isDark, contrastLevel, paletteStyle)
 
     return ColorScheme(
         primary = primaryScheme.primary.toComposeColor(),
@@ -317,14 +327,28 @@ private fun m3DynamicColorScheme(
     )
 }
 
-private fun m3Scheme(seedColor: Color, isDark: Boolean, contrastLevel: Double) =
-    Hct.fromInt(seedColor.toArgb()).let { hct ->
-        when {
+private fun m3Scheme(
+    seedColor: Color,
+    isDark: Boolean,
+    contrastLevel: Double,
+    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
+) = Hct.fromInt(seedColor.toArgb()).let { hct ->
+    when (paletteStyle) {
+        ThemePaletteStyle.EXPRESSIVE -> SchemeExpressive(hct, isDark, contrastLevel)
+        ThemePaletteStyle.VIBRANT -> SchemeVibrant(hct, isDark, contrastLevel)
+        ThemePaletteStyle.NEUTRAL -> SchemeNeutral(hct, isDark, contrastLevel)
+        ThemePaletteStyle.MONOCHROME -> SchemeMonochrome(hct, isDark, contrastLevel)
+        ThemePaletteStyle.FIDELITY -> SchemeFidelity(hct, isDark, contrastLevel)
+        ThemePaletteStyle.CONTENT -> SchemeContent(hct, isDark, contrastLevel)
+        ThemePaletteStyle.RAINBOW -> SchemeRainbow(hct, isDark, contrastLevel)
+        ThemePaletteStyle.FRUIT_SALAD -> SchemeFruitSalad(hct, isDark, contrastLevel)
+        ThemePaletteStyle.TONAL_SPOT -> when {
             hct.chroma < 4.0 -> SchemeMonochrome(hct, isDark, contrastLevel)
             hct.chroma < 12.0 -> SchemeNeutral(hct, isDark, contrastLevel)
             else -> SchemeTonalSpot(hct, isDark, contrastLevel)
         }
     }
+}
 
 private fun Int.toComposeColor(): Color = Color(this.toLong() and 0xFFFFFFFFL)
 

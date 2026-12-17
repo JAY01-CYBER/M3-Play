@@ -73,6 +73,7 @@ fun AppearanceSettings(
     val (dynamicTheme, onDynamicThemeChange) = rememberPreference(DynamicThemeKey, true)
     val (randomThemeOnStartup, onRandomThemeOnStartupChange) = rememberPreference(RandomThemeOnStartupKey, false)
     val (darkMode, onDarkModeChange) = rememberEnumPreference(DarkModeKey, DarkMode.AUTO)
+    val (paletteStyle, onPaletteStyleChange) = rememberEnumPreference(ThemePaletteStyleKey, ThemePaletteStyle.TONAL_SPOT)
     val (playerDesignStyle, onPlayerDesignStyleChange) = rememberEnumPreference(PlayerDesignStyleKey, PlayerDesignStyle.V4)
     val (miniPlayerStyle, onMiniPlayerStyleChange) = rememberEnumPreference(MiniPlayerStyleKey, MiniPlayerStyle.MODERN)
     val (useNewLibraryDesign, onUseNewLibraryDesignChange) = rememberPreference(com.j.m3play.constants.UseNewLibraryDesignKey, false)
@@ -108,6 +109,7 @@ fun AppearanceSettings(
     }
 
     var showDarkModeDialog by rememberSaveable { mutableStateOf(false) }
+    var showPaletteStyleDialog by rememberSaveable { mutableStateOf(false) }
     var showPlayerDesignDialog by rememberSaveable { mutableStateOf(false) }
     var showMiniPlayerStyleDialog by rememberSaveable { mutableStateOf(false) }
     var showPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
@@ -133,6 +135,17 @@ fun AppearanceSettings(
                     NavigationBarStyle.LIQUID_GLASS -> "Liquid Glass Navigation"
                 }
             }
+        )
+    }
+
+    if (showPaletteStyleDialog) {
+        EnumDialog(
+            onDismiss = { showPaletteStyleDialog = false },
+            onSelect = { onPaletteStyleChange(it); showPaletteStyleDialog = false },
+            title = "Palette style",
+            current = paletteStyle,
+            values = ThemePaletteStyle.entries,
+            valueText = { it.displayName },
         )
     }
 
@@ -327,6 +340,12 @@ fun AppearanceSettings(
                                 onClick = { navController.navigate("settings/appearance/palette_picker") }
                             ))
                         }
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.palette),
+                            title = { Text("Palette style") },
+                            description = { Text(paletteStyle.displayName) },
+                            onClick = { showPaletteStyleDialog = true }
+                        ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.dark_mode),
                             title = { Text(stringResource(R.string.dark_theme)) },
