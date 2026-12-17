@@ -241,7 +241,7 @@ fun buildSettingsGroups(
                 }
                 add(
                     SettingsItem(
-                        icon = painterResource(R.drawable.favorite),
+                        icon = painterResource(R.drawable.ic_donate_heart),
                         title = "Support & Donate",
                         subtitle = "UPI, Razorpay, GitHub Sponsors & Buy Me a Coffee",
                         accentColor = MaterialTheme.colorScheme.primary,
