@@ -88,7 +88,9 @@ jobs:
             local base_dir
             local candidate
 
-            apk="$(find app/build/outputs/apk/universal/release -maxdepth 1 -type f -name "*.apk" ! -name "*signed*.apk" | head -n 1 || true)"
+            if [ -d app/build/outputs/apk/universal/release ]; then
+              apk="$(find app/build/outputs/apk/universal/release -maxdepth 1 -type f -name "*.apk" ! -name "*signed*.apk" -print -quit)"
+            fi
             if [ -n "${apk:-}" ] && [ -f "$apk" ]; then
               echo "$apk"
               return 0
@@ -102,11 +104,10 @@ jobs:
                   -path "*/universal/*/release/output-metadata.json" -o \
                   -path "*/universalRelease/*/release/output-metadata.json" \
                 \) \
-                | head -n 1 || true
+                -print -quit
             )"
             if [ -n "${metadata:-}" ]; then
-              output_file="$(grep -oP '"outputFile"\s*:\s*"\K[^"]+' "$metadata" | head -n 1 || true)"
-              if [ -n "${output_file:-}" ]; then
+              if output_file="$(grep -m 1 -oP '"outputFile"\s*:\s*"\K[^"]+' "$metadata")"; then
                 base_dir="$(dirname "$metadata")"
                 candidate="$base_dir/$output_file"
                 if [ -f "$candidate" ]; then
@@ -116,7 +117,7 @@ jobs:
               fi
             fi
 
-            apk="$(find app/build/outputs/apk -type f -name "*.apk" ! -name "*signed*.apk" -path "*/*universal/*" | head -n 1 || true)"
+            apk="$(find app/build/outputs/apk -type f -name "*.apk" ! -name "*signed*.apk" -path "*/*universal/*" -print -quit)"
             if [ -n "${apk:-}" ] && [ -f "$apk" ]; then
               echo "$apk"
               return 0
@@ -126,22 +127,26 @@ jobs:
           }
 
           ./gradlew clean assembleIzzyUniversalRelease
-          APK_1="$(locate_universal_apk || true)"
+          if ! APK_1="$(locate_universal_apk)"; then
+            APK_1=""
+          fi
           if [ -z "${APK_1:-}" ] || [ ! -f "$APK_1" ]; then
             echo "Could not find unsigned universal release APK (first build)."
             echo "APK outputs:"
-            find app/build/outputs/apk -maxdepth 6 -type f -print || true
+            find app/build/outputs/apk -maxdepth 6 -type f -print
             exit 1
           fi
           SHA_1="$(sha256sum "$APK_1" | awk '{print $1}')"
           cp "$APK_1" /tmp/universal-1.apk
 
           ./gradlew clean assembleIzzyUniversalRelease
-          APK_2="$(locate_universal_apk || true)"
+          if ! APK_2="$(locate_universal_apk)"; then
+            APK_2=""
+          fi
           if [ -z "${APK_2:-}" ] || [ ! -f "$APK_2" ]; then
             echo "Could not find unsigned universal release APK (second build)."
             echo "APK outputs:"
-            find app/build/outputs/apk -maxdepth 6 -type f -print || true
+            find app/build/outputs/apk -maxdepth 6 -type f -print
             exit 1
           fi
           SHA_2="$(sha256sum "$APK_2" | awk '{print $1}')"
@@ -248,7 +253,7 @@ jobs:
                 -path "*/${ABI}/*/release/output-metadata.json" -o \
                 -path "*/${ABI}Release/*/release/output-metadata.json" \
               \) \
-              | head -n 1 || true
+              -print -quit
           )"
           if [ -n "${FOUND_METADATA:-}" ]; then
             echo "release_dir=$(dirname "$FOUND_METADATA")" >> "$GITHUB_OUTPUT"
@@ -256,7 +261,7 @@ jobs:
           fi
 
           echo "Could not resolve APK release output directory for ABI=$ABI"
-          find app/build/outputs/apk -maxdepth 6 -type d -print || true
+          find app/build/outputs/apk -maxdepth 6 -type d -print
           exit 1
 
       # YAHAN MANE build.yml WALI SIGNING KEY UPDATE KAR DI HAI
@@ -276,10 +281,10 @@ jobs:
           set -euo pipefail
           RELEASE_DIR="${{ steps.release_dir.outputs.release_dir }}"
           mkdir -p "$RELEASE_DIR/out"
-          SIGNED_APK="$(find "$RELEASE_DIR" -maxdepth 1 -type f \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \) | head -n 1 || true)"
+          SIGNED_APK="$(find "$RELEASE_DIR" -maxdepth 1 -type f \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \) -print -quit)"
           if [ -z "${SIGNED_APK:-}" ] || [ ! -f "$SIGNED_APK" ]; then
             echo "No signed APK found in $RELEASE_DIR"
-            find "$RELEASE_DIR" -maxdepth 2 -type f -print || true
+            find "$RELEASE_DIR" -maxdepth 2 -type f -print
             exit 1
           fi
           mv "$SIGNED_APK" "$RELEASE_DIR/out/${{ matrix.fileName }}"

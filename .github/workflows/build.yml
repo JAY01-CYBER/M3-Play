@@ -90,13 +90,13 @@ jobs:
             echo "release_dir=$DIRECT_DIR" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          FOUND_METADATA="$(find app/build/outputs/apk -type f -name "output-metadata.json" -ipath "*${{ matrix.variant }}*${{ matrix.abi }}*/release/output-metadata.json" | head -n 1 || true)"
+          FOUND_METADATA="$(find app/build/outputs/apk -type f -name "output-metadata.json" -ipath "*${{ matrix.variant }}*${{ matrix.abi }}*/release/output-metadata.json" -print -quit)"
           if [ -n "${FOUND_METADATA:-}" ]; then
             echo "release_dir=$(dirname "$FOUND_METADATA")" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "Could not resolve APK directory"
-          find app/build/outputs/apk -maxdepth 6 -type d -print || true
+          find app/build/outputs/apk -maxdepth 6 -type d -print
           exit 1
 
       - name: Sign APK
