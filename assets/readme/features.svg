@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0D0A1F"/>
+      <stop offset="0.5" stop-color="#1B1038"/>
+      <stop offset="1" stop-color="#0A1A2F"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(150 30) rotate(35) scale(420 300)">
+      <stop stop-color="#8B5CF6" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(1080 400) rotate(-140) scale(460 320)">
+      <stop stop-color="#EC4899" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#EC4899" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow3" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(600 440) rotate(-90) scale(420 260)">
+      <stop stop-color="#22D3EE" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="g1" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8B5CF6"/><stop offset="1" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F59E0B"/><stop offset="1" stop-color="#EF4444"/>
+    </linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22D3EE"/><stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10B981"/><stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <linearGradient id="g5" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EC4899"/><stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="g6" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3B82F6"/><stop offset="1" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/>
+    </linearGradient>
+    <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.2"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="440" rx="36" fill="url(#bg)"/>
+  <rect width="1200" height="440" rx="36" fill="url(#glow1)"/>
+  <rect width="1200" height="440" rx="36" fill="url(#glow2)"/>
+  <rect width="1200" height="440" rx="36" fill="url(#glow3)"/>
+
+  <!-- Card 1 -->
+  <g transform="translate(40 36)">
+    <rect width="360" height="170" rx="24" fill="url(#card)" stroke="url(#stroke)" stroke-width="1.5"/>
+    <circle cx="58" cy="58" r="26" fill="url(#g1)"/>
+    <circle cx="50" cy="55" r="4" fill="#fff"/>
+    <circle cx="62" cy="50" r="4" fill="#fff" fill-opacity="0.85"/>
+    <circle cx="67" cy="62" r="4" fill="#fff" fill-opacity="0.7"/>
+    <circle cx="54" cy="66" r="3" fill="#fff" fill-opacity="0.55"/>
+    <text x="102" y="52" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Material 3 Expressive</text>
+    <text x="102" y="78" fill="#B9B3D1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Dynamic colors, palette styles</text>
+    <text x="28" y="128" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">A fluid, modern interface that adapts</text>
+    <text x="28" y="150" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">to your music and your mood.</text>
+  </g>
+
+  <!-- Card 2 -->
+  <g transform="translate(420 36)">
+    <rect width="360" height="170" rx="24" fill="url(#card)" stroke="url(#stroke)" stroke-width="1.5"/>
+    <circle cx="58" cy="58" r="26" fill="url(#g2)"/>
+    <path d="M51 46L70 58L51 70V46Z" fill="#fff"/>
+    <text x="102" y="52" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Media3 Playback</text>
+    <text x="102" y="78" fill="#B9B3D1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Cast &amp; Android Auto support</text>
+    <text x="28" y="128" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Smooth ExoPlayer-powered audio with</text>
+    <text x="28" y="150" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">smart queues and persistent playback.</text>
+  </g>
+
+  <!-- Card 3 -->
+  <g transform="translate(800 36)">
+    <rect width="360" height="170" rx="24" fill="url(#card)" stroke="url(#stroke)" stroke-width="1.5"/>
+    <circle cx="58" cy="58" r="26" fill="url(#g3)"/>
+    <path d="M54 68V46L70 42V64" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="50" cy="69" r="5" fill="#fff"/>
+    <circle cx="66" cy="65" r="5" fill="#fff"/>
+    <text x="102" y="52" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Synced Lyrics</text>
+    <text x="102" y="78" fill="#B9B3D1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Multi-source &amp; full-screen view</text>
+    <text x="28" y="128" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Follow every line with immersive,</text>
+    <text x="28" y="150" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">beautifully timed live lyrics.</text>
+  </g>
+
+  <!-- Card 4 -->
+  <g transform="translate(40 226)">
+    <rect width="360" height="170" rx="24" fill="url(#card)" stroke="url(#stroke)" stroke-width="1.5"/>
+    <circle cx="58" cy="58" r="26" fill="url(#g4)"/>
+    <path d="M58 42C58 42 44 57 44 66C44 74 50 80 58 80C66 80 72 74 72 66C72 57 58 42 58 42Z" fill="#fff"/>
+    <text x="102" y="52" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Palette Engine</text>
+    <text x="102" y="78" fill="#B9B3D1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Colors from your album art</text>
+    <text x="28" y="128" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Every track paints the interface</text>
+    <text x="28" y="150" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">with its own vivid palette.</text>
+  </g>
+
+  <!-- Card 5 -->
+  <g transform="translate(420 226)">
+    <rect width="360" height="170" rx="24" fill="url(#card)" stroke="url(#stroke)" stroke-width="1.5"/>
+    <circle cx="58" cy="58" r="26" fill="url(#g5)"/>
+    <path d="M45 54L58 44L71 54L58 64L45 54Z" fill="#fff"/>
+    <path d="M45 66L58 76L71 66" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="102" y="52" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Fluid Gestures</text>
+    <text x="102" y="78" fill="#B9B3D1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">GPU-accelerated interactions</text>
+    <text x="28" y="128" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Buttery-smooth bottom sheets and</text>
+    <text x="28" y="150" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">gestures built for everyday speed.</text>
+  </g>
+
+  <!-- Card 6 -->
+  <g transform="translate(800 226)">
+    <rect width="360" height="170" rx="24" fill="url(#card)" stroke="url(#stroke)" stroke-width="1.5"/>
+    <circle cx="58" cy="58" r="26" fill="url(#g6)"/>
+    <path d="M45 58C45 50 51 44 59 44C66 44 71 49 72 55" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M71 46V55H62" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M71 58C71 66 65 72 57 72C50 72 45 67 44 61" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M45 70V61H54" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <text x="102" y="52" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" font-weight="700">Auto Updates</text>
+    <text x="102" y="78" fill="#B9B3D1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Built-in updater &amp; Obtainium</text>
+    <text x="28" y="128" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">Stay current effortlessly with</text>
+    <text x="28" y="150" fill="#D7D0EC" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15">in-app updates and notifications.</text>
+  </g>
+</svg>

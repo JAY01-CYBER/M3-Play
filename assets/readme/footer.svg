@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200" fill="none">
+  <defs>
+    <linearGradient id="fbg" x1="0" y1="0" x2="1200" y2="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3B0764"/>
+      <stop offset="0.35" stop-color="#6D28D9"/>
+      <stop offset="0.65" stop-color="#DB2777"/>
+      <stop offset="1" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="wave1" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.02"/>
+    </linearGradient>
+    <linearGradient id="wave2" x1="0" y1="0" x2="1200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="200" rx="36" fill="url(#fbg)"/>
+  <path d="M0 130C150 90 260 160 420 130C580 100 680 60 860 100C1000 130 1090 110 1200 80V200H0V130Z" fill="url(#wave1)"/>
+  <path d="M0 160C180 120 320 185 520 150C720 115 880 170 1200 120V200H0V160Z" fill="url(#wave2)"/>
+  <circle cx="1020" cy="46" r="60" fill="#FFFFFF" fill-opacity="0.08"/>
+  <circle cx="140" cy="160" r="80" fill="#FFFFFF" fill-opacity="0.06"/>
+  <text x="600" y="92" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="40" font-weight="800">Feel the music. Control the experience.</text>
+  <text x="600" y="138" text-anchor="middle" fill="#F5E8FF" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20" font-weight="500">Made with love for Android  •  Open Source  •  GPL-3.0</text>
+</svg>
