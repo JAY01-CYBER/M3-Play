@@ -1027,6 +1027,24 @@ class MainActivity : ComponentActivity() {
                     if (showStarDialog) {
                         StarDialog(
                             onDismissRequest = { showStarDialog = false },
+                            onDonate = {
+                                showStarDialog = false
+                                coroutineScope.launch {
+                                    try {
+                                        val launch = withContext(Dispatchers.IO) { dataStore[LaunchCountKey] ?: 0 }
+                                        withContext(Dispatchers.IO) {
+                                            dataStore.edit { prefs ->
+                                                prefs[RemindAfterKey] = launch + 10
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        reportException(e)
+                                    }
+                                }
+                                navController.navigate("settings/donate") {
+                                    launchSingleTop = true
+                                }
+                            },
                             onStar = {
                                 coroutineScope.launch {
                                     try {

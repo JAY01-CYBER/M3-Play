@@ -226,21 +226,21 @@ fun AboutScreen(
                         title = { Text("GitHub") },
                         description = { Text(stringResource(R.string.view_source_code)) },
                         showChevron = true,
-                        onClick = { uriHandler.openUri("https://github.com/JAY01-CYBER") }
+                        onClick = { uriHandler.openUri("https://github.com/JAY01-CYBER/M3-Play") }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.telegram),
                         title = { Text("Telegram") },
                         description = { Text(stringResource(R.string.updates_and_news)) },
                         showChevron = true,
-                        onClick = { uriHandler.openUri("https://t.me/M3Play_updates") }
+                        onClick = { uriHandler.openUri("https://t.me/M3Play_supports") }
                     ),
                     Material3SettingsItem(
-                        icon = painterResource(R.drawable.alternate_email),
+                        icon = painterResource(R.drawable.discord),
                         title = { Text(stringResource(R.string.filter_discord_only)) },
                         description = { Text(stringResource(R.string.chat_with_community)) },
                         showChevron = true,
-                        onClick = { uriHandler.openUri("https://discord.gg/zdbAuRpVt") }
+                        onClick = { uriHandler.openUri("https://discord.gg/9dHEacyVkK") }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.website),
