@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back half of tilted planetary orbit ring -->
+    <path
+        android:pathData="M24,63 C28,46 66,34 84,45"
+        android:strokeColor="#66C084FC"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Starfield dots -->
+    <path android:pathData="M32,31 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0" android:fillColor="#FFFFFF" />
+    <path android:pathData="M43,25 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0" android:fillColor="#C4B5FD" />
+    <path android:pathData="M76,34 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#F9A8D4" />
+    <path android:pathData="M73,68 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" android:fillColor="#FFFFFF" />
+    <path android:pathData="M29,78 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#93C5FD" />
+
+    <!-- Stardust outer halo behind note -->
+    <path
+        android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z"
+        android:strokeColor="#48A855F7"
+        android:strokeWidth="5.5"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Stardust White-to-Lavender Music Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="0.55" android:color="#DDD6FE" />
+                <item android:offset="1.0" android:color="#F472B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Front sweep of tilted planetary orbit ring -->
+    <path
+        android:pathData="M84,45 C80,62 42,74 24,63"
+        android:strokeColor="#CCF0ABFC"
+        android:strokeWidth="2.3"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Tiny orbiting moon -->
+    <path android:pathData="M78,52 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" android:fillColor="#FFF1F2" />
+
+    <!-- 4-point star sparkle -->
+    <path android:pathData="M34,43 L35,45.5 L37.5,46.5 L35,47.5 L34,50 L33,47.5 L30.5,46.5 L33,45.5 Z" android:fillColor="#FFFFFF" />
+</vector>

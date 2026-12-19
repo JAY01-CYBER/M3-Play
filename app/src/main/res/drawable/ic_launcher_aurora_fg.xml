@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle starfield -->
+    <path android:pathData="M30,34 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" android:fillColor="#D9FFFFFF" />
+    <path android:pathData="M42,27 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0" android:fillColor="#B3A7F3D0" />
+    <path android:pathData="M75,46 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" android:fillColor="#D9C4B5FD" />
+    <path android:pathData="M68,72 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#CCFFFFFF" />
+    <path android:pathData="M31,56 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0" android:fillColor="#AA6EE7B7" />
+
+    <!-- Soft mint-teal glow behind note -->
+    <path
+        android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z"
+        android:strokeColor="#552DD4BF"
+        android:strokeWidth="6.0"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Glowing Aurora Mint-to-Ice-White Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FFFFFF" />
+                <item android:offset="0.52" android:color="#A7F3D0" />
+                <item android:offset="1.0" android:color="#67E8F9" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp 4-point north star glint -->
+    <path android:pathData="M73,24 L74,26.8 L76.8,27.8 L74,28.8 L73,31.6 L72,28.8 L69.2,27.8 L72,26.8 Z" android:fillColor="#FFFFFF" />
+</vector>

@@ -50,6 +50,7 @@ import com.j.m3play.R
 enum class AppIconCategory(val title: String) {
     CORE("Core"),
     SEASONS("Seasons"),
+    VIBES("Vibes"),
     SPECIAL("Special"),
 }
 
@@ -114,6 +115,60 @@ enum class AppIconOption(
         category = AppIconCategory.SEASONS,
         backgroundRes = R.drawable.ic_launcher_winter_bg,
         foregroundRes = R.drawable.ic_launcher_winter_fg,
+        foregroundScale = 1.24f,
+    ),
+    DIWALI(
+        aliasClassName = "com.j.m3play.MainActivityDiwali",
+        label = "Diwali Glow",
+        subtitle = "Festive sparks",
+        category = AppIconCategory.VIBES,
+        backgroundRes = R.drawable.ic_launcher_diwali_bg,
+        foregroundRes = R.drawable.ic_launcher_diwali_fg,
+        foregroundScale = 1.24f,
+    ),
+    AURORA(
+        aliasClassName = "com.j.m3play.MainActivityAurora",
+        label = "Aurora",
+        subtitle = "Northern lights",
+        category = AppIconCategory.VIBES,
+        backgroundRes = R.drawable.ic_launcher_aurora_bg,
+        foregroundRes = R.drawable.ic_launcher_aurora_fg,
+        foregroundScale = 1.24f,
+    ),
+    MATRIX(
+        aliasClassName = "com.j.m3play.MainActivityMatrix",
+        label = "Cyber Matrix",
+        subtitle = "Terminal neon",
+        category = AppIconCategory.VIBES,
+        backgroundRes = R.drawable.ic_launcher_matrix_bg,
+        foregroundRes = R.drawable.ic_launcher_matrix_fg,
+        foregroundScale = 1.24f,
+    ),
+    MATCHA(
+        aliasClassName = "com.j.m3play.MainActivityMatcha",
+        label = "Matcha Zen",
+        subtitle = "Botanical calm",
+        category = AppIconCategory.VIBES,
+        backgroundRes = R.drawable.ic_launcher_matcha_bg,
+        foregroundRes = R.drawable.ic_launcher_matcha_fg,
+        foregroundScale = 1.24f,
+    ),
+    GALAXY(
+        aliasClassName = "com.j.m3play.MainActivityGalaxy",
+        label = "Cosmic Galaxy",
+        subtitle = "Nebula orbit",
+        category = AppIconCategory.VIBES,
+        backgroundRes = R.drawable.ic_launcher_galaxy_bg,
+        foregroundRes = R.drawable.ic_launcher_galaxy_fg,
+        foregroundScale = 1.24f,
+    ),
+    LOFI(
+        aliasClassName = "com.j.m3play.MainActivityLofi",
+        label = "Sunset Lo-Fi",
+        subtitle = "Chill twilight",
+        category = AppIconCategory.VIBES,
+        backgroundRes = R.drawable.ic_launcher_lofi_bg,
+        foregroundRes = R.drawable.ic_launcher_lofi_fg,
         foregroundScale = 1.24f,
     ),
     CRIMSON_NEON(
@@ -276,7 +331,7 @@ fun AppIconPickerSheet(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Choose how M3Play looks on your home screen",
+                text = "Choose from ${AppIconOption.entries.size} handcrafted icons for your home screen",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -291,16 +346,26 @@ fun AppIconPickerSheet(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    Text(
-                        text = category.title.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.8.sp,
-                        color = MaterialTheme.colorScheme.primary,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 4.dp, bottom = 10.dp),
-                    )
+                            .padding(start = 4.dp, end = 4.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = category.title.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "${items.size} icons",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
                     val rows = items.chunked(2)
                     rows.forEachIndexed { rowIndex, rowItems ->
