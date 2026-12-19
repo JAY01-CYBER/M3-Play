@@ -10,10 +10,22 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,11 +46,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.j.m3play.R
+import kotlinx.coroutines.delay
 
 enum class AppIconCategory(val title: String) {
     CORE("Core"),
@@ -54,11 +76,20 @@ enum class AppIconCategory(val title: String) {
     SPECIAL("Special"),
 }
 
+enum class AppIconAnimationStyle {
+    BREATHE,
+    SPIN,
+    PULSE_GLOW,
+    FLOAT,
+    SWAY,
+}
+
 enum class AppIconOption(
     val aliasClassName: String,
     val label: String,
     val subtitle: String,
     val category: AppIconCategory,
+    val animationStyle: AppIconAnimationStyle,
     @DrawableRes val backgroundRes: Int,
     @DrawableRes val foregroundRes: Int,
     val foregroundScale: Float = 1.0f,
@@ -68,6 +99,7 @@ enum class AppIconOption(
         label = "Classic",
         subtitle = "Clean light",
         category = AppIconCategory.CORE,
+        animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_app_logo,
         foregroundScale = 1.0f,
@@ -77,6 +109,7 @@ enum class AppIconOption(
         label = "AMOLED Dark",
         subtitle = "Pitch black",
         category = AppIconCategory.CORE,
+        animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_dark_bg,
         foregroundRes = R.drawable.ic_app_logo_white,
         foregroundScale = 1.0f,
@@ -86,6 +119,7 @@ enum class AppIconOption(
         label = "Spring",
         subtitle = "Sakura bloom",
         category = AppIconCategory.SEASONS,
+        animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_spring_bg,
         foregroundRes = R.drawable.ic_launcher_spring_fg,
         foregroundScale = 1.24f,
@@ -95,6 +129,7 @@ enum class AppIconOption(
         label = "Summer",
         subtitle = "Golden sunset",
         category = AppIconCategory.SEASONS,
+        animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_summer_bg,
         foregroundRes = R.drawable.ic_launcher_summer_fg,
         foregroundScale = 1.24f,
@@ -104,6 +139,7 @@ enum class AppIconOption(
         label = "Monsoon",
         subtitle = "Rainy glow",
         category = AppIconCategory.SEASONS,
+        animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_monsoon_bg,
         foregroundRes = R.drawable.ic_launcher_monsoon_fg,
         foregroundScale = 1.24f,
@@ -113,6 +149,7 @@ enum class AppIconOption(
         label = "Winter",
         subtitle = "Arctic frost",
         category = AppIconCategory.SEASONS,
+        animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_winter_bg,
         foregroundRes = R.drawable.ic_launcher_winter_fg,
         foregroundScale = 1.24f,
@@ -122,6 +159,7 @@ enum class AppIconOption(
         label = "Diwali Glow",
         subtitle = "Festive sparks",
         category = AppIconCategory.VIBES,
+        animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_diwali_bg,
         foregroundRes = R.drawable.ic_launcher_diwali_fg,
         foregroundScale = 1.24f,
@@ -131,6 +169,7 @@ enum class AppIconOption(
         label = "Aurora",
         subtitle = "Northern lights",
         category = AppIconCategory.VIBES,
+        animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_aurora_bg,
         foregroundRes = R.drawable.ic_launcher_aurora_fg,
         foregroundScale = 1.24f,
@@ -140,6 +179,7 @@ enum class AppIconOption(
         label = "Cyber Matrix",
         subtitle = "Terminal neon",
         category = AppIconCategory.VIBES,
+        animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_matrix_bg,
         foregroundRes = R.drawable.ic_launcher_matrix_fg,
         foregroundScale = 1.24f,
@@ -149,6 +189,7 @@ enum class AppIconOption(
         label = "Matcha Zen",
         subtitle = "Botanical calm",
         category = AppIconCategory.VIBES,
+        animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_matcha_bg,
         foregroundRes = R.drawable.ic_launcher_matcha_fg,
         foregroundScale = 1.24f,
@@ -158,6 +199,7 @@ enum class AppIconOption(
         label = "Cosmic Galaxy",
         subtitle = "Nebula orbit",
         category = AppIconCategory.VIBES,
+        animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_galaxy_bg,
         foregroundRes = R.drawable.ic_launcher_galaxy_fg,
         foregroundScale = 1.24f,
@@ -167,6 +209,7 @@ enum class AppIconOption(
         label = "Sunset Lo-Fi",
         subtitle = "Chill twilight",
         category = AppIconCategory.VIBES,
+        animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_lofi_bg,
         foregroundRes = R.drawable.ic_launcher_lofi_fg,
         foregroundScale = 1.24f,
@@ -176,6 +219,7 @@ enum class AppIconOption(
         label = "Crimson Neon",
         subtitle = "Electric flame",
         category = AppIconCategory.SPECIAL,
+        animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_neon_bg,
         foregroundRes = R.drawable.ic_launcher_neon_fg,
         foregroundScale = 1.24f,
@@ -185,6 +229,7 @@ enum class AppIconOption(
         label = "Festive",
         subtitle = "Holiday edition",
         category = AppIconCategory.SPECIAL,
+        animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_festive_bg,
         foregroundRes = R.drawable.ic_launcher_festive_fg,
         foregroundScale = 1.24f,
@@ -194,6 +239,7 @@ enum class AppIconOption(
         label = "Retro Vinyl",
         subtitle = "Studio record",
         category = AppIconCategory.SPECIAL,
+        animationStyle = AppIconAnimationStyle.SPIN,
         backgroundRes = R.drawable.ic_launcher_vinyl_bg,
         foregroundRes = R.drawable.ic_launcher_vinyl_fg,
         foregroundScale = 1.24f,
@@ -203,6 +249,7 @@ enum class AppIconOption(
         label = "Synthwave",
         subtitle = "Neon horizon",
         category = AppIconCategory.SPECIAL,
+        animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_synthwave_bg,
         foregroundRes = R.drawable.ic_launcher_synthwave_fg,
         foregroundScale = 1.24f,
@@ -212,6 +259,7 @@ enum class AppIconOption(
         label = "Royal Gold",
         subtitle = "Obsidian gold",
         category = AppIconCategory.SPECIAL,
+        animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_gold_bg,
         foregroundRes = R.drawable.ic_launcher_gold_fg,
         foregroundScale = 1.24f,
@@ -221,6 +269,7 @@ enum class AppIconOption(
         label = "Ocean Glass",
         subtitle = "Liquid aqua",
         category = AppIconCategory.SPECIAL,
+        animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_ocean_bg,
         foregroundRes = R.drawable.ic_launcher_ocean_fg,
         foregroundScale = 1.24f,
@@ -276,8 +325,116 @@ fun AppIconPreview(
     icon: AppIconOption,
     size: Dp,
     modifier: Modifier = Modifier,
+    animate: Boolean = false,
 ) {
     val shape = RoundedCornerShape(percent = 26)
+    val density = LocalDensity.current
+
+    var animScale = 1f
+    var animRotation = 0f
+    var animOffsetY = 0f
+    var animBgScale = 1f
+
+    if (animate) {
+        val transition = rememberInfiniteTransition(label = "icon_anim_${icon.name}")
+        when (icon.animationStyle) {
+            AppIconAnimationStyle.SPIN -> {
+                val spin by transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 6500, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "vinyl_spin",
+                )
+                animRotation = spin
+            }
+
+            AppIconAnimationStyle.PULSE_GLOW -> {
+                val pulse by transition.animateFloat(
+                    initialValue = 0.96f,
+                    targetValue = 1.07f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "neon_pulse",
+                )
+                val bgPulse by transition.animateFloat(
+                    initialValue = 1.0f,
+                    targetValue = 1.09f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "neon_bg_pulse",
+                )
+                animScale = pulse
+                animBgScale = bgPulse
+            }
+
+            AppIconAnimationStyle.FLOAT -> {
+                val floatDp by transition.animateFloat(
+                    initialValue = -2.2f,
+                    targetValue = 2.2f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "float_y",
+                )
+                val tilt by transition.animateFloat(
+                    initialValue = -3f,
+                    targetValue = 3f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "float_tilt",
+                )
+                animOffsetY = with(density) { floatDp.dp.toPx() }
+                animRotation = tilt
+            }
+
+            AppIconAnimationStyle.SWAY -> {
+                val sway by transition.animateFloat(
+                    initialValue = -5f,
+                    targetValue = 5f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2100, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "seasonal_sway",
+                )
+                val scale by transition.animateFloat(
+                    initialValue = 0.98f,
+                    targetValue = 1.04f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2100, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "seasonal_scale",
+                )
+                animRotation = sway
+                animScale = scale
+            }
+
+            AppIconAnimationStyle.BREATHE -> {
+                val breathe by transition.animateFloat(
+                    initialValue = 0.96f,
+                    targetValue = 1.05f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "breathe_scale",
+                )
+                animScale = breathe
+            }
+        }
+    }
+
     Surface(
         modifier = modifier.size(size),
         shape = shape,
@@ -293,7 +450,12 @@ fun AppIconPreview(
                 painter = painterResource(id = icon.backgroundRes),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = animBgScale
+                        scaleY = animBgScale
+                    },
             )
             Image(
                 painter = painterResource(id = icon.foregroundRes),
@@ -301,9 +463,107 @@ fun AppIconPreview(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .scale(icon.foregroundScale),
+                    .graphicsLayer {
+                        val finalScale = icon.foregroundScale * animScale
+                        scaleX = finalScale
+                        scaleY = finalScale
+                        rotationZ = animRotation
+                        translationY = animOffsetY
+                    },
             )
         }
+    }
+}
+
+@Composable
+fun AnimatedM3PlayLogo(
+    iconSize: Dp = 76.dp,
+    modifier: Modifier = Modifier,
+    iconOverride: AppIconOption? = null,
+) {
+    val context = LocalContext.current
+    val activeIcon = iconOverride ?: remember(context) { AppIconManager.getCurrentIcon(context) }
+
+    var tapCount by remember { mutableIntStateOf(0) }
+    var isBouncing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(tapCount) {
+        if (tapCount > 0) {
+            isBouncing = true
+            delay(150)
+            isBouncing = false
+        }
+    }
+
+    val bounceScale by animateFloatAsState(
+        targetValue = if (isBouncing) 1.14f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "logo_tap_bounce",
+    )
+
+    val rippleTransition = rememberInfiniteTransition(label = "m3play_logo_ripples")
+    val ripple1 by rippleTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ripple_1",
+    )
+    val ripple2 by rippleTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, delayMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ripple_2",
+    )
+
+    val containerSize = iconSize * 1.52f
+    val ringColor = MaterialTheme.colorScheme.primary
+
+    Box(
+        modifier = modifier
+            .size(containerSize)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { tapCount++ },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Dual staggered expanding sonic rings
+        listOf(ripple1, ripple2).forEach { progress ->
+            Box(
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer {
+                        val s = 0.92f + progress * 0.56f
+                        scaleX = s
+                        scaleY = s
+                        alpha = (1f - progress) * 0.42f
+                    }
+                    .border(
+                        width = 1.8.dp,
+                        color = ringColor,
+                        shape = RoundedCornerShape(percent = 30),
+                    ),
+            )
+        }
+
+        AppIconPreview(
+            icon = activeIcon,
+            size = iconSize,
+            animate = true,
+            modifier = Modifier.graphicsLayer {
+                scaleX = bounceScale
+                scaleY = bounceScale
+            },
+        )
     }
 }
 
@@ -336,6 +596,68 @@ fun AppIconPickerSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Live animated hero preview of currently active icon
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                ),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AnimatedM3PlayLogo(
+                        iconSize = 60.dp,
+                        iconOverride = currentIcon,
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = "ACTIVE ICON",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        Text(
+                            text = currentIcon.label,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+
+                        Text(
+                            text = "${currentIcon.subtitle} • Tap any card to switch",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -375,9 +697,22 @@ fun AppIconPickerSheet(
                         ) {
                             rowItems.forEach { option ->
                                 val selected = option == currentIcon
+                                val cardScale by animateFloatAsState(
+                                    targetValue = if (selected) 1.02f else 1f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                    label = "card_scale_${option.name}",
+                                )
+
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .graphicsLayer {
+                                            scaleX = cardScale
+                                            scaleY = cardScale
+                                        }
                                         .clip(RoundedCornerShape(22.dp))
                                         .clickable { onSelect(option) },
                                     shape = RoundedCornerShape(22.dp),
@@ -424,6 +759,7 @@ fun AppIconPickerSheet(
                                             AppIconPreview(
                                                 icon = option,
                                                 size = 62.dp,
+                                                animate = true,
                                             )
 
                                             Spacer(modifier = Modifier.height(10.dp))

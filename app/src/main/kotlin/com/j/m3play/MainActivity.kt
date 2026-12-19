@@ -460,6 +460,39 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                runCatching {
+                    val remainingMs = runCatching {
+                        val start = splashScreenView.iconAnimationStart
+                        val duration = splashScreenView.iconAnimationDuration
+                        if (start != null && duration != null) {
+                            val elapsed = java.time.Duration.between(start, java.time.Instant.now()).toMillis()
+                            (duration.toMillis() - elapsed).coerceIn(0L, 620L)
+                        } else {
+                            0L
+                        }
+                    }.getOrDefault(0L)
+
+                    splashScreenView.iconView?.animate()
+                        ?.scaleX(1.18f)
+                        ?.scaleY(1.18f)
+                        ?.alpha(0f)
+                        ?.setStartDelay(remainingMs)
+                        ?.setDuration(240L)
+                        ?.start()
+
+                    splashScreenView.animate()
+                        .alpha(0f)
+                        .setStartDelay(remainingMs)
+                        .setDuration(260L)
+                        .withEndAction { splashScreenView.remove() }
+                        .start()
+                }.onFailure {
+                    splashScreenView.remove()
+                }
+            }
+        }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 

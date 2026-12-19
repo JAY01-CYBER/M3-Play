@@ -1,5 +1,7 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.AnimatedM3PlayLogo
+
 import com.j.m3play.BuildConfig
 
 import androidx.compose.foundation.layout.width
@@ -146,7 +148,7 @@ fun AboutScreen(
                     modifier = Modifier.size(160.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)).scale(scale),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(painter = painterResource(R.drawable.ic_app_logo), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(80.dp))
+                    AnimatedM3PlayLogo(iconSize = 96.dp)
                 }
                 Spacer(modifier = Modifier.height(24.dp))
                 Text(text = "M3Play", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
