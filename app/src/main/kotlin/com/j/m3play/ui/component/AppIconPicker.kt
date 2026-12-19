@@ -44,12 +44,20 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.j.m3play.R
+
+enum class AppIconCategory(val title: String) {
+    CORE("Core"),
+    SEASONS("Seasons"),
+    SPECIAL("Special"),
+}
 
 enum class AppIconOption(
     val aliasClassName: String,
     val label: String,
     val subtitle: String,
+    val category: AppIconCategory,
     @DrawableRes val backgroundRes: Int,
     @DrawableRes val foregroundRes: Int,
     val foregroundScale: Float = 1.0f,
@@ -58,6 +66,7 @@ enum class AppIconOption(
         aliasClassName = "com.j.m3play.MainActivityDefault",
         label = "Classic",
         subtitle = "Clean light",
+        category = AppIconCategory.CORE,
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_app_logo,
         foregroundScale = 1.0f,
@@ -66,14 +75,52 @@ enum class AppIconOption(
         aliasClassName = "com.j.m3play.MainActivityDark",
         label = "AMOLED Dark",
         subtitle = "Pitch black",
+        category = AppIconCategory.CORE,
         backgroundRes = R.drawable.ic_launcher_dark_bg,
         foregroundRes = R.drawable.ic_app_logo_white,
         foregroundScale = 1.0f,
+    ),
+    SPRING(
+        aliasClassName = "com.j.m3play.MainActivitySpring",
+        label = "Spring",
+        subtitle = "Sakura bloom",
+        category = AppIconCategory.SEASONS,
+        backgroundRes = R.drawable.ic_launcher_spring_bg,
+        foregroundRes = R.drawable.ic_launcher_spring_fg,
+        foregroundScale = 1.24f,
+    ),
+    SUMMER(
+        aliasClassName = "com.j.m3play.MainActivitySummer",
+        label = "Summer",
+        subtitle = "Golden sunset",
+        category = AppIconCategory.SEASONS,
+        backgroundRes = R.drawable.ic_launcher_summer_bg,
+        foregroundRes = R.drawable.ic_launcher_summer_fg,
+        foregroundScale = 1.24f,
+    ),
+    MONSOON(
+        aliasClassName = "com.j.m3play.MainActivityMonsoon",
+        label = "Monsoon",
+        subtitle = "Rainy glow",
+        category = AppIconCategory.SEASONS,
+        backgroundRes = R.drawable.ic_launcher_monsoon_bg,
+        foregroundRes = R.drawable.ic_launcher_monsoon_fg,
+        foregroundScale = 1.24f,
+    ),
+    WINTER(
+        aliasClassName = "com.j.m3play.MainActivityWinter",
+        label = "Winter",
+        subtitle = "Arctic frost",
+        category = AppIconCategory.SEASONS,
+        backgroundRes = R.drawable.ic_launcher_winter_bg,
+        foregroundRes = R.drawable.ic_launcher_winter_fg,
+        foregroundScale = 1.24f,
     ),
     CRIMSON_NEON(
         aliasClassName = "com.j.m3play.MainActivityNeon",
         label = "Crimson Neon",
         subtitle = "Electric flame",
+        category = AppIconCategory.SPECIAL,
         backgroundRes = R.drawable.ic_launcher_neon_bg,
         foregroundRes = R.drawable.ic_launcher_neon_fg,
         foregroundScale = 1.24f,
@@ -82,8 +129,45 @@ enum class AppIconOption(
         aliasClassName = "com.j.m3play.MainActivityFestive",
         label = "Festive",
         subtitle = "Holiday edition",
+        category = AppIconCategory.SPECIAL,
         backgroundRes = R.drawable.ic_launcher_festive_bg,
         foregroundRes = R.drawable.ic_launcher_festive_fg,
+        foregroundScale = 1.24f,
+    ),
+    VINYL(
+        aliasClassName = "com.j.m3play.MainActivityVinyl",
+        label = "Retro Vinyl",
+        subtitle = "Studio record",
+        category = AppIconCategory.SPECIAL,
+        backgroundRes = R.drawable.ic_launcher_vinyl_bg,
+        foregroundRes = R.drawable.ic_launcher_vinyl_fg,
+        foregroundScale = 1.24f,
+    ),
+    SYNTHWAVE(
+        aliasClassName = "com.j.m3play.MainActivitySynthwave",
+        label = "Synthwave",
+        subtitle = "Neon horizon",
+        category = AppIconCategory.SPECIAL,
+        backgroundRes = R.drawable.ic_launcher_synthwave_bg,
+        foregroundRes = R.drawable.ic_launcher_synthwave_fg,
+        foregroundScale = 1.24f,
+    ),
+    ROYAL_GOLD(
+        aliasClassName = "com.j.m3play.MainActivityGold",
+        label = "Royal Gold",
+        subtitle = "Obsidian gold",
+        category = AppIconCategory.SPECIAL,
+        backgroundRes = R.drawable.ic_launcher_gold_bg,
+        foregroundRes = R.drawable.ic_launcher_gold_fg,
+        foregroundScale = 1.24f,
+    ),
+    OCEAN_GLASS(
+        aliasClassName = "com.j.m3play.MainActivityOcean",
+        label = "Ocean Glass",
+        subtitle = "Liquid aqua",
+        category = AppIconCategory.SPECIAL,
+        backgroundRes = R.drawable.ic_launcher_ocean_bg,
+        foregroundRes = R.drawable.ic_launcher_ocean_fg,
         foregroundScale = 1.24f,
     ),
 }
@@ -200,96 +284,119 @@ fun AppIconPickerSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            val rows = AppIconOption.entries.chunked(2)
-            rows.forEachIndexed { rowIndex, rowItems ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    rowItems.forEach { option ->
-                        val selected = option == currentIcon
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(22.dp))
-                                .clickable { onSelect(option) },
-                            shape = RoundedCornerShape(22.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            border = BorderStroke(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                },
-                            ),
+            AppIconCategory.entries.forEachIndexed { catIndex, category ->
+                val items = AppIconOption.entries.filter { it.category == category }
+                if (items.isNotEmpty()) {
+                    if (catIndex > 0) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
+                    Text(
+                        text = category.title.uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, bottom = 10.dp),
+                    )
+
+                    val rows = items.chunked(2)
+                    rows.forEachIndexed { rowIndex, rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                if (selected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(10.dp)
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.check),
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(14.dp),
-                                        )
+                            rowItems.forEach { option ->
+                                val selected = option == currentIcon
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .clickable { onSelect(option) },
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    },
+                                    border = BorderStroke(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        },
+                                    ),
+                                ) {
+                                    Box(modifier = Modifier.fillMaxWidth()) {
+                                        if (selected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(10.dp)
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.check),
+                                                    contentDescription = "Selected",
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 15.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            AppIconPreview(
+                                                icon = option,
+                                                size = 62.dp,
+                                            )
+
+                                            Spacer(modifier = Modifier.height(10.dp))
+
+                                            Text(
+                                                text = option.label,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+
+                                            Spacer(modifier = Modifier.height(2.dp))
+
+                                            Text(
+                                                text = option.subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    AppIconPreview(
-                                        icon = option,
-                                        size = 64.dp,
-                                    )
-
-                                    Spacer(modifier = Modifier.height(10.dp))
-
-                                    Text(
-                                        text = option.label,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-
-                                    Spacer(modifier = Modifier.height(2.dp))
-
-                                    Text(
-                                        text = option.subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
                             }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                        if (rowIndex < rows.lastIndex) {
+                            Spacer(modifier = Modifier.height(12.dp))
                         }
                     }
                 }
-                if (rowIndex < rows.lastIndex) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Text(
                 text = "Your launcher may take a few seconds to refresh the icon.",

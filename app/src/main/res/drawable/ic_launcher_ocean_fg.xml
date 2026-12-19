@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Frosted Glassmorphic Orb -->
+    <path
+        android:pathData="M54,54 m-25.5,0 a25.5,25.5 0 1,0 51,0 a25.5,25.5 0 1,0 -51,0"
+        android:fillColor="#26FFFFFF"
+        android:strokeColor="#70FFFFFF"
+        android:strokeWidth="1.5" />
+
+    <!-- Subtle top glass rim highlight -->
+    <path
+        android:pathData="M37,38 A22,22 0 0,1 67,35"
+        android:strokeColor="#66FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Soft ocean bubbles -->
+    <path android:pathData="M35,60 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" android:fillColor="#40FFFFFF" />
+    <path android:pathData="M70,63 a3.0,3.0 0 1,0 6.0,0 a3.0,3.0 0 1,0 -6.0,0" android:fillColor="#38FFFFFF" />
+    <path android:pathData="M67,72 a1.7,1.7 0 1,0 3.4,0 a1.7,1.7 0 1,0 -3.4,0" android:fillColor="#4DFFFFFF" />
+
+    <!-- Crisp Pure White Music Note -->
+    <path
+        android:pathData="M55,31 L55,60.5 C53.1,59.2 50.6,58.5 47.8,58.5 C41.8,58.5 37,63.2 37,69 C37,74.8 41.8,79.5 47.8,79.5 C53.8,79.5 58.8,74.8 58.8,69 L58.8,41.5 L71,41.5 L71,31 Z"
+        android:fillColor="#FFFFFF" />
+</vector>

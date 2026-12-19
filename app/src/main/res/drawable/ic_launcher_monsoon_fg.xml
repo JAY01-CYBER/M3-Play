@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft monsoon cloud wisp behind upper-left -->
+    <path
+        android:pathData="M31,45 C27,45 25,41.5 27,38.5 C28,35 32.5,33.5 36,35 C38,31.5 43.5,31.5 46,35 C49.5,35.5 51,39 49.5,42 C48.5,44 46.5,45 44,45 Z"
+        android:fillColor="#30BAE6FD" />
+
+    <!-- Sleek diagonal glowing rain streaks -->
+    <path
+        android:pathData="M36,49 L32,57 M43,45 L39.5,52 M72,49 L68,57 M76,61 L71.5,70 M67,71 L63.5,78 M31,73 L28.5,78"
+        android:strokeColor="#8867E8F9"
+        android:strokeWidth="2.1"
+        android:strokeLineCap="round" />
+
+    <!-- Outer aqua aura behind note -->
+    <path
+        android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z"
+        android:strokeColor="#4038BDF8"
+        android:strokeWidth="5.5"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Luminous Aqua-to-Ice-Blue Music Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#E0F7FF" />
+                <item android:offset="0.5" android:color="#67E8F9" />
+                <item android:offset="1.0" android:color="#0EA5E9" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Raindrop gloss on note head -->
+    <path
+        android:pathData="M40.5,67.5 C42,64.8 45,63.2 48,63.5"
+        android:strokeColor="#CCFFFFFF"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round" />
+
+    <!-- Crisp tiny monsoon lightning spark -->
+    <path
+        android:pathData="M73.5,24 L69.5,31 L73,31 L70.2,37.5 L77.5,29.5 L73.8,29.5 Z"
+        android:fillColor="#FDE047" />
+</vector>

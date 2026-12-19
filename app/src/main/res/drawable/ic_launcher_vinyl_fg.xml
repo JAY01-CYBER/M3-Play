@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Main Vinyl Record Disc -->
+    <path android:pathData="M54,54 m-28.5,0 a28.5,28.5 0 1,0 57,0 a28.5,28.5 0 1,0 -57,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="26"
+                android:startY="26"
+                android:endX="82"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#26262A" />
+                <item android:offset="0.5" android:color="#101013" />
+                <item android:offset="1.0" android:color="#1F1F23" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Concentric vinyl grooves -->
+    <path android:pathData="M54,54 m-25.2,0 a25.2,25.2 0 1,0 50.4,0 a25.2,25.2 0 1,0 -50.4,0"
+        android:strokeColor="#38FFFFFF" android:strokeWidth="0.7" android:fillColor="@android:color/transparent" />
+    <path android:pathData="M54,54 m-21.5,0 a21.5,21.5 0 1,0 43,0 a21.5,21.5 0 1,0 -43,0"
+        android:strokeColor="#28FFFFFF" android:strokeWidth="0.7" android:fillColor="@android:color/transparent" />
+    <path android:pathData="M54,54 m-17.8,0 a17.8,17.8 0 1,0 35.6,0 a17.8,17.8 0 1,0 -35.6,0"
+        android:strokeColor="#30FFFFFF" android:strokeWidth="0.7" android:fillColor="@android:color/transparent" />
+
+    <!-- Diagonal specular vinyl light sheen -->
+    <path
+        android:pathData="M34,39 A25,25 0 0,1 48,30"
+        android:strokeColor="#55FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M74,69 A25,25 0 0,1 60,78"
+        android:strokeColor="#40FFFFFF"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Crimson-Gold Center Record Label -->
+    <path android:pathData="M54,54 m-12.5,0 a12.5,12.5 0 1,0 25,0 a12.5,12.5 0 1,0 -25,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="42"
+                android:startY="42"
+                android:endX="66"
+                android:endY="66">
+                <item android:offset="0.0" android:color="#FF4D5A" />
+                <item android:offset="1.0" android:color="#B81D33" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M54,54 m-12.5,0 a12.5,12.5 0 1,0 25,0 a12.5,12.5 0 1,0 -25,0"
+        android:strokeColor="#F4C95D"
+        android:strokeWidth="1.2"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Crisp White Music Note inside label -->
+    <path
+        android:pathData="M54.5,45.5 L54.5,56.8 C53.7,56.3 52.7,56 51.7,56 C49.4,56 47.6,57.8 47.6,60 C47.6,62.2 49.4,64 51.7,64 C54,64 55.9,62.2 55.9,60 L55.9,49.5 L60.6,49.5 L60.6,45.5 Z"
+        android:fillColor="#FFFFFF" />
+</vector>
