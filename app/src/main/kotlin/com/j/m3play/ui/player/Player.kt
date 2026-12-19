@@ -18,6 +18,11 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.openCastPicker
 
 import androidx.compose.foundation.shape.CircleShape
@@ -581,74 +586,106 @@ fun BottomSheetPlayer(
     var sleepTimerValue by remember { mutableFloatStateOf(30f) }
     
     if (showSleepTimerDialog) {
-        AlertDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-            onDismissRequest = { showSleepTimerDialog = false },
-            icon = {
+        var fadeOutEnabled by remember {
+            mutableStateOf(playerConnection.service.sleepTimer.fadeOutEnabled)
+        }
+        ExpressiveBottomSheet(
+            onDismiss = { showSleepTimerDialog = false },
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Icon(
                     painter = painterResource(R.drawable.bedtime),
-                    contentDescription = null
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(30.dp),
                 )
-            },
-            title = { Text(stringResource(R.string.sleep_timer)) },
-            confirmButton = {
-                TextButton(
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = stringResource(R.string.sleep_timer),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.minute,
+                        sleepTimerValue.roundToInt(),
+                        sleepTimerValue.roundToInt(),
+                    ),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                M3PlaySlider(
+                    value = sleepTimerValue,
+                    onValueChange = { sleepTimerValue = it },
+                    valueRange = 5f..120f,
+                    steps = (120 - 5) / 5 - 1,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+                FilledTonalButton(
                     onClick = {
                         showSleepTimerDialog = false
-                        playerConnection.service.sleepTimer.start(sleepTimerValue.roundToInt())
+                        playerConnection.service.sleepTimer.start(-1)
                     },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(stringResource(android.R.string.ok))
+                    Text(stringResource(R.string.end_of_song))
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showSleepTimerDialog = false },
+
+                Spacer(Modifier.height(8.dp))
+
+                androidx.compose.material3.FilterChip(
+                    selected = fadeOutEnabled,
+                    onClick = {
+                        fadeOutEnabled = !fadeOutEnabled
+                        playerConnection.service.sleepTimer.setFadeOut(fadeOutEnabled)
+                    },
+                    label = {
+                        Text(stringResource(R.string.five_sec_smooth_fade_out))
+                    },
+                )
+
+                Spacer(Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.minute,
-                            sleepTimerValue.roundToInt(),
-                            sleepTimerValue.roundToInt()
-                        ),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-
-                    M3PlaySlider(
-                        value = sleepTimerValue,
-                        onValueChange = { sleepTimerValue = it },
-                        valueRange = 5f..120f,
-                        steps = (120 - 5) / 5 - 1,
-                    )
-
-                    OutlinedIconButton(
+                    OutlinedButton(
+                        onClick = { showSleepTimerDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                    Button(
                         onClick = {
                             showSleepTimerDialog = false
-                            playerConnection.service.sleepTimer.start(-1)
+                            playerConnection.service.sleepTimer.start(sleepTimerValue.roundToInt())
                         },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(stringResource(R.string.end_of_song))
+                        Text(stringResource(android.R.string.ok))
                     }
-
-                    androidx.compose.material3.FilterChip(
-                        selected = playerConnection.service.sleepTimer.fadeOutEnabled,
-                        onClick = {
-                            playerConnection.service.sleepTimer.setFadeOut(
-                                !playerConnection.service.sleepTimer.fadeOutEnabled
-                            )
-                        },
-                        label = {
-                            Text(stringResource(R.string.five_sec_smooth_fade_out))
-                        },
-                    )
                 }
-            },
-        )
+            }
+        }
     }
 
     var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }

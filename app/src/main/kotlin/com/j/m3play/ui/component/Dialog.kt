@@ -15,6 +15,9 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -304,66 +307,57 @@ fun ActionPromptDialog(
     onCancel: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
     ) {
-        Surface(
-            modifier = Modifier.padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
+        if (titleBar != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    // title
-                    if (titleBar != null) {
-                        Row {
-                            titleBar()
-                        }
-                    } else if (title != null) {
-                        Text(
-                            text = title,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                    }
+                titleBar()
+            }
+            Spacer(Modifier.height(14.dp))
+        } else if (title != null) {
+            Text(
+                text = title,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(14.dp))
+        }
 
-                    content() // body
-                }
+        content()
 
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (onReset != null) {
-                        Row(modifier = Modifier.weight(1f)) {
-                            TextButton(
-                                onClick = { onReset() },
-                            ) {
-                                Text(stringResource(R.string.reset))
-                            }
-                        }
-                    }
+        Spacer(Modifier.height(18.dp))
 
-                    if (onCancel != null) {
-                        TextButton(
-                            onClick = { onCancel() }
-                        ) {
-                            Text(stringResource(android.R.string.cancel))
-                        }
-                    }
-
-                    TextButton(
-                        onClick = { onConfirm() }
-                    ) {
-                        Text(stringResource(android.R.string.ok))
+        Row(
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (onReset != null) {
+                Row(modifier = Modifier.weight(1f)) {
+                    TextButton(onClick = { onReset() }) {
+                        Text(stringResource(R.string.reset))
                     }
                 }
+            }
+
+            if (onCancel != null) {
+                TextButton(onClick = { onCancel() }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+
+            Button(
+                onClick = { onConfirm() },
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(stringResource(android.R.string.ok))
             }
         }
     }

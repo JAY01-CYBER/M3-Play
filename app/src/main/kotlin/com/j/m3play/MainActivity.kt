@@ -15,6 +15,8 @@
 
 package com.j.m3play
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.R
 
 import dev.chrisbanes.haze.hazeSource
@@ -1661,26 +1663,14 @@ class MainActivity : ComponentActivity() {
 
                         sharedSong?.let { song ->
                             playerConnection?.let {
-                                Dialog(
-                                    onDismissRequest = { sharedSong = null },
-                                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                                ExpressiveBottomSheet(
+                                    onDismiss = { sharedSong = null },
                                 ) {
-                                    Surface(
-                                        modifier = Modifier.padding(24.dp),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = AlertDialogDefaults.containerColor,
-                                        tonalElevation = AlertDialogDefaults.TonalElevation,
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            YouTubeSongMenu(
-                                                song = song,
-                                                navController = navController,
-                                                onDismiss = { sharedSong = null },
-                                            )
-                                        }
-                                    }
+                                    YouTubeSongMenu(
+                                        song = song,
+                                        navController = navController,
+                                        onDismiss = { sharedSong = null },
+                                    )
                                 }
                             }
                         }

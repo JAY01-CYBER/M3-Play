@@ -8,6 +8,11 @@
 
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -181,43 +186,52 @@ fun AndroidAutoSettings(
     var showTargetPlaylistDialog by remember { mutableStateOf(false) }
 
     if (showTargetPlaylistDialog) {
-        AlertDialog(
-            onDismissRequest = { showTargetPlaylistDialog = false },
-            title = { Text(stringResource(R.string.android_auto_target_playlist)) },
-            text = {
-                LazyColumn {
-                    items(playlistOptions) { value ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    showTargetPlaylistDialog = false
-                                    onTargetPlaylistChange(value)
-                                }
-                                .padding(vertical = 12.dp),
-                        ) {
-                            RadioButton(
-                                selected = value == targetPlaylist,
-                                onClick = null,
-                            )
-                            Text(
-                                text = playlistLabels(value),
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.padding(start = 16.dp),
-                            )
-                        }
+        ExpressiveBottomSheet(
+            onDismiss = { showTargetPlaylistDialog = false },
+        ) {
+            Text(
+                text = stringResource(R.string.android_auto_target_playlist),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+            ) {
+                items(playlistOptions) { value ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                showTargetPlaylistDialog = false
+                                onTargetPlaylistChange(value)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                    ) {
+                        RadioButton(
+                            selected = value == targetPlaylist,
+                            onClick = null,
+                        )
+                        Text(
+                            text = playlistLabels(value),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.padding(start = 14.dp),
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { showTargetPlaylistDialog = false },
-                ) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
+            }
+            Spacer(Modifier.height(12.dp))
+            TextButton(
+                onClick = { showTargetPlaylistDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        }
     }
 
     val playerInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()

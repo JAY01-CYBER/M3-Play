@@ -15,6 +15,10 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -113,89 +117,75 @@ fun TagsManagementDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
     ) {
-        Surface(
+        Text(
+            text = stringResource(R.string.manage_tags),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation
+                .heightIn(max = 320.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.manage_tags),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    allTags.forEach { tag ->
-                        EditableTagChip(
-                            tag = tag,
-                            onEdit = {
-                                tagToEdit = tag
-                                showAddTagDialog = true
-                            },
-                            onColorClick = {
-                                showColorPicker = tag
-                            },
-                            onRemove = {
-                                database.transaction {
-                                    delete(tag)
-                                }
-                            }
-                        )
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable { showAddTagDialog = true },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.add),
-                                contentDescription = stringResource(R.string.add_tag),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
+            allTags.forEach { tag ->
+                EditableTagChip(
+                    tag = tag,
+                    onEdit = {
+                        tagToEdit = tag
+                        showAddTagDialog = true
+                    },
+                    onColorClick = {
+                        showColorPicker = tag
+                    },
+                    onRemove = {
+                        database.transaction {
+                            delete(tag)
                         }
-                    }
-                }
+                    },
+                )
+            }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+            Surface(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable { showAddTagDialog = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(40.dp),
                 ) {
-                    Button(onClick = onDismiss) {
-                        Text(stringResource(android.R.string.ok))
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.add),
+                        contentDescription = stringResource(R.string.add_tag),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Button(
+            onClick = onDismiss,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(android.R.string.ok))
         }
     }
 }
@@ -221,62 +211,77 @@ private fun AddEditTagDialog(
         )
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (tag == null) stringResource(R.string.add_tag) else stringResource(R.string.edit_tag)) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = tagName,
-                    onValueChange = { tagName = it },
-                    label = { Text(stringResource(R.string.tag_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+    ) {
+        Text(
+            text = if (tag == null) stringResource(R.string.add_tag) else stringResource(R.string.edit_tag),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
 
-                Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-                Text(
-                    text = stringResource(R.string.tag_color),
-                    style = MaterialTheme.typography.labelLarge
-                )
+        OutlinedTextField(
+            value = tagName,
+            onValueChange = { tagName = it },
+            label = { Text(stringResource(R.string.tag_name)) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-                Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(Color(selectedColor.toColorInt()))
-                            .clickable { showColorPicker = true }
-                    )
-                    
-                    Text(
-                        text = stringResource(R.string.tap_to_change_color),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+        Text(
+            text = stringResource(R.string.tag_color),
+            style = MaterialTheme.typography.labelLarge,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color(selectedColor.toColorInt()))
+                    .clickable { showColorPicker = true },
+            )
+
+            Text(
+                text = stringResource(R.string.tap_to_change_color),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(android.R.string.cancel))
             }
-        },
-        confirmButton = {
             Button(
                 onClick = { onSave(tagName, selectedColor) },
-                enabled = tagName.isNotBlank()
+                enabled = tagName.isNotBlank(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
             ) {
                 Text(stringResource(R.string.save))
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -286,45 +291,55 @@ private fun ColorPickerDialog(
     onDismiss: () -> Unit,
     onColorSelected: (String) -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.choose_color)) },
-        text = {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                TagEntity.DEFAULT_COLORS.forEach { color ->
-                    val isSelected = color == currentColor
-                    val size by animateDpAsState(if (isSelected) 48.dp else 40.dp, label = "colorSize")
-                    
-                    Box(
-                        modifier = Modifier
-                            .size(size)
-                            .clip(CircleShape)
-                            .background(Color(color.toColorInt()))
-                            .clickable { onColorSelected(color) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                painter = painterResource(R.drawable.check),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+    ) {
+        Text(
+            text = stringResource(R.string.choose_color),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            TagEntity.DEFAULT_COLORS.forEach { color ->
+                val isSelected = color == currentColor
+                val size by animateDpAsState(if (isSelected) 48.dp else 40.dp, label = "colorSize")
+
+                Box(
+                    modifier = Modifier
+                        .size(size)
+                        .clip(CircleShape)
+                        .background(Color(color.toColorInt()))
+                        .clickable { onColorSelected(color) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            painter = painterResource(R.drawable.check),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.ok))
-            }
         }
-    )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(android.R.string.ok))
+        }
+    }
 }
 
 @Composable
