@@ -1,4 +1,8 @@
 package com.j.m3play.ui.screens.settings
+
+import com.j.m3play.ui.component.AppIconManager
+import com.j.m3play.ui.component.AppIconPickerSheet
+import com.j.m3play.ui.component.AppIconPreview
 import com.j.m3play.ui.theme.paletteStylePreviewColors
 import com.j.m3play.ui.theme.DefaultThemeColor
 import androidx.compose.ui.text.style.TextOverflow
@@ -130,6 +134,9 @@ fun AppearanceSettings(
 
     var showDarkModeDialog by rememberSaveable { mutableStateOf(false) }
     var showPaletteStyleDialog by rememberSaveable { mutableStateOf(false) }
+    val appIconContext = LocalContext.current
+    var currentAppIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(appIconContext)) }
+    var showAppIconSheet by rememberSaveable { mutableStateOf(false) }
     val previewContext = LocalContext.current
     val previewSeedColor = remember(previewContext, dynamicTheme, useDarkTheme) {
         if (dynamicTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -163,6 +170,20 @@ fun AppearanceSettings(
                     NavigationBarStyle.LIQUID_GLASS -> "Liquid Glass Navigation"
                 }
             }
+        )
+    }
+
+    if (showAppIconSheet) {
+        AppIconPickerSheet(
+            currentIcon = currentAppIcon,
+            onSelect = { selected ->
+                if (selected != currentAppIcon) {
+                    currentAppIcon = selected
+                    AppIconManager.setAppIcon(appIconContext, selected)
+                }
+                showAppIconSheet = false
+            },
+            onDismiss = { showAppIconSheet = false },
         )
     }
 
@@ -424,6 +445,18 @@ fun AppearanceSettings(
                             description = { Text(stringResource(R.string.app_font)) },
                             showChevron = true,
                             onClick = { navController.navigate("settings/appearance/font") }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_app_logo),
+                            title = { Text("App icon") },
+                            description = { Text(currentAppIcon.label) },
+                            trailingContent = {
+                                AppIconPreview(
+                                    icon = currentAppIcon,
+                                    size = 34.dp,
+                                )
+                            },
+                            onClick = { showAppIconSheet = true },
                         ))
                     }
                 )
