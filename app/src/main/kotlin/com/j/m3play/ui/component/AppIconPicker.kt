@@ -5,9 +5,12 @@
 
 package com.j.m3play.ui.component
 
+import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -92,6 +95,7 @@ enum class AppIconOption(
     val animationStyle: AppIconAnimationStyle,
     @DrawableRes val backgroundRes: Int,
     @DrawableRes val foregroundRes: Int,
+    val splashThemeRes: Int? = null,
     val foregroundScale: Float = 1.0f,
 ) {
     DEFAULT(
@@ -102,6 +106,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_app_logo,
+        splashThemeRes = null,
         foregroundScale = 1.0f,
     ),
     DARK(
@@ -112,6 +117,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_dark_bg,
         foregroundRes = R.drawable.ic_app_logo_white,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Dark,
         foregroundScale = 1.0f,
     ),
     SPRING(
@@ -122,6 +128,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_spring_bg,
         foregroundRes = R.drawable.ic_launcher_spring_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Spring,
         foregroundScale = 1.24f,
     ),
     SUMMER(
@@ -132,6 +139,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_summer_bg,
         foregroundRes = R.drawable.ic_launcher_summer_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Summer,
         foregroundScale = 1.24f,
     ),
     MONSOON(
@@ -142,6 +150,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_monsoon_bg,
         foregroundRes = R.drawable.ic_launcher_monsoon_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Monsoon,
         foregroundScale = 1.24f,
     ),
     WINTER(
@@ -152,6 +161,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_winter_bg,
         foregroundRes = R.drawable.ic_launcher_winter_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Winter,
         foregroundScale = 1.24f,
     ),
     DIWALI(
@@ -162,6 +172,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_diwali_bg,
         foregroundRes = R.drawable.ic_launcher_diwali_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Diwali,
         foregroundScale = 1.24f,
     ),
     AURORA(
@@ -172,6 +183,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_aurora_bg,
         foregroundRes = R.drawable.ic_launcher_aurora_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Aurora,
         foregroundScale = 1.24f,
     ),
     MATRIX(
@@ -182,6 +194,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_matrix_bg,
         foregroundRes = R.drawable.ic_launcher_matrix_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Matrix,
         foregroundScale = 1.24f,
     ),
     MATCHA(
@@ -192,6 +205,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_matcha_bg,
         foregroundRes = R.drawable.ic_launcher_matcha_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Matcha,
         foregroundScale = 1.24f,
     ),
     GALAXY(
@@ -202,6 +216,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_galaxy_bg,
         foregroundRes = R.drawable.ic_launcher_galaxy_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Galaxy,
         foregroundScale = 1.24f,
     ),
     LOFI(
@@ -212,6 +227,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_lofi_bg,
         foregroundRes = R.drawable.ic_launcher_lofi_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Lofi,
         foregroundScale = 1.24f,
     ),
     CRIMSON_NEON(
@@ -222,6 +238,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_neon_bg,
         foregroundRes = R.drawable.ic_launcher_neon_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Neon,
         foregroundScale = 1.24f,
     ),
     FESTIVE(
@@ -232,6 +249,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_festive_bg,
         foregroundRes = R.drawable.ic_launcher_festive_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Festive,
         foregroundScale = 1.24f,
     ),
     VINYL(
@@ -242,6 +260,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SPIN,
         backgroundRes = R.drawable.ic_launcher_vinyl_bg,
         foregroundRes = R.drawable.ic_launcher_vinyl_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Vinyl,
         foregroundScale = 1.24f,
     ),
     SYNTHWAVE(
@@ -252,6 +271,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_synthwave_bg,
         foregroundRes = R.drawable.ic_launcher_synthwave_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Synthwave,
         foregroundScale = 1.24f,
     ),
     ROYAL_GOLD(
@@ -262,6 +282,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_gold_bg,
         foregroundRes = R.drawable.ic_launcher_gold_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Gold,
         foregroundScale = 1.24f,
     ),
     OCEAN_GLASS(
@@ -272,8 +293,15 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_ocean_bg,
         foregroundRes = R.drawable.ic_launcher_ocean_fg,
+        splashThemeRes = R.style.Theme_M3Play_Splash_Ocean,
         foregroundScale = 1.24f,
     ),
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 object AppIconManager {
@@ -295,6 +323,13 @@ object AppIconManager {
         val pm = context.packageManager
         val pkg = context.packageName
 
+        // Apply matching themed AVD splash screen on Android 13+ (API 33+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                context.findActivity()?.splashScreen?.setSplashScreenTheme(target.splashThemeRes ?: 0)
+            }
+        }
+
         // Enable target alias first so launcher always sees at least one active icon
         pm.setComponentEnabledSetting(
             ComponentName(pkg, target.aliasClassName),
@@ -312,11 +347,12 @@ object AppIconManager {
                 )
             }
 
-        Toast.makeText(
-            context,
-            "App icon changed to ${target.label}. Launcher may take a moment to update.",
-            Toast.LENGTH_SHORT,
-        ).show()
+        val msg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            "App icon & splash animation changed to ${target.label}."
+        } else {
+            "App icon changed to ${target.label}. Launcher may take a moment to update."
+        }
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -536,7 +572,6 @@ fun AnimatedM3PlayLogo(
             ) { tapCount++ },
         contentAlignment = Alignment.Center,
     ) {
-        // Dual staggered expanding sonic rings
         listOf(ripple1, ripple2).forEach { progress ->
             Box(
                 modifier = Modifier
@@ -591,7 +626,7 @@ fun AppIconPickerSheet(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Choose from ${AppIconOption.entries.size} handcrafted icons for your home screen",
+                text = "Choose from ${AppIconOption.entries.size} handcrafted icons with matching launch animations",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -599,7 +634,6 @@ fun AppIconPickerSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Live animated hero preview of currently active icon
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -628,7 +662,7 @@ fun AppIconPickerSheet(
                             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                         ) {
                             Text(
-                                text = "ACTIVE ICON",
+                                text = "ACTIVE ICON & SPLASH",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.6.sp,
@@ -800,7 +834,7 @@ fun AppIconPickerSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             Text(
-                text = "Your launcher may take a few seconds to refresh the icon.",
+                text = "Your launcher may take a few seconds to refresh. Matching splash animations appear on Android 13+.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

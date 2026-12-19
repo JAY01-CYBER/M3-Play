@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.M3Play.Splash.Dark" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Spring" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Summer" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Monsoon" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Winter" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Diwali" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Aurora" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Matrix" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Matcha" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Galaxy" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Lofi" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Neon" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Festive" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Vinyl" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Synthwave" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Gold" parent="Theme.M3Play" />
+    <style name="Theme.M3Play.Splash.Ocean" parent="Theme.M3Play" />
+</resources>

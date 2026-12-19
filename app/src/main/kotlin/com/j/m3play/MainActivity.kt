@@ -392,7 +392,13 @@ class MainActivity : ComponentActivity() {
         val serviceIntent = Intent(this, MusicService::class.java)
         if (!MusicService.isRunning) {
             runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                val activeIcon = com.j.m3play.ui.component.AppIconManager.getCurrentIcon(this)
+                splashScreen.setSplashScreenTheme(activeIcon.splashThemeRes ?: 0)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
                 } else {
                     startService(serviceIntent)
