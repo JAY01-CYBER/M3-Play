@@ -339,10 +339,6 @@ fun AppIconPickerSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            CustomAppIconSection()
-
-            Spacer(modifier = Modifier.height(18.dp))
-
             AppIconCategory.entries.forEachIndexed { catIndex, category ->
                 val items = AppIconOption.entries.filter { it.category == category }
                 if (items.isNotEmpty()) {
