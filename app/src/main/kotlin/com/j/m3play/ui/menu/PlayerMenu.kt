@@ -15,6 +15,9 @@
 
 package com.j.m3play.ui.menu
 
+import androidx.compose.material3.OutlinedButton
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.openCastPicker
 
 import com.j.m3play.ui.component.LocalMenuState
@@ -1129,36 +1132,23 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
             )
     }
 
-    AlertDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.tempo_and_pitch))
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    tempo = 1f
-                    pitch = 1f
-                    applyPlaybackParameters(tempo, pitch)
-                },
-            ) {
-                Text(stringResource(R.string.reset))
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-            ) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        text = {
-            Column(
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = stringResource(R.string.tempo_and_pitch),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(vertical = 8.dp),
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1415,8 +1405,33 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                     }
                 }
             }
-        },
-    )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    tempo = 1f
+                    pitch = 1f
+                    applyPlaybackParameters(tempo, pitch)
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.reset))
+            }
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(android.R.string.ok))
+            }
+        }
+    }
 }
 
 private enum class PitchMode {

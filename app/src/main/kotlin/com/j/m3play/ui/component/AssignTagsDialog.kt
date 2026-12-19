@@ -15,6 +15,10 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -83,107 +87,99 @@ fun AssignTagsDialog(
         )
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
+        Text(
+            text = stringResource(R.string.assign_tags),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (allTags.isEmpty()) {
+            Text(
+                text = stringResource(R.string.no_tags_available),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.assign_tags),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (allTags.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_tags_available),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp)
+                allTags.forEach { tag ->
+                    TagChip(
+                        tag = tag,
+                        selected = tag.id in selectedTagIds,
+                        onClick = {
+                            selectedTagIds = if (tag.id in selectedTagIds) {
+                                selectedTagIds - tag.id
+                            } else {
+                                selectedTagIds + tag.id
+                            }
+                        },
                     )
-                } else {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        allTags.forEach { tag ->
-                            TagChip(
-                                tag = tag,
-                                selected = tag.id in selectedTagIds,
-                                onClick = {
-                                    selectedTagIds = if (tag.id in selectedTagIds) {
-                                        selectedTagIds - tag.id
-                                    } else {
-                                        selectedTagIds + tag.id
-                                    }
-                                }
-                            )
-                        }
-                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(onClick = { showManageTagsDialog = true }) {
+                    Text(stringResource(R.string.manage_tags))
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                TextButton(
+                    enabled = allTags.isNotEmpty(),
+                    onClick = { showAssignToPlaylistsDialog = true },
                 ) {
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(onClick = { showManageTagsDialog = true }) {
-                            Text(stringResource(R.string.manage_tags))
-                        }
+                    Text(stringResource(R.string.assign_tags_to_playlists))
+                }
+            }
 
-                        TextButton(
-                            enabled = allTags.isNotEmpty(),
-                            onClick = { showAssignToPlaylistsDialog = true },
-                        ) {
-                            Text(stringResource(R.string.assign_tags_to_playlists))
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
 
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(stringResource(android.R.string.cancel))
-                        }
-
-                        Button(
-                            onClick = {
-                                database.transaction {
-                                    removeAllPlaylistTags(playlistId)
-                                    selectedTagIds.forEach { tagId ->
-                                        addTagToPlaylist(playlistId, tagId)
-                                    }
-                                }
-                                onDismiss()
+                Button(
+                    onClick = {
+                        database.transaction {
+                            removeAllPlaylistTags(playlistId)
+                            selectedTagIds.forEach { tagId ->
+                                addTagToPlaylist(playlistId, tagId)
                             }
-                        ) {
-                            Text(stringResource(R.string.save))
                         }
-                    }
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.save))
                 }
             }
         }
@@ -204,130 +200,123 @@ private fun AssignTagsToPlaylistsDialog(
     var selectedTagIds by remember(initialSelectedTagIds) { mutableStateOf(initialSelectedTagIds) }
     var selectedPlaylistIds by remember(initialSelectedPlaylistIds) { mutableStateOf(initialSelectedPlaylistIds) }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
+        Text(
+            text = stringResource(R.string.assign_tags_to_playlists),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (allTags.isEmpty()) {
+            Text(
+                text = stringResource(R.string.no_tags_available),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        } else {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 160.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.assign_tags_to_playlists),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                if (allTags.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_tags_available),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 16.dp)
-                    )
-                } else {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 200.dp)
-                            .verticalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        allTags.forEach { tag ->
-                            TagChip(
-                                tag = tag,
-                                selected = tag.id in selectedTagIds,
-                                onClick = {
-                                    selectedTagIds = if (tag.id in selectedTagIds) {
-                                        selectedTagIds - tag.id
-                                    } else {
-                                        selectedTagIds + tag.id
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-
-                if (playlists.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp),
-                    ) {
-                        items(playlists.asReversed(), key = { it.id }) { playlist ->
-                            val isSelected = playlist.id in selectedPlaylistIds
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedPlaylistIds =
-                                            if (isSelected) {
-                                                selectedPlaylistIds - playlist.id
-                                            } else {
-                                                selectedPlaylistIds + playlist.id
-                                            }
-                                    },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                PlaylistListItem(
-                                    playlist = playlist,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                Checkbox(
-                                    checked = isSelected,
-                                    onCheckedChange = { checked ->
-                                        selectedPlaylistIds =
-                                            if (checked) {
-                                                selectedPlaylistIds + playlist.id
-                                            } else {
-                                                selectedPlaylistIds - playlist.id
-                                            }
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-
-                    Button(
-                        enabled = selectedPlaylistIds.isNotEmpty() && selectedTagIds.isNotEmpty(),
+                allTags.forEach { tag ->
+                    TagChip(
+                        tag = tag,
+                        selected = tag.id in selectedTagIds,
                         onClick = {
-                            database.transaction {
-                                addTagsToPlaylists(
-                                    playlistIds = selectedPlaylistIds.toList(),
-                                    tagIds = selectedTagIds.toList(),
-                                )
+                            selectedTagIds = if (tag.id in selectedTagIds) {
+                                selectedTagIds - tag.id
+                            } else {
+                                selectedTagIds + tag.id
                             }
-                            onDismiss()
-                        }
+                        },
+                    )
+                }
+            }
+        }
+
+        if (playlists.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp),
+            ) {
+                items(playlists.asReversed(), key = { it.id }) { playlist ->
+                    val isSelected = playlist.id in selectedPlaylistIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selectedPlaylistIds =
+                                    if (isSelected) {
+                                        selectedPlaylistIds - playlist.id
+                                    } else {
+                                        selectedPlaylistIds + playlist.id
+                                    }
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.save))
+                        PlaylistListItem(
+                            playlist = playlist,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { checked ->
+                                selectedPlaylistIds =
+                                    if (checked) {
+                                        selectedPlaylistIds + playlist.id
+                                    } else {
+                                        selectedPlaylistIds - playlist.id
+                                    }
+                            },
+                        )
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(android.R.string.cancel))
+            }
+
+            Button(
+                enabled = selectedPlaylistIds.isNotEmpty() && selectedTagIds.isNotEmpty(),
+                onClick = {
+                    database.transaction {
+                        addTagsToPlaylists(
+                            playlistIds = selectedPlaylistIds.toList(),
+                            tagIds = selectedTagIds.toList(),
+                        )
+                    }
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.save))
             }
         }
     }

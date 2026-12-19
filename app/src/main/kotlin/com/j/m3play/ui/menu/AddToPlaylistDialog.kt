@@ -15,6 +15,8 @@
 
 package com.j.m3play.ui.menu
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -155,21 +157,11 @@ fun AddToPlaylistDialog(
     }
 
     if (isVisible) {
-        Dialog(
-            onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ExpressiveBottomSheet(
+            onDismiss = onDismiss,
         ) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
-            ) {
-                Column {
-                    Column(
-                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 16.dp)
+            Column(
+                        modifier = Modifier.padding(bottom = 14.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -216,7 +208,7 @@ fun AddToPlaylistDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showCreatePlaylistDialog = true }
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                            .padding(vertical = 12.dp)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -243,7 +235,7 @@ fun AddToPlaylistDialog(
 
                     if (playlists.isNotEmpty()) {
                         HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 20.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                         )
 
@@ -323,7 +315,7 @@ fun AddToPlaylistDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(top = 12.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -415,8 +407,6 @@ fun AddToPlaylistDialog(
                             }
                         }
                     }
-                }
-            }
         }
     }
 

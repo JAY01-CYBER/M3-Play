@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -722,71 +724,80 @@ private fun PremiumYearPickerDialog(
     onSelectYear: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
         containerColor = RichBlack,
-        titleContentColor = SoftWhite,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        contentColor = SoftWhite,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(NeonPink, CircleShape),
+            )
+            Text(
+                text = stringResource(R.string.year_in_music),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = SoftWhite,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(availableYears) { year ->
+                val isSelected = year == selectedYear
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .background(NeonPink, CircleShape)
-                )
-                Text(
-                    text = stringResource(R.string.year_in_music),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(availableYears) { year ->
-                    val isSelected = year == selectedYear
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isSelected) {
-                                    Brush.linearGradient(
-                                        colors = listOf(NeonPink, ElectricPurple)
-                                    )
-                                } else {
-                                    Brush.linearGradient(
-                                        colors = listOf(GlassWhite, GlassWhite.copy(alpha = 0.1f))
-                                    )
-                                }
-                            )
-                            .border(
-                                width = if (isSelected) 0.dp else 1.dp,
-                                color = if (isSelected) Color.Transparent else GlassWhite,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable { onSelectYear(year) }
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = year.toString(),
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = SoftWhite,
-                            fontSize = 16.sp
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isSelected) {
+                                Brush.linearGradient(
+                                    colors = listOf(NeonPink, ElectricPurple),
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    colors = listOf(GlassWhite, GlassWhite.copy(alpha = 0.1f)),
+                                )
+                            }
                         )
-                    }
+                        .border(
+                            width = if (isSelected) 0.dp else 1.dp,
+                            color = if (isSelected) Color.Transparent else GlassWhite,
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .clickable { onSelectYear(year) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = year.toString(),
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = SoftWhite,
+                        fontSize = 16.sp,
+                    )
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
             TextButton(onClick = onDismiss) {
                 Text(
                     text = stringResource(R.string.dismiss),
-                    color = NeonPink
+                    color = NeonPink,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
-    )
+    }
 }
 
 @Composable

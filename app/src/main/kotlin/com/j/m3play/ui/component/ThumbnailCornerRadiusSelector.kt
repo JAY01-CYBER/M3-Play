@@ -15,6 +15,9 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -129,40 +132,15 @@ fun ThumbnailCornerRadiusModal(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-            usePlatformDefaultWidth = false
-        )
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
     ) {
-        BoxWithConstraints {
-            val screenWidth = maxWidth
-            val dialogWidth = when {
-                screenWidth > 840.dp -> 0.5f
-                screenWidth > 600.dp -> 0.7f
-                else -> 0.95f
-            }
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(dialogWidth)
-                    .wrapContentHeight()
-                    .clip(RoundedCornerShape(30.dp))
-                    .padding(16.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-
-                    Spacer(modifier = Modifier.height(16.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
 
                     Box(
                         modifier = Modifier
@@ -381,8 +359,6 @@ fun ThumbnailCornerRadiusModal(
                             }
                         }
                     }
-                }
-            }
         }
     }
 }

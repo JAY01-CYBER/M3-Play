@@ -15,6 +15,9 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.font.FontWeight
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,23 +75,46 @@ fun ArtistSeparatorsDialog(
     var newSymbolInput by remember { mutableStateOf("") }
 
     if (showAddSymbolDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddSymbolDialog = false },
-            title = { Text(stringResource(R.string.add_symbol)) },
-            text = {
-                OutlinedTextField(
-                    value = newSymbolInput,
-                    onValueChange = { 
-                        if (it.length <= 1) {
-                            newSymbolInput = it
-                        }
+        ExpressiveBottomSheet(
+            onDismiss = { showAddSymbolDialog = false },
+        ) {
+            Text(
+                text = stringResource(R.string.add_symbol),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = newSymbolInput,
+                onValueChange = {
+                    if (it.length <= 1) {
+                        newSymbolInput = it
+                    }
+                },
+                label = { Text(stringResource(R.string.enter_symbol)) },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        newSymbolInput = ""
+                        showAddSymbolDialog = false
                     },
-                    label = { Text(stringResource(R.string.enter_symbol)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
                 Button(
                     onClick = {
                         if (newSymbolInput.isNotEmpty() && !separatorsList.contains(newSymbolInput)) {
@@ -97,99 +123,82 @@ fun ArtistSeparatorsDialog(
                         newSymbolInput = ""
                         showAddSymbolDialog = false
                     },
-                    enabled = newSymbolInput.isNotEmpty()
+                    enabled = newSymbolInput.isNotEmpty(),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(R.string.add_symbol))
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { 
-                    newSymbolInput = ""
-                    showAddSymbolDialog = false 
-                }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
             }
-        )
+        }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation
+        Text(
+            text = stringResource(R.string.artist_separators),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.artist_separators),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MaterialTheme.colorScheme.onSurface
+            separatorsList.forEach { symbol ->
+                SeparatorChip(
+                    symbol = symbol,
+                    onRemove = { separatorsList.remove(symbol) },
                 )
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .clickable { showAddSymbolDialog = true },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(40.dp),
                 ) {
-                    separatorsList.forEach { symbol ->
-                        SeparatorChip(
-                            symbol = symbol,
-                            onRemove = { separatorsList.remove(symbol) }
-                        )
-                    }
-
-                    // Add button chip
-                    Surface(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .clickable { showAddSymbolDialog = true },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.add),
-                                contentDescription = stringResource(R.string.add_symbol),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    Icon(
+                        painter = painterResource(R.drawable.add),
+                        contentDescription = stringResource(R.string.add_symbol),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
+            }
+        }
 
-                Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                    
-                    Spacer(modifier = Modifier.width(8.dp))
-                    
-                    Button(
-                        onClick = { onSave(separatorsList.joinToString("")) }
-                    ) {
-                        Text(stringResource(R.string.save))
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(android.R.string.cancel))
+            }
+            Button(
+                onClick = { onSave(separatorsList.joinToString("")) },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.save))
             }
         }
     }
