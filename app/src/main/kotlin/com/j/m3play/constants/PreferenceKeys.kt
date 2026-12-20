@@ -676,3 +676,5 @@ val AndroidAutoSectionsOrderKey = stringPreferencesKey("androidAutoSectionsOrder
 val AndroidAutoTargetPlaylistKey = stringPreferencesKey("androidAutoTargetPlaylist")
 val AndroidAutoSearchLocalLimitKey = intPreferencesKey("androidAutoSearchLocalLimit")
 val AutoRadioQueueKey = booleanPreferencesKey("autoRadioQueue")
+
+val LastSeenVersionKey = stringPreferencesKey("lastSeenVersion")

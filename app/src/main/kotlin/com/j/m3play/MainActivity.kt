@@ -15,6 +15,8 @@
 
 package com.j.m3play
 
+import com.j.m3play.constants.LastSeenVersionKey
+
 import com.j.m3play.ui.component.ExpressiveBottomSheet
 
 import com.j.m3play.R
@@ -1133,6 +1135,22 @@ class MainActivity : ComponentActivity() {
                     var showAccountDialog by remember { mutableStateOf(false) }
 
                     val showChangelog = rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        val lastSeenVersion = runCatching {
+                            dataStore.data.first()[LastSeenVersionKey]
+                        }.getOrNull() ?: ""
+                        val currentVersion = BuildConfig.VERSION_NAME
+                        if (lastSeenVersion != currentVersion) {
+                            showChangelog.value = true
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                runCatching {
+                                    dataStore.edit { prefs ->
+                                        prefs[LastSeenVersionKey] = currentVersion
+                                    }
+                                }
+                            }
+                        }
+                    }
                     CompositionLocalProvider(
                         LocalDatabase provides database,
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
@@ -1147,7 +1165,16 @@ class MainActivity : ComponentActivity() {
                     ) {
                         if (showChangelog.value) {
                             com.j.m3play.ui.screens.settings.ChangelogScreen(
-                                onDismiss = { showChangelog.value = false },
+                                onDismiss = {
+                                    showChangelog.value = false
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        runCatching {
+                                            dataStore.edit { prefs ->
+                                                prefs[LastSeenVersionKey] = BuildConfig.VERSION_NAME
+                                            }
+                                        }
+                                    }
+                                },
                             )
                         }
                         @OptIn(ExperimentalSharedTransitionApi::class)
