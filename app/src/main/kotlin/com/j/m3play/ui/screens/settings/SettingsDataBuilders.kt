@@ -249,6 +249,17 @@ fun buildSettingsGroups(
                         onClick = { resetSearch(); navController.navigate("settings/donate") },
                     ),
                 )
+                val showChangelog = com.j.m3play.LocalChangelogState.current
+                add(
+                    SettingsItem(
+                        icon = painterResource(R.drawable.history),
+                        title = stringResource(R.string.changelog),
+                        subtitle = "v${BuildConfig.VERSION_NAME}",
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                        keywords = listOf("changelog", "whats new", "release notes", "history", "version"),
+                        onClick = { resetSearch(); showChangelog.value = true },
+                    ),
+                )
                 add(
                     SettingsItem(
                         icon = painterResource(R.drawable.info),

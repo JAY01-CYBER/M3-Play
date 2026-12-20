@@ -1132,6 +1132,7 @@ class MainActivity : ComponentActivity() {
 
                     var showAccountDialog by remember { mutableStateOf(false) }
 
+                    val showChangelog = rememberSaveable { mutableStateOf(false) }
                     CompositionLocalProvider(
                         LocalDatabase provides database,
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
@@ -1140,9 +1141,15 @@ class MainActivity : ComponentActivity() {
                         LocalDownloadUtil provides downloadUtil,
                         LocalShimmerTheme provides ShimmerTheme,
                         LocalSyncUtils provides syncUtils,
+                        LocalChangelogState provides showChangelog,
                         com.j.m3play.ui.component.LocalBottomSheetPageState provides bottomSheetPageState,
                         com.j.m3play.ui.component.LocalMenuState provides menuState,
                     ) {
+                        if (showChangelog.value) {
+                            com.j.m3play.ui.screens.settings.ChangelogScreen(
+                                onDismiss = { showChangelog.value = false },
+                            )
+                        }
                         @OptIn(ExperimentalSharedTransitionApi::class)
                         SharedTransitionLayout {
                             CompositionLocalProvider(
@@ -1777,3 +1784,4 @@ val LocalPlayerConnection = staticCompositionLocalOf<PlayerConnection?> { error(
 val LocalPlayerAwareWindowInsets = compositionLocalOf<WindowInsets> { error("No WindowInsets provided") }
 val LocalDownloadUtil = staticCompositionLocalOf<DownloadUtil> { error("No DownloadUtil provided") }
 val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils provided") }
+val LocalChangelogState = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>> { error("No LocalChangelogState provided") }

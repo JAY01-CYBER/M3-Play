@@ -739,8 +739,9 @@ fun UpdateScreen(
             }
 
             item {
+                val showChangelog = com.j.m3play.LocalChangelogState.current
                 Button(
-                    onClick = { navController.navigate("settings/changelog") },
+                    onClick = { showChangelog.value = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),

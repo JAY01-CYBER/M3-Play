@@ -1,139 +1,307 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 package com.j.m3play.ui.screens.settings
 
-import androidx.compose.ui.res.stringResource
-
-import com.j.m3play.ui.component.hazeTopBarGlass
-import com.j.m3play.ui.component.hazeGlassTopBarColors
-import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
-import com.j.m3play.ui.component.hazeTopBarSource
-import dev.chrisbanes.haze.rememberHazeState
-
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.foundation.text.ClickableText
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
-import com.j.m3play.ui.component.IconButton
-import com.j.m3play.ui.utils.backToMain
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
 
-data class ChangeLog(
-    val version: String,
-    val isLatest: Boolean,
-    val lines: List<String>
+private val markdownLinkRegex = Regex(
+    "(@[a-zA-Z0-9_-]+)|(https?://[\w-]+(\.[\w-]+)+[\w.,@?^=%&:/~+#-]*[\w@?^=%&/~+#-])"
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ChangelogScreen(
-    navController: NavController,
-    scrollBehavior: TopAppBarScrollBehavior,
-) {
-    val context = LocalContext.current
-    val changelog = remember {
-        val parsedList = mutableListOf<ChangeLog>()
-        try {
+data class ChangelogRelease(
+    val tagName: String,
+    val description: String,
+    val releaseDate: String,
+)
+
+private object M3PlayChangelogRepository {
+    private const val RELEASES_API = "https://api.github.com/repos/JAY01-CYBER/M3-Play/releases?per_page=30"
+    @Volatile
+    private var cachedReleases: List<ChangelogRelease> = emptyList()
+
+    suspend fun getReleases(context: Context): List<ChangelogRelease> = withContext(Dispatchers.IO) {
+        if (cachedReleases.isNotEmpty()) {
+            return@withContext cachedReleases
+        }
+
+        val remote = runCatching { fetchGitHubReleases() }.getOrDefault(emptyList())
+        if (remote.isNotEmpty()) {
+            cachedReleases = remote
+            return@withContext remote
+        }
+
+        parseLocalChangelog(context)
+    }
+
+    private fun fetchGitHubReleases(): List<ChangelogRelease> {
+        val conn = (URL(RELEASES_API).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8000
+            readTimeout = 8000
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "M3Play-Android")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return emptyList()
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONArray(body)
+            val result = mutableListOf<ChangelogRelease>()
+            for (i in 0 until json.length()) {
+                val obj = json.getJSONObject(i)
+                val tag = obj.optString("tag_name").ifBlank { obj.optString("name") }
+                val desc = obj.optString("body")
+                val date = obj.optString("published_at")
+                if (tag.isNotBlank()) {
+                    result.add(
+                        ChangelogRelease(
+                            tagName = tag,
+                            description = desc,
+                            releaseDate = date,
+                        )
+                    )
+                }
+            }
+            result
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun parseLocalChangelog(context: Context): List<ChangelogRelease> {
+        val parsed = mutableListOf<ChangelogRelease>()
+        runCatching {
             val text = context.assets.open("CHANGELOG.md").bufferedReader().use { it.readText() }
             var currentVersion = ""
             var currentLines = mutableListOf<String>()
-            var isFirst = true
             text.lines().forEach { line ->
                 if (line.startsWith("---v")) {
                     if (currentVersion.isNotEmpty()) {
-                        parsedList.add(ChangeLog(currentVersion, isFirst, currentLines))
-                        isFirst = false
+                        parsed.add(
+                            ChangelogRelease(
+                                tagName = currentVersion,
+                                description = currentLines.joinToString("
+"),
+                                releaseDate = "",
+                            )
+                        )
                     }
-                    currentVersion = line.removePrefix("---")
+                    currentVersion = line.removePrefix("---").trim()
                     currentLines = mutableListOf()
                 } else if (currentVersion.isNotEmpty() && line.isNotBlank()) {
                     currentLines.add(line)
                 }
             }
             if (currentVersion.isNotEmpty()) {
-                parsedList.add(ChangeLog(currentVersion, isFirst, currentLines))
+                parsed.add(
+                    ChangelogRelease(
+                        tagName = currentVersion,
+                        description = currentLines.joinToString("
+"),
+                        releaseDate = "",
+                    )
+                )
             }
-        } catch (e: Exception) {
-            parsedList.add(ChangeLog(version = "Error", isLatest = true, lines = listOf("Could not load CHANGELOG.md from assets folder.")))
         }
-        parsedList
+        return parsed
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChangelogScreen(
+    navController: NavController,
+    @Suppress("UNUSED_PARAMETER") scrollBehavior: TopAppBarScrollBehavior,
+) {
+    ChangelogScreen(onDismiss = { navController.navigateUp() })
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ChangelogScreen(
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    var releases by remember { mutableStateOf<List<ChangelogRelease>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    val uriHandler = LocalUriHandler.current
+
+    LaunchedEffect(Unit) {
+        releases = M3PlayChangelogRepository.getReleases(context)
+        isLoading = false
     }
 
-    val topBarHazeState = rememberHazeState()
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = false
+    )
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text(text = stringResource(R.string.changelog), fontWeight = FontWeight.Bold) },
-                navigationIcon = {
-                    IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
-                        Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-                colors = hazeGlassTopBarColors()
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-    ) { padding ->
-        val bottomInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+    val showFab by remember {
+        derivedStateOf { sheetState.targetValue != SheetValue.Hidden }
+    }
 
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .hazeTopBarSource(topBarHazeState)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = bottomInsets + 40.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(32.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle() }
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(bottom = 80.dp)
+            ) {
+                item {
+                    Text(
+                        text = stringResource(R.string.changelog),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
                     )
-                ) {
-                    Column(modifier = Modifier.padding(24.dp)) {
-                        Text(stringResource(R.string.whats_new), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(stringResource(R.string.loaded_from_changelog), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
+                }
+
+                item {
+                    val density = LocalDensity.current
+                    val stroke = remember(density) {
+                        Stroke(width = with(density) { 3.dp.toPx() }, cap = StrokeCap.Round)
+                    }
+                    LinearWavyProgressIndicator(
+                        progress = { 1f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent,
+                        stroke = stroke,
+                        trackStroke = stroke,
+                        amplitude = { 1f }
+                    )
+                }
+
+                if (isLoading) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                } else if (releases.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = stringResource(R.string.changelog_empty))
+                        }
+                    }
+                } else {
+                    items(releases) { release ->
+                        ReleaseItem(release)
                     }
                 }
             }
 
-            items(changelog) { item ->
-                ExpressiveVersionCard(item = item)
-            }
-
-            item {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Text(
-                    text = stringResource(R.string.offline_changelog_system),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 24.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
+            AnimatedVisibility(
+                visible = showFab,
+                enter = fadeIn() + slideInVertically { it },
+                exit = fadeOut() + slideOutVertically { it },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+            ) {
+                val githubReleasesUrl = "https://github.com/JAY01-CYBER/M3-Play/releases"
+                ExtendedFloatingActionButton(
+                    onClick = { uriHandler.openUri(githubReleasesUrl) },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.github),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    },
+                    text = { Text(stringResource(R.string.view_on_github)) },
+                    containerColor = MaterialTheme.colorScheme.onPrimary,
+                    contentColor = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -141,79 +309,143 @@ fun ChangelogScreen(
 }
 
 @Composable
-fun ExpressiveVersionCard(item: ChangeLog) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(0.dp)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(painter = painterResource(R.drawable.update), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Text(text = item.version, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                }
-                if (item.isLatest) {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                        Text(text = stringResource(R.string.latest_badge), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                    }
-                }
+fun ReleaseItem(release: ChangelogRelease) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = CircleShape
+            ) {
+                Text(
+                    text = release.tagName,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
             }
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(16.dp))
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item.lines.forEach { line ->
-                    if (line.startsWith("!warning")) {
-                        WarningBox(text = line.removePrefix("!warning").trim())
-                    } else {
-                        FormattedText(text = line)
-                    }
-                }
+            Text(
+                text = release.releaseDate.split("T").firstOrNull() ?: "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer
+            ),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                MarkdownText(release.description)
             }
         }
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
-private fun WarningBox(text: String) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painter = painterResource(R.drawable.info), contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(text = text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onErrorContainer)
-        }
-    }
-}
+fun MarkdownText(text: String) {
+    val lines = text.split("
+")
+    val uriHandler = LocalUriHandler.current
 
-@Composable
-private fun FormattedText(text: String) {
-    val annotatedString = buildAnnotatedString {
-        if (text.startsWith("- ")) {
-            withStyle(style = SpanStyle(fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)) {
-                append("• ")
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        lines.filter { it.isNotBlank() }.forEach { line ->
+            val trimmedLine = line.trim()
+
+            if (trimmedLine.startsWith("#")) {
+                val level = trimmedLine.takeWhile { it == '#' }.length
+                val headerText = trimmedLine.substring(level).trim()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = headerText,
+                        style = when (level) {
+                            1 -> MaterialTheme.typography.headlineMedium
+                            2 -> MaterialTheme.typography.headlineSmall
+                            else -> MaterialTheme.typography.titleMedium
+                        },
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                val isListItem = trimmedLine.startsWith("- ") || trimmedLine.startsWith("* ")
+                val contentText = if (isListItem) {
+                    trimmedLine.substring(2).trim()
+                } else {
+                    trimmedLine
+                }
+
+                val annotatedString = buildAnnotatedString {
+                    var lastIndex = 0
+                    markdownLinkRegex.findAll(contentText).forEach { result ->
+                        append(contentText.substring(lastIndex, result.range.first))
+
+                        val match = result.value
+                        val link = if (match.startsWith("@")) "https://github.com/${match.substring(1)}" else match
+
+                        pushStringAnnotation(tag = "URL", annotation = link)
+                        withStyle(
+                            style = SpanStyle(
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = if (match.startsWith("@")) FontWeight.Bold else FontWeight.Normal,
+                                textDecoration = if (match.startsWith("@")) TextDecoration.None else TextDecoration.Underline
+                            )
+                        ) {
+                            append(match)
+                        }
+                        pop()
+                        lastIndex = result.range.last + 1
+                    }
+                    append(contentText.substring(lastIndex))
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        if (isListItem) {
+                            Text(
+                                text = stringResource(R.string.list_bullet),
+                                modifier = Modifier.padding(end = 8.dp),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                        ClickableText(
+                            text = annotatedString,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface
+                            ),
+                            onClick = { offset ->
+                                annotatedString.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                                    .firstOrNull()?.let { annotation ->
+                                        uriHandler.openUri(annotation.item)
+                                    }
+                            }
+                        )
+                    }
+
+                    if (isListItem) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                        )
+                    }
+                }
             }
-            append(text.removePrefix("- ").trim())
-        } else {
-            append(text)
         }
     }
-    Text(
-        text = annotatedString,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = if (text.startsWith("- ")) 4.dp else 0.dp)
-    )
 }
