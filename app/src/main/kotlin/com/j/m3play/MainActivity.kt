@@ -688,9 +688,13 @@ class MainActivity : ComponentActivity() {
             M3PlayTheme(
                 darkTheme = useDarkTheme,
                 pureBlack = pureBlack,
-                themeColor = themeColor,
-                seedPalette = if (!syncThemeWithAppIcon && !enableDynamicTheme) customThemeSeedPalette else null,
-                paletteStyle = themePaletteStyle,
+                themeColor = if (syncThemeWithAppIcon) activeAppIcon.themePalette.primary else themeColor,
+                seedPalette = when {
+                    syncThemeWithAppIcon -> activeAppIcon.themePalette
+                    !enableDynamicTheme -> customThemeSeedPalette
+                    else -> null
+                },
+                paletteStyle = if (syncThemeWithAppIcon) activeAppIcon.themePaletteStyle else themePaletteStyle,
                 useSystemFont = useSystemFont,
             ) {
                 BoxWithConstraints(

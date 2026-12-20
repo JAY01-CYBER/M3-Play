@@ -90,6 +90,7 @@ fun M3PlayTheme(
                 exactPaletteColorScheme(
                     palette = seedPalette,
                     isDark = darkTheme,
+                    paletteStyle = paletteStyle,
                 )
             } else {
                 m3DynamicColorScheme(
@@ -185,11 +186,12 @@ private fun animateColorScheme(targetColorScheme: ColorScheme): ColorScheme {
 private fun exactPaletteColorScheme(
     palette: ThemeSeedPalette,
     isDark: Boolean,
+    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
 ): ColorScheme {
-    val primaryScheme = m3Scheme(palette.primary, isDark, 0.0)
-    val secondaryScheme = m3Scheme(palette.secondary, isDark, 0.0)
-    val tertiaryScheme = m3Scheme(palette.tertiary, isDark, 0.0)
-    val neutralScheme = m3Scheme(palette.neutral, isDark, 0.0)
+    val primaryScheme = m3Scheme(palette.primary, isDark, 0.0, paletteStyle)
+    val secondaryScheme = m3Scheme(palette.secondary, isDark, 0.0, paletteStyle)
+    val tertiaryScheme = m3Scheme(palette.tertiary, isDark, 0.0, paletteStyle)
+    val neutralScheme = m3Scheme(palette.neutral, isDark, 0.0, paletteStyle)
 
     return ColorScheme(
         primary = primaryScheme.primary.toComposeColor(),
