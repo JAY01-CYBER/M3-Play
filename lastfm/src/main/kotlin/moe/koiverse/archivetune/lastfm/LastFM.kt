@@ -150,6 +150,7 @@ object LastFM {
                     duration?.let { put("duration", it.toString()) }
                 }
             )
+            parameter("format", "json")
         }
     }
 
@@ -172,10 +173,33 @@ object LastFM {
                     duration?.let { put("duration[0]", it.toString()) }
                 }
             )
+            parameter("format", "json")
         }
     }
 
     // (loaded from BuildConfig/GitHub Secrets)
+    suspend fun setLoveStatus(
+        artist: String,
+        track: String,
+        love: Boolean,
+    ) = runCatching {
+        val sk = sessionKey ?: error("Last.fm session key is missing")
+        val method = if (love) "track.love" else "track.unlove"
+        client.post {
+            lastfmParams(
+                method = method,
+                apiKey = API_KEY,
+                secret = SECRET,
+                sessionKey = sk,
+                extra = buildMap {
+                    put("artist", artist)
+                    put("track", track)
+                }
+            )
+            parameter("format", "json")
+        }
+    }
+
     private var API_KEY = ""
     private var SECRET = ""
 

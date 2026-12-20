@@ -15,6 +15,9 @@
 
 package com.j.m3play.utils
 
+import com.j.m3play.constants.LastFMUseSendLikes
+import com.j.m3play.lastfm.LastFM
+
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.j.m3play.constants.InnerTubeCookieKey
@@ -176,17 +179,33 @@ class SyncUtils @Inject constructor(
 
     fun likeSong(s: SongEntity) {
         syncScope.launch {
-            if (!isLoggedIn()) {
-                Timber.w("Skipping likeSong - user not logged in")
-                return@launch
+            if (isLoggedIn() && isYtmSyncEnabled()) {
+                val gen = syncGeneration.get()
+                if (isSyncStillEnabled(gen)) {
+                    YouTube.likeVideo(s.id, s.liked)
+                }
+            } else {
+                Timber.w("Skipping YouTube likeSong - not logged in or sync disabled")
             }
-            if (!isYtmSyncEnabled()) {
-                Timber.w("Skipping likeSong - sync disabled")
-                return@launch
+
+            val lastfmSendLikes = context.dataStore.data
+                .map { it[LastFMUseSendLikes] ?: false }
+                .first()
+            if (lastfmSendLikes && !LastFM.sessionKey.isNullOrBlank()) {
+                try {
+                    val dbSong = database.song(s.id).firstOrNull()
+                    val artistName = dbSong?.artists?.joinToString { a -> a.name }.orEmpty()
+                    if (artistName.isNotBlank()) {
+                        LastFM.setLoveStatus(
+                            artist = artistName,
+                            track = s.title,
+                            love = s.liked,
+                        )
+                    }
+                } catch (e: Exception) {
+                    Timber.e(e, "Failed to update LastFM love status")
+                }
             }
-            val gen = syncGeneration.get()
-            if (!isSyncStillEnabled(gen)) return@launch
-            YouTube.likeVideo(s.id, s.liked)
         }
     }
 
