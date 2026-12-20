@@ -36,7 +36,11 @@ android {
                 ?: ""
         // Private credentials must never be embedded in an APK. Use a trusted backend proxy.
         buildConfigField("String", "LASTFM_API_KEY", "\"$lastfmApiKey\"")
-        buildConfigField("String", "LASTFM_SECRET", "\"\"")
+        val lastfmSecret =
+            localProperties.getProperty("LASTFM_SECRET")
+                ?: System.getenv("LASTFM_SECRET")
+                ?: ""
+        buildConfigField("String", "LASTFM_SECRET", "\"$lastfmSecret\"")
 
         // Keep private provider keys on a backend; an APK cannot protect them.
         buildConfigField("String", "PAXSENIX_API_KEY", "\"\"")

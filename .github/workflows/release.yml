@@ -78,6 +78,7 @@ jobs:
         shell: bash
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
         run: |
           set -euo pipefail
 
@@ -228,6 +229,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
 
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
       - name: Resolve release output directory
         id: release_dir
         shell: bash

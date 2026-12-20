@@ -80,6 +80,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
 
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
       - name: Resolve release output directory
         id: release_dir
         shell: bash
@@ -154,6 +155,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
 
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
       - name: Upload Debug APK
         uses: actions/upload-artifact@v7
         with:
