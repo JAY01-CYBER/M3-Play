@@ -678,3 +678,6 @@ val AndroidAutoSearchLocalLimitKey = intPreferencesKey("androidAutoSearchLocalLi
 val AutoRadioQueueKey = booleanPreferencesKey("autoRadioQueue")
 
 val LastSeenVersionKey = stringPreferencesKey("lastSeenVersion")
+
+val SyncThemeWithAppIconKey = booleanPreferencesKey("syncThemeWithAppIcon")
+val SelectedAppIconKey = stringPreferencesKey("selectedAppIcon")

@@ -5,6 +5,10 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.graphics.Color
+
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -95,6 +99,7 @@ enum class AppIconOption(
     val animationStyle: AppIconAnimationStyle,
     @DrawableRes val backgroundRes: Int,
     @DrawableRes val foregroundRes: Int,
+    val themeColor: Color,
     val splashThemeRes: Int? = null,
     val foregroundScale: Float = 1.0f,
 ) {
@@ -106,6 +111,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_background,
         foregroundRes = R.drawable.ic_app_logo,
+        themeColor = Color(0xFF4285F4),
         splashThemeRes = null,
         foregroundScale = 1.0f,
     ),
@@ -117,6 +123,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_dark_bg,
         foregroundRes = R.drawable.ic_app_logo_white,
+        themeColor = Color(0xFF8E9199),
         splashThemeRes = R.style.Theme_M3Play_Splash_Dark,
         foregroundScale = 1.0f,
     ),
@@ -128,6 +135,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_spring_bg,
         foregroundRes = R.drawable.ic_launcher_spring_fg,
+        themeColor = Color(0xFFEC407A),
         splashThemeRes = R.style.Theme_M3Play_Splash_Spring,
         foregroundScale = 1.24f,
     ),
@@ -139,6 +147,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_summer_bg,
         foregroundRes = R.drawable.ic_launcher_summer_fg,
+        themeColor = Color(0xFFFF6D00),
         splashThemeRes = R.style.Theme_M3Play_Splash_Summer,
         foregroundScale = 1.24f,
     ),
@@ -150,6 +159,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_monsoon_bg,
         foregroundRes = R.drawable.ic_launcher_monsoon_fg,
+        themeColor = Color(0xFF0288D1),
         splashThemeRes = R.style.Theme_M3Play_Splash_Monsoon,
         foregroundScale = 1.24f,
     ),
@@ -161,6 +171,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_winter_bg,
         foregroundRes = R.drawable.ic_launcher_winter_fg,
+        themeColor = Color(0xFF29B6F6),
         splashThemeRes = R.style.Theme_M3Play_Splash_Winter,
         foregroundScale = 1.24f,
     ),
@@ -172,6 +183,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_diwali_bg,
         foregroundRes = R.drawable.ic_launcher_diwali_fg,
+        themeColor = Color(0xFFFFB300),
         splashThemeRes = R.style.Theme_M3Play_Splash_Diwali,
         foregroundScale = 1.24f,
     ),
@@ -183,6 +195,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_aurora_bg,
         foregroundRes = R.drawable.ic_launcher_aurora_fg,
+        themeColor = Color(0xFF00BFA5),
         splashThemeRes = R.style.Theme_M3Play_Splash_Aurora,
         foregroundScale = 1.24f,
     ),
@@ -194,6 +207,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_matrix_bg,
         foregroundRes = R.drawable.ic_launcher_matrix_fg,
+        themeColor = Color(0xFF00E676),
         splashThemeRes = R.style.Theme_M3Play_Splash_Matrix,
         foregroundScale = 1.24f,
     ),
@@ -205,6 +219,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_matcha_bg,
         foregroundRes = R.drawable.ic_launcher_matcha_fg,
+        themeColor = Color(0xFF558B2F),
         splashThemeRes = R.style.Theme_M3Play_Splash_Matcha,
         foregroundScale = 1.24f,
     ),
@@ -216,6 +231,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_galaxy_bg,
         foregroundRes = R.drawable.ic_launcher_galaxy_fg,
+        themeColor = Color(0xFF7C4DFF),
         splashThemeRes = R.style.Theme_M3Play_Splash_Galaxy,
         foregroundScale = 1.24f,
     ),
@@ -227,6 +243,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_lofi_bg,
         foregroundRes = R.drawable.ic_launcher_lofi_fg,
+        themeColor = Color(0xFFE07A5F),
         splashThemeRes = R.style.Theme_M3Play_Splash_Lofi,
         foregroundScale = 1.24f,
     ),
@@ -238,6 +255,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_neon_bg,
         foregroundRes = R.drawable.ic_launcher_neon_fg,
+        themeColor = Color(0xFFFF1744),
         splashThemeRes = R.style.Theme_M3Play_Splash_Neon,
         foregroundScale = 1.24f,
     ),
@@ -249,6 +267,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SWAY,
         backgroundRes = R.drawable.ic_launcher_festive_bg,
         foregroundRes = R.drawable.ic_launcher_festive_fg,
+        themeColor = Color(0xFFD32F2F),
         splashThemeRes = R.style.Theme_M3Play_Splash_Festive,
         foregroundScale = 1.24f,
     ),
@@ -260,6 +279,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.SPIN,
         backgroundRes = R.drawable.ic_launcher_vinyl_bg,
         foregroundRes = R.drawable.ic_launcher_vinyl_fg,
+        themeColor = Color(0xFFD81B60),
         splashThemeRes = R.style.Theme_M3Play_Splash_Vinyl,
         foregroundScale = 1.24f,
     ),
@@ -271,6 +291,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.PULSE_GLOW,
         backgroundRes = R.drawable.ic_launcher_synthwave_bg,
         foregroundRes = R.drawable.ic_launcher_synthwave_fg,
+        themeColor = Color(0xFFE040FB),
         splashThemeRes = R.style.Theme_M3Play_Splash_Synthwave,
         foregroundScale = 1.24f,
     ),
@@ -282,6 +303,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.BREATHE,
         backgroundRes = R.drawable.ic_launcher_gold_bg,
         foregroundRes = R.drawable.ic_launcher_gold_fg,
+        themeColor = Color(0xFFD4AF37),
         splashThemeRes = R.style.Theme_M3Play_Splash_Gold,
         foregroundScale = 1.24f,
     ),
@@ -293,6 +315,7 @@ enum class AppIconOption(
         animationStyle = AppIconAnimationStyle.FLOAT,
         backgroundRes = R.drawable.ic_launcher_ocean_bg,
         foregroundRes = R.drawable.ic_launcher_ocean_fg,
+        themeColor = Color(0xFF00ACC1),
         splashThemeRes = R.style.Theme_M3Play_Splash_Ocean,
         foregroundScale = 1.24f,
     ),
@@ -607,6 +630,8 @@ fun AppIconPickerSheet(
     currentIcon: AppIconOption,
     onSelect: (AppIconOption) -> Unit,
     onDismiss: () -> Unit,
+    syncThemeWithIcon: Boolean = false,
+    onSyncThemeWithIconChange: ((Boolean) -> Unit)? = null,
 ) {
     ExpressiveBottomSheet(
         onDismiss = onDismiss,
@@ -693,6 +718,88 @@ fun AppIconPickerSheet(
                 }
             }
 
+            if (onSyncThemeWithIconChange != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { onSyncThemeWithIconChange(!syncThemeWithIcon) },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = if (syncThemeWithIcon) {
+                            currentIcon.themeColor.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        },
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(currentIcon.themeColor.copy(alpha = 0.18f))
+                                .border(1.5.dp, currentIcon.themeColor, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(currentIcon.themeColor),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Sync theme with app icon",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (syncThemeWithIcon) {
+                                    "Using ${currentIcon.label} accent color"
+                                } else {
+                                    "Match Material 3 palette to selected icon"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Switch(
+                            checked = syncThemeWithIcon,
+                            onCheckedChange = onSyncThemeWithIconChange,
+                            thumbContent = {
+                                Icon(
+                                    painter = painterResource(
+                                        id = if (syncThemeWithIcon) R.drawable.check else R.drawable.close
+                                    ),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
 
             AppIconCategory.entries.forEachIndexed { catIndex, category ->
@@ -765,6 +872,19 @@ fun AppIconPickerSheet(
                                     ),
                                 ) {
                                     Box(modifier = Modifier.fillMaxWidth()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(12.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(option.themeColor)
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                                    shape = CircleShape,
+                                                ),
+                                        )
                                         if (selected) {
                                             Box(
                                                 modifier = Modifier

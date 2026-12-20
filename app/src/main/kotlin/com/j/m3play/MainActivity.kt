@@ -15,6 +15,9 @@
 
 package com.j.m3play
 
+import com.j.m3play.constants.SelectedAppIconKey
+import com.j.m3play.constants.SyncThemeWithAppIconKey
+
 import com.j.m3play.constants.LastSeenVersionKey
 
 import com.j.m3play.ui.component.ExpressiveBottomSheet
@@ -578,6 +581,12 @@ class MainActivity : ComponentActivity() {
 
             val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
             val customThemeColorValue by rememberPreference(CustomThemeColorKey, defaultValue = "default")
+            val syncThemeWithAppIcon by rememberPreference(SyncThemeWithAppIconKey, defaultValue = false)
+            val selectedAppIconName by rememberPreference(SelectedAppIconKey, defaultValue = "")
+            val activeAppIcon = remember(selectedAppIconName) {
+                com.j.m3play.ui.component.AppIconOption.entries.firstOrNull { it.name == selectedAppIconName }
+                    ?: com.j.m3play.ui.component.AppIconManager.getCurrentIcon(this@MainActivity)
+            }
             val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
             val useSystemFont by rememberPreference(UseSystemFontKey, defaultValue = false)
             val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -628,7 +637,18 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(DefaultThemeColor)
             }
 
-            LaunchedEffect(playerConnection, enableDynamicTheme, isSystemInDarkTheme, customThemeColor) {
+            LaunchedEffect(
+                playerConnection,
+                enableDynamicTheme,
+                isSystemInDarkTheme,
+                customThemeColor,
+                syncThemeWithAppIcon,
+                activeAppIcon,
+            ) {
+                if (syncThemeWithAppIcon) {
+                    themeColor = activeAppIcon.themeColor
+                    return@LaunchedEffect
+                }
                 val playerConnection = playerConnection
                 if (!enableDynamicTheme || playerConnection == null) {
                     themeColor = if (!enableDynamicTheme) customThemeColor else DefaultThemeColor
@@ -669,7 +689,7 @@ class MainActivity : ComponentActivity() {
                 darkTheme = useDarkTheme,
                 pureBlack = pureBlack,
                 themeColor = themeColor,
-                seedPalette = if (!enableDynamicTheme) customThemeSeedPalette else null,
+                seedPalette = if (!syncThemeWithAppIcon && !enableDynamicTheme) customThemeSeedPalette else null,
                 paletteStyle = themePaletteStyle,
                 useSystemFont = useSystemFont,
             ) {

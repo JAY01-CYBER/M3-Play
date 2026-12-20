@@ -1,5 +1,9 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.constants.SelectedAppIconKey
+import com.j.m3play.constants.SyncThemeWithAppIconKey
+import com.j.m3play.ui.component.AppIconOption
+
 import com.j.m3play.ui.component.AppIconManager
 import com.j.m3play.ui.component.AppIconPickerSheet
 import com.j.m3play.ui.component.AppIconPreview
@@ -135,7 +139,14 @@ fun AppearanceSettings(
     var showDarkModeDialog by rememberSaveable { mutableStateOf(false) }
     var showPaletteStyleDialog by rememberSaveable { mutableStateOf(false) }
     val appIconContext = LocalContext.current
-    var currentAppIcon by remember { mutableStateOf(AppIconManager.getCurrentIcon(appIconContext)) }
+    val (syncThemeWithAppIcon, onSyncThemeWithAppIconChange) = rememberPreference(SyncThemeWithAppIconKey, defaultValue = false)
+    val (selectedAppIconName, onSelectedAppIconNameChange) = rememberPreference(SelectedAppIconKey, defaultValue = "")
+    var currentAppIcon by remember(selectedAppIconName) {
+        mutableStateOf(
+            AppIconOption.entries.firstOrNull { it.name == selectedAppIconName }
+                ?: AppIconManager.getCurrentIcon(appIconContext)
+        )
+    }
     var showAppIconSheet by rememberSaveable { mutableStateOf(false) }
     val previewContext = LocalContext.current
     val previewSeedColor = remember(previewContext, dynamicTheme, useDarkTheme) {
@@ -176,9 +187,17 @@ fun AppearanceSettings(
     if (showAppIconSheet) {
         AppIconPickerSheet(
             currentIcon = currentAppIcon,
+            syncThemeWithIcon = syncThemeWithAppIcon,
+            onSyncThemeWithIconChange = { enabled ->
+                if (enabled) {
+                    onSelectedAppIconNameChange(currentAppIcon.name)
+                }
+                onSyncThemeWithAppIconChange(enabled)
+            },
             onSelect = { selected ->
                 if (selected != currentAppIcon) {
                     currentAppIcon = selected
+                    onSelectedAppIconNameChange(selected.name)
                     AppIconManager.setAppIcon(appIconContext, selected)
                 }
                 showAppIconSheet = false
@@ -454,9 +473,44 @@ fun AppearanceSettings(
                                 AppIconPreview(
                                     icon = currentAppIcon,
                                     size = 34.dp,
+                                    animate = true,
                                 )
                             },
                             onClick = { showAppIconSheet = true },
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.palette),
+                            title = { Text("Sync theme with app icon") },
+                            description = {
+                                Text(
+                                    if (syncThemeWithAppIcon) {
+                                        "Matched to ${currentAppIcon.label}"
+                                    } else {
+                                        "Match app accent colors to your selected icon"
+                                    }
+                                )
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = syncThemeWithAppIcon,
+                                    onCheckedChange = { enabled ->
+                                        if (enabled) onSelectedAppIconNameChange(currentAppIcon.name)
+                                        onSyncThemeWithAppIconChange(enabled)
+                                    },
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (syncThemeWithAppIcon) R.drawable.check else R.drawable.close),
+                                            null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = {
+                                val next = !syncThemeWithAppIcon
+                                if (next) onSelectedAppIconNameChange(currentAppIcon.name)
+                                onSyncThemeWithAppIconChange(next)
+                            },
                         ))
                     }
                 )
