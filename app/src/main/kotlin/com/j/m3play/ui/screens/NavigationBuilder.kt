@@ -399,7 +399,7 @@ fun NavGraphBuilder.navigationBuilder(
         MusicTogetherScreen(navController, scrollBehavior)
     }
     composable("settings/lastfm") {
-        LastFMSettings(navController, scrollBehavior)
+        LastFMSettings(navController)
     }
     composable("settings/discord/experimental") {
         com.j.m3play.ui.screens.settings.DiscordExperimental(navController)
