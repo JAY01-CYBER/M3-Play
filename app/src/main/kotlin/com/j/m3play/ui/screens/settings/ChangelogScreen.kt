@@ -6,7 +6,6 @@
 package com.j.m3play.ui.screens.settings
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -76,7 +75,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private val markdownLinkRegex = Regex(
-    "(@[a-zA-Z0-9_-]+)|(https?://[\w-]+(\.[\w-]+)+[\w.,@?^=%&:/~+#-]*[\w@?^=%&/~+#-])"
+    "(@[a-zA-Z0-9_-]+)|(https?://[\\w-]+(\\.[\\w-]+)+[\\w.,@?^=%&:/~+#-]*[\\w@?^=%&/~+#-])"
 )
 
 data class ChangelogRelease(
@@ -87,6 +86,7 @@ data class ChangelogRelease(
 
 private object M3PlayChangelogRepository {
     private const val RELEASES_API = "https://api.github.com/repos/JAY01-CYBER/M3-Play/releases?per_page=30"
+
     @Volatile
     private var cachedReleases: List<ChangelogRelease> = emptyList()
 
@@ -150,8 +150,7 @@ private object M3PlayChangelogRepository {
                         parsed.add(
                             ChangelogRelease(
                                 tagName = currentVersion,
-                                description = currentLines.joinToString("
-"),
+                                description = currentLines.joinToString("\n"),
                                 releaseDate = "",
                             )
                         )
@@ -166,8 +165,7 @@ private object M3PlayChangelogRepository {
                 parsed.add(
                     ChangelogRelease(
                         tagName = currentVersion,
-                        description = currentLines.joinToString("
-"),
+                        description = currentLines.joinToString("\n"),
                         releaseDate = "",
                     )
                 )
@@ -281,7 +279,7 @@ fun ChangelogScreen(
                 }
             }
 
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = showFab,
                 enter = fadeIn() + slideInVertically { it },
                 exit = fadeOut() + slideOutVertically { it },
@@ -354,8 +352,7 @@ fun ReleaseItem(release: ChangelogRelease) {
 @Suppress("DEPRECATION")
 @Composable
 fun MarkdownText(text: String) {
-    val lines = text.split("
-")
+    val lines = text.split("\n")
     val uriHandler = LocalUriHandler.current
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
