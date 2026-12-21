@@ -261,14 +261,14 @@ fun AboutScreen(
                 title = "The Team",
                 items = listOf(
                     Material3SettingsItem(
-                        leadingContent = { AsyncImage(model = "https://github.com/pr13260.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie4Sided.toPolygonShape())).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
+                        leadingContent = { AsyncImage(model = "https://github.com/pr13260.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie4Sided.toPolygonShape()).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Prince Raj") },
                         description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/pr13260") }
                     ),
                     Material3SettingsItem(
-                        leadingContent = { AsyncImage(model = "https://github.com/vivizzz007.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie6Sided.toPolygonShape())).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
+                        leadingContent = { AsyncImage(model = "https://github.com/vivizzz007.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie6Sided.toPolygonShape()).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("vivi") },
                         description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
