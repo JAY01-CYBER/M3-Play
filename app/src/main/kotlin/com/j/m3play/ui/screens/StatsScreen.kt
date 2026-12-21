@@ -18,6 +18,17 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.ui.graphics.RectangleShape
+import com.j.m3play.ui.utils.CarouselItemCornerRadius
+import com.j.m3play.ui.utils.CarouselItemSpacing
+import com.j.m3play.ui.utils.CarouselPreferredItemWidth
+import com.j.m3play.ui.utils.carouselCaption
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -482,37 +493,77 @@ fun StatsScreen(
             if (mostPlayedAlbums.isNotEmpty()) {
                 item(key = "mostPlayedAlbums") {
                     SectionHeader(title = stringResource(R.string.top_albums))
-                    LazyRow {
-                        itemsIndexed(
-                            items = mostPlayedAlbums,
-                            key = { _, album -> album.id },
-                        ) { index, album ->
-                            LocalAlbumsGrid(
-                                title = "${index + 1}. ${album.album.title}",
-                                subtitle = joinByBullet(
-                                    pluralStringResource(R.plurals.n_time, album.songCountListened ?: 0, album.songCountListened ?: 0),
-                                    makeTimeString(album.timeListened?.toLong()),
+                    val albumCarouselState = rememberCarouselState { mostPlayedAlbums.size }
+                    HorizontalMultiBrowseCarousel(
+                        state = albumCarouselState,
+                        preferredItemWidth = CarouselPreferredItemWidth,
+                        itemSpacing = CarouselItemSpacing,
+                        flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(albumCarouselState),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { index ->
+                        val album = mostPlayedAlbums[index]
+                        val subtitle = joinByBullet(
+                            pluralStringResource(R.plurals.n_time, album.songCountListened ?: 0, album.songCountListened ?: 0),
+                            makeTimeString(album.timeListened?.toLong()),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .width(CarouselPreferredItemWidth)
+                                .combinedClickable(
+                                    onClick = { navController.navigate("album/${album.id}") },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menuState.show {
+                                            AlbumMenu(
+                                                originalAlbum = album,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
                                 ),
-                                thumbnailUrl = album.album.thumbnailUrl,
-                                isActive = album.id == mediaMetadata?.album?.id,
-                                isPlaying = isPlaying,
+                        ) {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = { navController.navigate("album/${album.id}") },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            menuState.show {
-                                                AlbumMenu(
-                                                    originalAlbum = album,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            }
-                                        },
+                                    .aspectRatio(1f)
+                                    .maskClip(RoundedCornerShape(CarouselItemCornerRadius)),
+                            ) {
+                                ItemThumbnail(
+                                    thumbnailUrl = album.album.thumbnailUrl,
+                                    isActive = album.id == mediaMetadata?.album?.id,
+                                    isPlaying = isPlaying,
+                                    shape = RectangleShape,
+                                    thumbnailRatio = 1f,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .carouselCaption(carouselItemDrawInfo),
+                            ) {
+                                Text(
+                                    text = "${index + 1}. ${album.album.title}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    .animateItem(),
-                            )
+                                }
+                            }
                         }
                     }
                 }

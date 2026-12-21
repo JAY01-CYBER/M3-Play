@@ -8,6 +8,12 @@
 
 package com.j.m3play.widget
 
+import android.graphics.Matrix
+import android.graphics.RectF
+import androidx.compose.material3.MaterialShapes
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.toPath
+
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -42,6 +48,7 @@ class M3PlayWidgetManager @Inject constructor(
 
     private var cachedArtworkUri: String? = null
     private var cachedAlbumArt: Bitmap? = null
+    private var cachedCookieArt: Bitmap? = null
 
     // Yahan isLiked parameter add kiya hai
     suspend fun updateWidget(
@@ -60,6 +67,7 @@ class M3PlayWidgetManager @Inject constructor(
             albumArt = artworkUri?.let { loadAlbumArt(it, 600) } // Thumbnail Blur fix (600px)
             cachedArtworkUri = artworkUri
             cachedAlbumArt = albumArt
+            cachedCookieArt = albumArt?.let { getCookie12Bitmap(it) }
         }
 
         // 1. Update YT Music Style Widget
@@ -117,8 +125,8 @@ class M3PlayWidgetManager @Inject constructor(
         views.setTextViewText(R.id.widget_artist_name, artist)
 
         if (albumArt != null) {
-            val circularAlbumArt = getCircularBitmap(albumArt) 
-            views.setImageViewBitmap(R.id.widget_album_art, circularAlbumArt)
+            val expressiveAlbumArt = cachedCookieArt ?: getCookie12Bitmap(albumArt).also { cachedCookieArt = it }
+            views.setImageViewBitmap(R.id.widget_album_art, expressiveAlbumArt)
         } else {
             views.setImageViewResource(R.id.widget_album_art, R.drawable.default_album_art)
         }
@@ -148,6 +156,43 @@ class M3PlayWidgetManager @Inject constructor(
                 null
             }
         }
+    }
+
+    private fun getCookie12Bitmap(bitmap: Bitmap): Bitmap =
+        getPolygonBitmap(bitmap, MaterialShapes.Cookie12Sided)
+
+    private fun getPolygonBitmap(bitmap: Bitmap, polygon: RoundedPolygon): Bitmap {
+        val size = minOf(bitmap.width, bitmap.height)
+        val xOffset = (bitmap.width - size) / 2
+        val yOffset = (bitmap.height - size) / 2
+        val squareBitmap = Bitmap.createBitmap(bitmap, xOffset, yOffset, size, size)
+
+        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+        val paint = Paint().apply {
+            isAntiAlias = true
+            isFilterBitmap = true
+            shader = BitmapShader(squareBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        }
+
+        val path = polygon.toPath()
+        val bounds = RectF()
+        path.computeBounds(bounds, true)
+        if (bounds.width() > 0f && bounds.height() > 0f) {
+            val scale = minOf(size / bounds.width(), size / bounds.height())
+            val matrix = Matrix().apply {
+                postTranslate(-bounds.centerX(), -bounds.centerY())
+                postScale(scale, scale)
+                postTranslate(size / 2f, size / 2f)
+            }
+            path.transform(matrix)
+        }
+        canvas.drawPath(path, paint)
+
+        if (squareBitmap != bitmap) {
+            squareBitmap.recycle()
+        }
+        return output
     }
 
     private fun getCircularBitmap(bitmap: Bitmap): Bitmap {

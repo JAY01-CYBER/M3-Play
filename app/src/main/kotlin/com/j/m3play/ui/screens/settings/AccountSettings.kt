@@ -1,5 +1,8 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.material3.MaterialShapes
+import com.j.m3play.ui.utils.toPolygonShape
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -351,7 +354,7 @@ private fun AccountCard(
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(CircleShape)
+                    .clip(MaterialShapes.Cookie9Sided.toPolygonShape())
                     .background(
                         if (isLoggedIn) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
@@ -363,7 +366,7 @@ private fun AccountCard(
                         model = accountImageUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(64.dp).clip(CircleShape)
+                        modifier = Modifier.size(64.dp).clip(MaterialShapes.Cookie9Sided.toPolygonShape())
                     )
                 } else {
                     Icon(

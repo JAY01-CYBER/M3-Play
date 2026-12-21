@@ -5,6 +5,8 @@
 
 package com.j.m3play.ui.screens.artist
 
+import com.j.m3play.ui.screens.ExpressiveYouTubeCarousel
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -368,43 +370,18 @@ fun ArtistScreen(
                                 }
                             }
                             item {
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    items(items = section.items.distinctBy { it.id }, key = { it.id }) { item ->
-                                        val itemInteractionSource = remember { MutableInteractionSource() }
-                                        YouTubeGridItem(
-                                            item = item, isActive = when (item) { is SongItem -> mediaMetadata?.id == item.id; is AlbumItem -> mediaMetadata?.album?.id == item.id; else -> false },
-                                            isPlaying = isPlaying, coroutineScope = coroutineScope,
-                                            modifier = Modifier
-                                                .combinedClickable(
-                                                    interactionSource = itemInteractionSource,
-                                                    indication = LocalIndication.current,
-                                                    onClick = { 
-                                                        when (item) { 
-                                                            is SongItem -> playerConnection.playQueue(YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
-                                                            is AlbumItem -> navController.navigate("album/${item.id}") 
-                                                            is ArtistItem -> navController.navigate("artist/${item.id}") 
-                                                            is PlaylistItem -> navController.navigate("online_playlist/${item.id}") 
-                                                            else -> {}
-                                                        } 
-                                                    },
-                                                    onLongClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        menuState.show {
-                                                            when (item) {
-                                                                is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
-                                                                is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
-                                                                is PlaylistItem -> YouTubePlaylistMenu(playlist = item, coroutineScope = coroutineScope, onDismiss = menuState::dismiss)
-                                                                else -> {}
-                                                            }
-                                                        }
-                                                    }
-                                                )
-                                        )
-                                    }
-                                }
+                                ExpressiveYouTubeCarousel(
+                                    items = section.items.distinctBy { it.id },
+                                    mediaMetadata = mediaMetadata,
+                                    isPlaying = isPlaying,
+                                    navController = navController,
+                                    playerConnection = playerConnection,
+                                    menuState = menuState,
+                                    haptic = haptic,
+                                    scope = coroutineScope,
+                                    titleColor = smartTextColor,
+                                    subtitleColor = smartTextColor.copy(alpha = 0.72f),
+                                )
                             }
                         }
                     }

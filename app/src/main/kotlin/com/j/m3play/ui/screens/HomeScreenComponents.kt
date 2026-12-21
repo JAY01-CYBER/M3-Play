@@ -1770,6 +1770,8 @@ fun ExpressiveYouTubeCarousel(
     scope: CoroutineScope,
     modifier: Modifier = Modifier,
     preferredItemWidth: Dp = CarouselPreferredItemWidth,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     if (items.isEmpty()) return
     val state = rememberCarouselState { items.size }
@@ -1868,14 +1870,14 @@ fun ExpressiveYouTubeCarousel(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = if (item is ArtistItem) TextAlign.Center else TextAlign.Start,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = titleColor,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!subtitle.isNullOrBlank()) {
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),

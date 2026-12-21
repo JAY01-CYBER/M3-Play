@@ -1,5 +1,8 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.material3.MaterialShapes
+import com.j.m3play.ui.utils.toPolygonShape
+
 import com.j.m3play.ui.component.AnimatedM3PlayLogo
 
 import com.j.m3play.BuildConfig
@@ -145,7 +148,7 @@ fun AboutScreen(
             // --- HEADER ---
             Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    modifier = Modifier.size(160.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)).scale(scale),
+                    modifier = Modifier.size(160.dp).clip(MaterialShapes.SoftBurst.toPolygonShape()).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)).scale(scale),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedM3PlayLogo(iconSize = 96.dp)
@@ -211,7 +214,7 @@ fun AboutScreen(
                 title = "Developer",
                 items = listOf(
                     Material3SettingsItem(
-                        leadingContent = { AsyncImage(model = "https://github.com/JAY01-CYBER.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
+                        leadingContent = { AsyncImage(model = "https://github.com/JAY01-CYBER.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie9Sided.toPolygonShape()).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Jay Chaudhary ⚡") },
                         description = { Text(stringResource(R.string.creator_of_m3play)) },
                         showChevron = true,
@@ -258,21 +261,21 @@ fun AboutScreen(
                 title = "The Team",
                 items = listOf(
                     Material3SettingsItem(
-                        leadingContent = { AsyncImage(model = "https://github.com/pr13260.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
+                        leadingContent = { AsyncImage(model = "https://github.com/pr13260.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie4Sided.toPolygonShape())).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Prince Raj") },
                         description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/pr13260") }
                     ),
                     Material3SettingsItem(
-                        leadingContent = { AsyncImage(model = "https://github.com/vivizzz007.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
+                        leadingContent = { AsyncImage(model = "https://github.com/vivizzz007.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie6Sided.toPolygonShape())).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("vivi") },
                         description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
                         onClick = { uriHandler.openUri("https://github.com/vivizzz007") }
                     ),
                     Material3SettingsItem(
-                        leadingContent = { AsyncImage(model = "https://github.com/fluxx-pro.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(RoundedCornerShape(topStart = 16.dp, bottomEnd = 16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
+                        leadingContent = { AsyncImage(model = "https://github.com/fluxx-pro.png", contentDescription = null, modifier = Modifier.size(42.dp).clip(MaterialShapes.Cookie12Sided.toPolygonShape()).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentScale = ContentScale.Crop) },
                         title = { Text("Jay Chaudhary") },
                         description = { Text(stringResource(R.string.contributor)) },
                         showChevron = true,
