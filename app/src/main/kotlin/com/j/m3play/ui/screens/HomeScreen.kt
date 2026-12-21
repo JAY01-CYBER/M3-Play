@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.innertube.models.PlaylistItem
+
 import androidx.compose.ui.res.stringResource
 
 import androidx.activity.compose.BackHandler
@@ -178,6 +180,7 @@ fun HomeScreen(
     val keepListening by viewModel.keepListening.collectAsState()
     val communityPlaylists by viewModel.communityPlaylists.collectAsState(initial = emptyList())
     val homePage by viewModel.homePage.collectAsState()
+    val explorePage by viewModel.explorePage.collectAsState()
     val fallbackYtQuickPicks = remember(homePage) {
         val sections = homePage?.sections.orEmpty()
         val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
@@ -199,12 +202,44 @@ fun HomeScreen(
     val homeOrderSeed by viewModel.homeOrderSeed.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
-    val filteredFeedSections = homePage?.sections
+    val exploreSections = remember(explorePage) {
+        val page = explorePage ?: return@remember emptyList()
+        buildList {
+            if (page.newReleaseAlbums.isNotEmpty()) {
+                add(
+                    HomePage.Section(
+                        title = "New releases",
+                        items = page.newReleaseAlbums,
+                    )
+                )
+            }
+            if (page.moodAndGenres.isNotEmpty()) {
+                add(
+                    HomePage.Section(
+                        title = "Moods & genres",
+                        items = page.moodAndGenres.map { genre ->
+                            PlaylistItem(
+                                id = genre.endpoint.browseId ?: genre.title,
+                                title = genre.title,
+                                author = null,
+                                songCountText = null,
+                                thumbnail = "",
+                                playEndpoint = null,
+                                shuffleEndpoint = null,
+                                radioEndpoint = null,
+                            )
+                        },
+                    )
+                )
+            }
+        }
+    }
+    val filteredFeedSections = (homePage?.sections
         ?.filterNot {
             it.title.contains("listen together", ignoreCase = true) ||
             it.title.contains("quick picks", ignoreCase = true)
         }
-        .orEmpty()
+        .orEmpty()) + exploreSections
 
     val orderedHomeSections = remember(
         randomizeHomeOrder,

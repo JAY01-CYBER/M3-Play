@@ -498,7 +498,7 @@ if (filled.size < targetSize) {
                         )
                         // Automatically preload additional home shelves so the feed has rich playlists & sections immediately
                         var preloadCount = 0
-                        while (nextToken != null && preloadCount < 3) {
+                        while (nextToken != null && preloadCount < 6) {
                             val nextPage = YouTube.home(nextToken).getOrNull() ?: break
                             mergedSections = filterHomeSections(mergedSections + nextPage.sections, hideExplicit, hideVideo)
                             nextToken = nextPage.continuation

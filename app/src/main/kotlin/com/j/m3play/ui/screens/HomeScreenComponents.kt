@@ -709,7 +709,7 @@ fun SpeedDialSection(
     val context = LocalContext.current
     val distinctSpeedDial = remember(speedDialSongs) { speedDialSongs.distinctBy { it.id }.take(24) }
     val speedDialIndexById = remember(distinctSpeedDial) { distinctSpeedDial.mapIndexed { index, song -> song.id to index }.toMap() }
-    val tileSize = 130.dp
+    val tileSize = CarouselPreferredItemWidth
     val spacing = 10.dp
     val state = rememberLazyGridState()
     val rowCount = min(3, distinctSpeedDial.size + 1)
@@ -1447,13 +1447,13 @@ fun MetroSpeedDialSection(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(8.dp),
+                    .padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1553,7 +1553,7 @@ fun MetroSpeedDialSection(
             state = pagerState,
             contentPadding = PaddingValues(horizontal = 16.dp),
             pageSpacing = 16.dp,
-            modifier = Modifier.fillMaxWidth().height(414.dp),
+            modifier = Modifier.fillMaxWidth().height(268.dp),
         ) { page ->
             val pageItems = when (page) {
                 0 -> distinctItems.take(firstPageContentSlots)
