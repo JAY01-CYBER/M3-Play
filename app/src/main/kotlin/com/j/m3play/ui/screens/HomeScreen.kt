@@ -183,6 +183,8 @@ fun HomeScreen(
     val explorePage by viewModel.explorePage.collectAsState()
     val exploreHomeSections by viewModel.exploreHomeSections.collectAsState()
     val chartsPage by viewModel.chartsPage.collectAsState()
+    val chipFeeds by viewModel.chipFeeds.collectAsState()
+    val isLoadingMore by viewModel.isLoadingMore.collectAsState()
     val fallbackYtQuickPicks = remember(homePage) {
         val sections = homePage?.sections.orEmpty()
         val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
@@ -317,14 +319,20 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(homePage?.continuation) {
-        val currentContinuation = homePage?.continuation ?: return@LaunchedEffect
+    LaunchedEffect(
+        homePage?.continuation,
+        chipFeeds.size,
+        chipFeeds.lastOrNull()?.continuation,
+        selectedChip,
+    ) {
         snapshotFlow { lazylistState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastVisibleIndex ->
                 val len = lazylistState.layoutInfo.totalItemsCount
-                if (lastVisibleIndex != null && len > 0 && lastVisibleIndex >= len - 5) {
-                    viewModel.loadMoreYouTubeItems(currentContinuation)
+                if (lastVisibleIndex != null && len > 0 && lastVisibleIndex >= len - 6) {
+                    viewModel.loadMoreYouTubeItems(homePage?.continuation)
                 }
+            }
+    }
             }
     }
 
@@ -692,7 +700,59 @@ fun HomeScreen(
                         }
                     }
 
-                    if (isLoading || homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
+                    if (selectedChip == null && chipFeeds.isNotEmpty()) {
+                        chipFeeds.forEachIndexed { feedIndex, feed ->
+                            if (feed.sections.isNotEmpty()) {
+                                item(
+                                    key = "chip_feed_header_${feedIndex}_${feed.chip.title}",
+                                    contentType = "chip_header",
+                                ) {
+                                    HomeChipFeedHeader(
+                                        title = feed.chip.title,
+                                        stripeColor = feed.stripeColor,
+                                        onClick = {
+                                            val ep = feed.chip.endpoint
+                                            if (ep != null && ep.browseId != null && ep.browseId != "FEmusic_home") {
+                                                navController.navigate("youtube_browse/${ep.browseId}?params=${ep.params}")
+                                            } else {
+                                                viewModel.toggleChip(feed.chip)
+                                            }
+                                        },
+                                        modifier = Modifier.animateItem(),
+                                    )
+                                }
+                                feed.sections.forEachIndexed { sectionIndex, section ->
+                                    item(
+                                        key = "chip_feed_title_${feedIndex}_${sectionIndex}_${section.title}",
+                                        contentType = "title",
+                                    ) {
+                                        HomePageSectionTitle(
+                                            section = section,
+                                            navController = navController,
+                                            modifier = Modifier.animateItem(),
+                                        )
+                                    }
+                                    item(
+                                        key = "chip_feed_content_${feedIndex}_${sectionIndex}_${section.title}",
+                                        contentType = "section",
+                                    ) {
+                                        HomePageSectionContent(
+                                            section = section,
+                                            mediaMetadata = mediaMetadata,
+                                            isPlaying = isPlaying,
+                                            navController = navController,
+                                            playerConnection = playerConnection,
+                                            menuState = menuState,
+                                            haptic = haptic,
+                                            scope = scope,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (isLoading || isLoadingMore || homePage?.continuation != null && homePage?.sections?.isNotEmpty() == true) {
                         item(key = "loading_wavy", contentType = "loading") { HomeWavyLoading(modifier = Modifier.animateItem()) }
                     }
                 }

@@ -58,6 +58,14 @@ import timber.log.Timber
 import javax.inject.Inject
 import kotlin.random.Random
 
+data class HomeChipFeed(
+    val chip: HomePage.Chip,
+    val stripeColor: Long? = null,
+    val sections: List<HomePage.Section>,
+    val continuation: String? = null,
+    val requestedContinuations: Set<String> = emptySet(),
+)
+
 data class CommunityPlaylistItem(
     val playlist: PlaylistItem,
     val songs: List<SongItem>
@@ -169,6 +177,9 @@ if (filled.size < targetSize) {
     val chartsPage = MutableStateFlow<ChartsPage?>(null)
     private val requestedContinuations = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private var preloadJob: kotlinx.coroutines.Job? = null
+    val chipFeeds = MutableStateFlow<List<HomeChipFeed>>(emptyList())
+    private val usedChipKeys = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val usedChipTitles = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
@@ -193,7 +204,7 @@ if (filled.size < targetSize) {
     private fun normalizePlaylistId(id: String): String = id.removePrefix("VL").trim()
 
     private fun filterHomeChips(chips: List<HomePage.Chip>?): List<HomePage.Chip>? {
-        return chips?.filterNot { it.title.contains("podcasts", ignoreCase = true) }
+        return chips
     }
 
     private fun deduplicateSectionItems(items: List<YTItem>): List<YTItem> {
@@ -466,6 +477,9 @@ if (filled.size < targetSize) {
         if (isLoading.value) return
         isLoading.value = true
         requestedContinuations.clear()
+        usedChipKeys.clear()
+        usedChipTitles.clear()
+        chipFeeds.value = emptyList()
         
         try {
             supervisorScope {
@@ -641,15 +655,136 @@ if (filled.size < targetSize) {
         }
     }
 
+    private fun chipFeedKey(browseId: String?, params: String?): String =
+        "${browseId ?: "FEmusic_home"}|${params.orEmpty()}"
+
+    private fun remainingFeedCandidates(): List<Pair<HomePage.Chip, Long?>> {
+        if (selectedChip.value != null) return emptyList()
+        val topChips = homePage.value?.chips.orEmpty().mapNotNull { chip ->
+            val ep = chip.endpoint ?: return@mapNotNull null
+            val bid = ep.browseId ?: "FEmusic_home"
+            val isFiltered = !ep.params.isNullOrBlank() || bid != "FEmusic_home"
+            if (!isFiltered) return@mapNotNull null
+            val key = chipFeedKey(bid, ep.params)
+            val titleKey = chip.title.trim().lowercase()
+            if (key in usedChipKeys || titleKey in usedChipTitles) null else (chip to null)
+        }
+        if (topChips.isNotEmpty()) return topChips
+
+        return explorePage.value?.moodAndGenres.orEmpty().mapNotNull { mood ->
+            val key = chipFeedKey(mood.endpoint.browseId, mood.endpoint.params)
+            val titleKey = mood.title.trim().lowercase()
+            if (key in usedChipKeys || titleKey in usedChipTitles) {
+                null
+            } else {
+                HomePage.Chip(
+                    title = mood.title,
+                    endpoint = mood.endpoint,
+                    deselectEndPoint = null,
+                ) to mood.stripeColor
+            }
+        }
+    }
+
+    private fun filterUniqueChipSections(
+        newSections: List<HomePage.Section>,
+        hideExplicit: Boolean,
+        hideVideo: Boolean,
+    ): List<HomePage.Section> {
+        val cleaned = filterHomeSections(newSections, hideExplicit, hideVideo)
+            .filterNot { it.title.equals("Quick picks", ignoreCase = true) }
+        if (cleaned.isEmpty()) return emptyList()
+
+        val existingItemSets = HashSet<Set<String>>()
+        fun register(sections: List<HomePage.Section>) {
+            sections.forEach { sec ->
+                val ids = sec.items.mapTo(HashSet()) { item ->
+                    if (item is PlaylistItem) "pl_${normalizePlaylistId(item.id)}" else item.id
+                }
+                if (ids.isNotEmpty()) existingItemSets.add(ids)
+            }
+        }
+        register(homePage.value?.sections.orEmpty())
+        register(exploreHomeSections.value)
+        chipFeeds.value.forEach { register(it.sections) }
+
+        return cleaned.filter { sec ->
+            val ids = sec.items.mapTo(HashSet()) { item ->
+                if (item is PlaylistItem) "pl_${normalizePlaylistId(item.id)}" else item.id
+            }
+            ids.isNotEmpty() && existingItemSets.add(ids)
+        }
+    }
+
+    private suspend fun loadNextChipFeedInternal(
+        hideExplicit: Boolean,
+        hideVideo: Boolean,
+    ): Boolean {
+        if (selectedChip.value != null) return false
+
+        // 1. Continue active chip feed if it still has a continuation token
+        val currentFeeds = chipFeeds.value
+        val activeIndex = currentFeeds.indexOfLast { it.continuation != null }
+        if (activeIndex >= 0) {
+            val active = currentFeeds[activeIndex]
+            val token = active.continuation
+            if (token != null && token !in active.requestedContinuations) {
+                val updatedRequested = active.requestedContinuations + token
+                val page = YouTube.home(continuation = token).getOrNull()
+                val unique = page?.let { filterUniqueChipSections(it.sections, hideExplicit, hideVideo) }.orEmpty()
+                val nextCont = page?.continuation?.takeUnless { it in updatedRequested }
+                val updatedFeed = active.copy(
+                    sections = active.sections + unique,
+                    continuation = nextCont,
+                    requestedContinuations = updatedRequested,
+                )
+                val nextList = chipFeeds.value.toMutableList()
+                if (activeIndex < nextList.size) {
+                    nextList[activeIndex] = updatedFeed
+                    chipFeeds.value = nextList
+                }
+                if (unique.isNotEmpty()) return true
+            }
+        }
+
+        // 2. Pick next unused Home Chip or Mood & Genre category (up to 3 attempts to avoid empty pages)
+        repeat(3) {
+            val candidates = remainingFeedCandidates()
+            if (candidates.isEmpty()) return false
+            val (chip, stripeColor) = candidates.random()
+            val ep = chip.endpoint ?: return@repeat
+            val key = chipFeedKey(ep.browseId, ep.params)
+            val titleKey = chip.title.trim().lowercase()
+            usedChipKeys.add(key)
+            usedChipTitles.add(titleKey)
+
+            val page = YouTube.home(
+                params = ep.params,
+                browseId = ep.browseId ?: "FEmusic_home",
+            ).getOrNull() ?: return@repeat
+
+            val unique = filterUniqueChipSections(page.sections, hideExplicit, hideVideo)
+            if (unique.isNotEmpty() || page.continuation != null) {
+                chipFeeds.value = chipFeeds.value + HomeChipFeed(
+                    chip = chip,
+                    stripeColor = stripeColor,
+                    sections = unique,
+                    continuation = page.continuation,
+                )
+                if (unique.isNotEmpty()) return true
+            }
+        }
+        return false
+    }
+
     private fun startPreloadContinuations(
         startToken: String?,
         chips: List<HomePage.Chip>?,
         hideExplicit: Boolean,
         hideVideo: Boolean,
-        maxPages: Int = 10,
+        maxPages: Int = 6,
     ) {
         preloadJob?.cancel()
-        if (startToken == null) return
         preloadJob = viewModelScope.launch(Dispatchers.IO) {
             var nextToken: String? = startToken
             var loaded = 0
@@ -665,27 +800,57 @@ if (filled.size < targetSize) {
                 )
                 loaded++
             }
+            // Once main Home continuations finish, immediately preload 3 Mood/Genre & Chip feeds
+            if (selectedChip.value == null && nextToken == null) {
+                var preloadedChips = 0
+                while (preloadedChips < 3 && selectedChip.value == null) {
+                    if (!loadNextChipFeedInternal(hideExplicit, hideVideo)) break
+                    preloadedChips++
+                }
+            }
         }
     }
 
     private val _isLoadingMore = MutableStateFlow(false)
+    val isLoadingMore: StateFlow<Boolean> get() = _isLoadingMore
     fun loadMoreYouTubeItems(continuation: String?) {
-        if (continuation == null || _isLoadingMore.value || !requestedContinuations.add(continuation)) return
+        if (_isLoadingMore.value) return
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideo = context.dataStore.get(HideVideoKey, false)
 
+        if (continuation != null) {
+            if (!requestedContinuations.add(continuation)) return
+            viewModelScope.launch(Dispatchers.IO) {
+                _isLoadingMore.value = true
+                try {
+                    val nextSections = YouTube.home(continuation).getOrNull() ?: return@launch
+                    homePage.value = nextSections.copy(
+                        chips = homePage.value?.chips,
+                        sections = filterHomeSections(
+                            homePage.value?.sections.orEmpty() + nextSections.sections,
+                            hideExplicit,
+                            hideVideo,
+                        ),
+                    )
+                } finally {
+                    _isLoadingMore.value = false
+                }
+            }
+            return
+        }
+
+        // Main continuations exhausted -> stream Home Chips & Moods/Genres endlessly
+        if (selectedChip.value != null) return
+        val hasMoreChipWork = chipFeeds.value.any { it.continuation != null } || remainingFeedCandidates().isNotEmpty()
+        if (!hasMoreChipWork) return
+
         viewModelScope.launch(Dispatchers.IO) {
             _isLoadingMore.value = true
-            val nextSections = YouTube.home(continuation).getOrNull() ?: run {
+            try {
+                loadNextChipFeedInternal(hideExplicit, hideVideo)
+            } finally {
                 _isLoadingMore.value = false
-                return@launch
             }
-
-            homePage.value = nextSections.copy(
-                chips = homePage.value?.chips,
-                sections = filterHomeSections(homePage.value?.sections.orEmpty() + nextSections.sections, hideExplicit, hideVideo)
-            )
-            _isLoadingMore.value = false
         }
     }
 
