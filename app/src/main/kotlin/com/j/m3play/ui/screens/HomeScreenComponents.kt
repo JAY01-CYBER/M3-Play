@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.utils.resize
+
 import androidx.compose.ui.layout.ContentScale
 
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -276,7 +278,7 @@ fun YTMSquareGridItem(
                 .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
-                model = item.thumbnail?.replace(Regex("w\\d+-h\\d+"), "w400-h400"),
+                model = item.thumbnail?.resize(400, 400),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -377,7 +379,7 @@ fun CommunityPlaylistCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AsyncImage(
-                        model = firstSongImage,
+                        model = firstSongImage?.resize(240, 240),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -441,7 +443,7 @@ fun CommunityPlaylistCard(
                     )
                     
                     AsyncImage(
-                        model = song.thumbnail?.replace(Regex("w\\d+-h\\d+"), "w120-h120"),
+                        model = song.thumbnail?.resize(160, 160),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -1427,7 +1429,7 @@ fun MetroSpeedDialSection(
                 )
         ) {
             AsyncImage(
-                model = item.thumbnail,
+                model = item.thumbnail?.resize(360, 360),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -1641,7 +1643,7 @@ private fun YTMExpressiveMixCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             AsyncImage(
-                model = item.thumbnail?.replace(Regex("w\\d+-h\\d+"), "w640-h640"),
+                model = item.thumbnail?.resize(544, 544),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
@@ -2238,8 +2240,16 @@ fun HomeEpisodeCard(
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val epContext = LocalContext.current
+                    val epRequest = remember(episode.thumbnail) {
+                        ImageRequest.Builder(epContext)
+                            .data(episode.thumbnail.resize(240, 240))
+                            .size(240, 240)
+                            .allowHardware(true)
+                            .build()
+                    }
                     AsyncImage(
-                        model = episode.thumbnail,
+                        model = epRequest,
                         contentDescription = episode.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),

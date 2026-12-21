@@ -618,7 +618,17 @@ object HomeJsonParser {
                 ?.get("thumbnail").asObj()?.get("thumbnails").asArr()
             ?: thumbContainer["thumbnails"].asArr()
             ?: return null
-        return thumbs.lastOrNull().asObj()?.get("url").asStr()
+        val candidates = thumbs.mapNotNull { elem ->
+            val obj = elem.asObj() ?: return@mapNotNull null
+            val url = obj["url"].asStr()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val width = (obj["width"] as? JsonPrimitive)?.intOrNull ?: 0
+            url to width
+        }
+        if (candidates.isEmpty()) return null
+        val optimal = candidates
+            .filter { it.second >= 400 }
+            .minByOrNull { it.second }
+        return (optimal ?: candidates.maxByOrNull { it.second } ?: candidates.last()).first
     }
 
     private fun JsonObject?.pageType(): String? =

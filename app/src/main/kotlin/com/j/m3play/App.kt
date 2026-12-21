@@ -14,6 +14,12 @@
  */
 
 package com.j.m3play
+
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import coil3.memory.MemoryCache
 
 import com.j.m3play.R
@@ -308,13 +314,33 @@ class App : Application(), SingletonImageLoader.Factory {
             applicationScope.launch(Dispatchers.IO) { trimImageDiskCache(diskCache) }
         }
 
+        val imageOkHttpClient = OkHttpClient.Builder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 128
+                    maxRequestsPerHost = 24
+                }
+            )
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+
         return ImageLoader.Builder(this)
-            .crossfade(true)
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { imageOkHttpClient }
+                    )
+                )
+            }
+            .crossfade(120)
             .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             .memoryCache {
                 MemoryCache
                     .Builder()
-                    .maxSizePercent(context, 0.15)
+                    .maxSizePercent(context, 0.25)
                     .build()
             }
             .diskCache(diskCache)

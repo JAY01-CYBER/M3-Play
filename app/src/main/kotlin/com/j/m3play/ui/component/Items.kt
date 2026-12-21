@@ -1592,9 +1592,14 @@ fun ItemThumbnail(
             }
 
             if (shouldLoadImage && !thumbnailUrl.isNullOrBlank()) {
-                val request = remember(thumbnailUrl, widthPx, heightPx) {
+                val targetBucket = when (maxOf(widthPx ?: 0, heightPx ?: 0)) {
+                    in 1..220 -> 240
+                    in 221..380 -> 400
+                    else -> 544
+                }
+                val request = remember(thumbnailUrl, widthPx, heightPx, targetBucket) {
                     ImageRequest.Builder(context)
-                        .data(thumbnailUrl?.resize(544, 544))
+                        .data(thumbnailUrl?.resize(targetBucket, targetBucket))
                         .allowHardware(true)
                         .apply {
                             if (widthPx != null && heightPx != null) {
@@ -1699,9 +1704,14 @@ fun LocalThumbnail(
         val shouldApplySquareCrop = cropThumbnailToSquare && isYouTubeThumb && kotlin.math.abs(thumbnailRatio - 1f) < 0.001f
         val widthPx = if (maxWidth == Dp.Infinity) null else with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
         val heightPx = if (maxHeight == Dp.Infinity) null else with(density) { maxHeight.roundToPx().coerceAtLeast(1) }
-        val request = remember(thumbnailUrl, widthPx, heightPx) {
+        val targetBucket = when (maxOf(widthPx ?: 0, heightPx ?: 0)) {
+            in 1..220 -> 240
+            in 221..380 -> 400
+            else -> 544
+        }
+        val request = remember(thumbnailUrl, widthPx, heightPx, targetBucket) {
             ImageRequest.Builder(context)
-                .data(thumbnailUrl)
+                .data(thumbnailUrl?.resize(targetBucket, targetBucket))
                 .allowHardware(true)
                 .apply {
                     if (widthPx != null && heightPx != null) {
