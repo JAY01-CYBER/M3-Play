@@ -36,6 +36,24 @@ data class MusicTwoRowItemRenderer(
     val navigationEndpoint: NavigationEndpoint,
     val thumbnailOverlay: MusicResponsiveListItemRenderer.Overlay?,
 ) {
+    val pageType: String?
+        get() =
+            navigationEndpoint.browseEndpoint
+                ?.browseEndpointContextSupportedConfigs
+                ?.browseEndpointContextMusicConfig
+                ?.pageType
+    val isWatchPlaylist: Boolean
+        get() =
+            navigationEndpoint.watchEndpoint?.videoId == null &&
+                navigationEndpoint.watchPlaylistEndpoint?.playlistId != null
+    val isPodcastShow: Boolean
+        get() =
+            pageType == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" ||
+                navigationEndpoint.browseEndpoint?.browseId?.startsWith("MPSP") == true
+    val isEpisode: Boolean
+        get() =
+            pageType == "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE" ||
+                pageType?.contains("PODCAST_EPISODE") == true
     val isSong: Boolean
         get() = navigationEndpoint.endpoint is WatchEndpoint
     val isPlaylist: Boolean
