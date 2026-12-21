@@ -434,7 +434,7 @@ if (filled.size < targetSize) {
             .distinctBy { it.id }
             .filter { seenCommunityTitles.add(it.title.trim().lowercase()) }
             .shuffled()
-            .take(5)
+            .take(12)
         val playlists = java.util.Collections.synchronizedList(mutableListOf<CommunityPlaylistItem>())
 
         kotlinx.coroutines.coroutineScope {
@@ -488,10 +488,27 @@ if (filled.size < targetSize) {
 
                 launch {
                     YouTube.home().onSuccess { page ->
+                        var mergedSections = filterHomeSections(page.sections, hideExplicit, hideVideo)
+                        var nextToken = page.continuation
+                        val initialChips = filterHomeChips(page.chips)
                         homePage.value = page.copy(
-                            chips = filterHomeChips(page.chips),
-                            sections = filterHomeSections(page.sections, hideExplicit, hideVideo)
+                            chips = initialChips,
+                            sections = mergedSections,
+                            continuation = nextToken,
                         )
+                        // Automatically preload additional home shelves so the feed has rich playlists & sections immediately
+                        var preloadCount = 0
+                        while (nextToken != null && preloadCount < 3) {
+                            val nextPage = YouTube.home(nextToken).getOrNull() ?: break
+                            mergedSections = filterHomeSections(mergedSections + nextPage.sections, hideExplicit, hideVideo)
+                            nextToken = nextPage.continuation
+                            homePage.value = nextPage.copy(
+                                chips = initialChips,
+                                sections = mergedSections,
+                                continuation = nextToken,
+                            )
+                            preloadCount++
+                        }
                     }.onFailure { reportException(it) }
                 }
 
@@ -555,7 +572,7 @@ if (filled.size < targetSize) {
         
         val artistRecommendations = database.mostPlayedArtists(fromTimeStamp, limit = 10).first()
             .filter { it.artist.isYouTubeArtist }
-            .shuffled().take(3)
+            .shuffled().take(5)
             .mapNotNull {
                 val items = mutableListOf<YTItem>()
                 YouTube.artist(it.id).onSuccess { page ->
@@ -570,7 +587,7 @@ if (filled.size < targetSize) {
 
         val songRecommendations = database.mostPlayedSongs(fromTimeStamp, limit = 10).first()
             .filter { it.album != null }
-            .shuffled().take(2)
+            .shuffled().take(4)
             .mapNotNull { song ->
                 val endpoint = YouTube.next(WatchEndpoint(videoId = song.id)).getOrNull()?.relatedEndpoint
                     ?: return@mapNotNull null

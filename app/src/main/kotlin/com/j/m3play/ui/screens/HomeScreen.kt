@@ -274,12 +274,13 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(homePage?.continuation) {
+        val currentContinuation = homePage?.continuation ?: return@LaunchedEffect
         snapshotFlow { lazylistState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastVisibleIndex ->
                 val len = lazylistState.layoutInfo.totalItemsCount
-                if (lastVisibleIndex != null && lastVisibleIndex >= len - 3) {
-                    viewModel.loadMoreYouTubeItems(homePage?.continuation)
+                if (lastVisibleIndex != null && len > 0 && lastVisibleIndex >= len - 5) {
+                    viewModel.loadMoreYouTubeItems(currentContinuation)
                 }
             }
     }

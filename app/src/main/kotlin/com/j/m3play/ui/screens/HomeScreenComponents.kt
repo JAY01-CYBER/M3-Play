@@ -812,27 +812,129 @@ fun KeepListeningSection(
     scope: CoroutineScope,
     modifier: Modifier = Modifier
 ) {
-    val rows = if (keepListening.size > 6) 2 else 1
-    val gridHeight = (GridThumbnailHeight + with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() * 2 + MaterialTheme.typography.bodyMedium.lineHeight.toDp() * 2 }) * rows
-
-    LazyHorizontalGrid(
-        state = rememberLazyGridState(),
-        rows = GridCells.Fixed(rows),
-        modifier = modifier.fillMaxWidth().height(gridHeight)
-    ) {
-        items(
-            items = keepListening,
-            key = { item -> 
-                when (item) { 
-                    is com.j.m3play.db.entities.Song -> "song_${item.id}"
-                    is com.j.m3play.db.entities.Album -> "album_${item.id}"
-                    is com.j.m3play.db.entities.Artist -> "artist_${item.id}"
-                    is com.j.m3play.db.entities.Playlist -> "playlist_${item.id}"
-                    else -> "local_${item.id}"
-                } 
+    val distinctItems = remember(keepListening) { keepListening.distinctBy { it.id } }
+    if (distinctItems.isEmpty()) return
+    val state = rememberCarouselState { distinctItems.size }
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = CarouselPreferredItemWidth,
+        itemSpacing = CarouselItemSpacing,
+        flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state),
+        contentPadding = PaddingValues(0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(CarouselItemCornerRadius)),
+    ) { index ->
+        val item = distinctItems[index]
+        val isActive = when (item) {
+            is Song -> item.id == mediaMetadata?.id
+            is com.j.m3play.db.entities.Album -> item.id == mediaMetadata?.album?.id
+            else -> false
+        }
+        val baseShape = if (item is com.j.m3play.db.entities.Artist) {
+            artistArtworkShape(item.id)
+        } else {
+            RoundedCornerShape(CarouselItemCornerRadius)
+        }
+        val artworkShape = if (item is Song) {
+            animatedCurrentSongArtworkShape(isCurrent = isActive, inactiveShape = baseShape)
+        } else {
+            baseShape
+        }
+        val title = when (item) {
+            is Song -> item.song.title
+            is com.j.m3play.db.entities.Album -> item.album.title
+            is com.j.m3play.db.entities.Artist -> item.artist.name
+            is com.j.m3play.db.entities.Playlist -> item.playlist.name
+        }
+        val subtitle = when (item) {
+            is Song -> item.artists.joinToString(", ") { it.name }
+            is com.j.m3play.db.entities.Album -> item.artists.joinToString(", ") { it.name }
+            is com.j.m3play.db.entities.Artist -> null
+            is com.j.m3play.db.entities.Playlist -> "${item.songCount} songs"
+        }
+        val thumbUrl = when (item) {
+            is Song -> item.song.thumbnailUrl
+            is com.j.m3play.db.entities.Album -> item.album.thumbnailUrl
+            is com.j.m3play.db.entities.Artist -> item.artist.thumbnailUrl
+            is com.j.m3play.db.entities.Playlist -> item.playlist.thumbnailUrl
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = {
+                        when (item) {
+                            is Song -> {
+                                if (item.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
+                                else playerConnection.playQueue(YouTubeQueue.radio(item.toMediaMetadata()))
+                            }
+                            is com.j.m3play.db.entities.Album -> navController.navigate("album/${item.id}")
+                            is com.j.m3play.db.entities.Artist -> navController.navigate("artist/${item.id}")
+                            is com.j.m3play.db.entities.Playlist -> navController.navigate("local_playlist/${item.id}")
+                        }
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                            when (item) {
+                                is Song -> SongMenu(originalSong = item, navController = navController, onDismiss = menuState::dismiss)
+                                is com.j.m3play.db.entities.Album -> AlbumMenu(originalAlbum = item, navController = navController, onDismiss = menuState::dismiss)
+                                is com.j.m3play.db.entities.Artist -> ArtistMenu(originalArtist = item, coroutineScope = scope, onDismiss = menuState::dismiss)
+                                is com.j.m3play.db.entities.Playlist -> PlaylistMenu(playlist = item, coroutineScope = scope, onDismiss = menuState::dismiss)
+                            }
+                        }
+                    },
+                ),
+            horizontalAlignment = if (item is com.j.m3play.db.entities.Artist) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .maskClip(artworkShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                ItemThumbnail(
+                    thumbnailUrl = thumbUrl,
+                    isActive = isActive,
+                    isPlaying = isPlaying,
+                    shape = RectangleShape,
+                    thumbnailRatio = 1f,
+                )
+                if (item is Song && !isActive) {
+                    OverlayPlayButton(visible = true)
+                }
             }
-        ) { item ->
-            LocalGridItem(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
+            Spacer(modifier = Modifier.height(4.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .carouselCaption(carouselItemDrawInfo),
+                horizontalAlignment = if (item is com.j.m3play.db.entities.Artist) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = if (item is com.j.m3play.db.entities.Artist) TextAlign.Center else TextAlign.Start,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }
@@ -850,70 +952,84 @@ fun ForgottenFavoritesSection(
     modifier: Modifier = Modifier
 ) {
     val distinctForgottenFavorites = remember(forgottenFavorites) { forgottenFavorites.distinctBy { it.id } }
-    
-    LazyRow(
-        contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal).asPaddingValues(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = modifier.fillMaxWidth().height(210.dp)
-    ) {
-        items(items = distinctForgottenFavorites, key = { "forgotten_${it.id}" }) { song ->
-        
+    if (distinctForgottenFavorites.isEmpty()) return
+    val state = rememberCarouselState { distinctForgottenFavorites.size }
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = CarouselPreferredItemWidth,
+        itemSpacing = CarouselItemSpacing,
+        flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state),
+        contentPadding = PaddingValues(0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(CarouselItemCornerRadius)),
+    ) { index ->
+        val song = distinctForgottenFavorites[index]
+        val isActive = song.id == mediaMetadata?.id
+        val artworkShape = animatedCurrentSongArtworkShape(
+            isCurrent = isActive,
+            inactiveShape = RoundedCornerShape(CarouselItemCornerRadius),
+        )
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(12.dp))
+                .fillMaxWidth()
                 .combinedClickable(
-                    onClick = { 
-                        if (song.id == mediaMetadata?.id) playerConnection.player.togglePlayPause() 
-                        else playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata())) 
+                    onClick = {
+                        if (isActive) playerConnection.player.togglePlayPause()
+                        else playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
                     },
-                    onLongClick = { 
+                    onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) } 
-                    }
-                )
+                        menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) }
+                    },
+                ),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .aspectRatio(1f)
+                    .maskClip(artworkShape),
+                contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = song.song.thumbnailUrl, 
-                    contentDescription = null, 
-                    contentScale = ContentScale.Crop, 
-                    modifier = Modifier.fillMaxSize()
+                ItemThumbnail(
+                    thumbnailUrl = song.song.thumbnailUrl,
+                    isActive = isActive,
+                    isPlaying = isPlaying,
+                    shape = RectangleShape,
+                    thumbnailRatio = 1f,
                 )
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Box(modifier = Modifier.size(36.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape), contentAlignment = Alignment.Center) {
-                        val isActive = song.id == mediaMetadata?.id
-                        Icon(
-                            painter = painterResource(if (isActive && isPlaying) R.drawable.pause else R.drawable.play), 
-                            contentDescription = null, 
-                            tint = Color.White, 
-                            modifier = Modifier.size(20.dp).padding(start = if (isActive && isPlaying) 0.dp else 2.dp)
-                        )
-                    }
+                if (!isActive) {
+                    OverlayPlayButton(visible = true)
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = song.song.title, 
-                style = MaterialTheme.typography.bodyMedium, 
-                fontWeight = FontWeight.SemiBold, 
-                maxLines = 2, 
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = song.artists.joinToString(", ") { it.name }, 
-                style = MaterialTheme.typography.bodySmall, 
-                color = MaterialTheme.colorScheme.onSurfaceVariant, 
-                maxLines = 1, 
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+            Spacer(modifier = Modifier.height(4.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .carouselCaption(carouselItemDrawInfo),
+            ) {
+                Text(
+                    text = song.song.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val artistText = song.artists.joinToString(", ") { it.name }
+                if (artistText.isNotBlank()) {
+                    Text(
+                        text = artistText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }
@@ -1567,8 +1683,8 @@ fun HomePageSectionContent(
     val sectionSongs = section.items.filterIsInstance<SongItem>()
     val isSongsOnlySection = section.items.isNotEmpty() && section.items.all { it is SongItem }
 
-    val isVideoSection = sectionTitle.contains("video") || sectionTitle.contains("music videos")
-    val isDailyDiscoverSection = sectionTitle.contains("daily discover")
+    val isVideoSection = false
+    val isDailyDiscoverSection = false
     val isStandardMixOrGridSection =
         sectionTitle.contains("mixed for you") ||
         sectionTitle == "mixed" ||
