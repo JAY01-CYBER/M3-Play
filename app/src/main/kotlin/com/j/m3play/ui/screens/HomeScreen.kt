@@ -333,8 +333,6 @@ fun HomeScreen(
                 }
             }
     }
-            }
-    }
 
     if (selectedChip != null) { BackHandler { viewModel.toggleChip(selectedChip) } }
 
