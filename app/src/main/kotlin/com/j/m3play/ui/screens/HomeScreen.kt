@@ -181,6 +181,7 @@ fun HomeScreen(
     val communityPlaylists by viewModel.communityPlaylists.collectAsState(initial = emptyList())
     val homePage by viewModel.homePage.collectAsState()
     val explorePage by viewModel.explorePage.collectAsState()
+    val exploreHomeSections by viewModel.exploreHomeSections.collectAsState()
     val fallbackYtQuickPicks = remember(homePage) {
         val sections = homePage?.sections.orEmpty()
         val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
@@ -202,44 +203,35 @@ fun HomeScreen(
     val homeOrderSeed by viewModel.homeOrderSeed.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
-    val exploreSections = remember(explorePage) {
-        val page = explorePage ?: return@remember emptyList()
+    val exploreSections = remember(explorePage, exploreHomeSections, selectedChip) {
+        if (selectedChip != null) return@remember emptyList()
         buildList {
-            if (page.newReleaseAlbums.isNotEmpty()) {
+            addAll(exploreHomeSections)
+            val existingTitles = mapTo(HashSet()) { it.title.trim().lowercase() }
+            val newReleases = explorePage?.newReleaseAlbums.orEmpty()
+            if (newReleases.isNotEmpty() && existingTitles.none { it.contains("new release") }) {
                 add(
                     HomePage.Section(
                         title = "New releases",
-                        items = page.newReleaseAlbums,
-                    )
-                )
-            }
-            if (page.moodAndGenres.isNotEmpty()) {
-                add(
-                    HomePage.Section(
-                        title = "Moods & genres",
-                        items = page.moodAndGenres.map { genre ->
-                            PlaylistItem(
-                                id = genre.endpoint.browseId ?: genre.title,
-                                title = genre.title,
-                                author = null,
-                                songCountText = null,
-                                thumbnail = "",
-                                playEndpoint = null,
-                                shuffleEndpoint = null,
-                                radioEndpoint = null,
-                            )
-                        },
+                        label = null,
+                        thumbnail = null,
+                        endpoint = null,
+                        items = newReleases,
                     )
                 )
             }
         }
     }
-    val filteredFeedSections = (homePage?.sections
-        ?.filterNot {
-            it.title.contains("listen together", ignoreCase = true) ||
-            it.title.contains("quick picks", ignoreCase = true)
-        }
-        .orEmpty()) + exploreSections
+    val filteredFeedSections = remember(homePage, exploreSections) {
+        val primary = homePage?.sections
+            ?.filterNot {
+                it.title.contains("listen together", ignoreCase = true) ||
+                it.title.contains("quick picks", ignoreCase = true)
+            }
+            .orEmpty()
+        val seenTitles = primary.mapTo(HashSet()) { it.title.trim().lowercase() }
+        primary + exploreSections.filter { seenTitles.add(it.title.trim().lowercase()) }
+    }
 
     val orderedHomeSections = remember(
         randomizeHomeOrder,

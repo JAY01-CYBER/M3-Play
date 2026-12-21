@@ -163,6 +163,7 @@ if (filled.size < targetSize) {
     val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
     val homePage = MutableStateFlow<HomePage?>(null)
     val explorePage = MutableStateFlow<ExplorePage?>(null)
+    val exploreHomeSections = MutableStateFlow<List<HomePage.Section>>(emptyList())
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
@@ -509,6 +510,12 @@ if (filled.size < targetSize) {
                             )
                             preloadCount++
                         }
+                    }.onFailure { reportException(it) }
+                }
+
+                launch {
+                    YouTube.exploreSections().onSuccess { sections ->
+                        exploreHomeSections.value = filterHomeSections(sections, hideExplicit, hideVideo)
                     }.onFailure { reportException(it) }
                 }
 

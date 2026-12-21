@@ -574,7 +574,7 @@ object YouTube {
     }
 
     suspend fun artistItemsContinuation(continuation: String): Result<ArtistItemsContinuationPage> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
+        val response = innerTube.browse(WEB_REMIX, continuation = continuation, setLogin = true).body<BrowseResponse>()
 
         when {
             response.continuationContents?.gridContinuation != null -> {
@@ -750,6 +750,15 @@ object YouTube {
             sections = sections,
             continuation = nextContinuation
         )
+    }
+
+    suspend fun exploreSections(): Result<List<HomePage.Section>> = runCatching {
+        val response = innerTube.browse(WEB_REMIX, browseId = "FEmusic_explore", setLogin = true).body<BrowseResponse>()
+        val sectionListRender = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
+            ?.tabRenderer?.content?.sectionListRenderer
+        sectionListRender?.contents.orEmpty()
+            .mapNotNull { it.musicCarouselShelfRenderer }
+            .mapNotNull { HomePage.Section.fromMusicCarouselShelfRenderer(it) }
     }
 
     suspend fun explore(): Result<ExplorePage> = runCatching {
