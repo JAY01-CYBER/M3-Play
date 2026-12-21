@@ -286,7 +286,7 @@ object HomeJsonParser {
 
         val artists = extractArtistsFromRuns(metaRuns)
         val explicit = hasExplicitBadge(item["subtitleBadges"].asArr() ?: item["badges"].asArr())
-        val watchEp = watchObj.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId)
+        val watchEp = watchObj?.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId)
 
         return SongItem(
             id = videoId,
@@ -442,7 +442,7 @@ object HomeJsonParser {
                 duration = null,
                 thumbnail = thumbnail,
                 explicit = explicit,
-                endpoint = epObj.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId),
+                endpoint = epObj?.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId),
             )
         }
 
@@ -550,7 +550,7 @@ object HomeJsonParser {
             if (t.isNotEmpty() &&
                 t != "•" && t != "·" && t != "-" && t != "," && t != "&" &&
                 t.lowercase() !in skipLabels &&
-                !t.matches(Regex("^\d{1,2}:\d{2}(:\d{2})?$"))
+                !t.matches(Regex("^\\d{1,2}:\\d{2}(:\\d{2})?$"))
             ) {
                 Artist(name = t, id = null)
             } else null
