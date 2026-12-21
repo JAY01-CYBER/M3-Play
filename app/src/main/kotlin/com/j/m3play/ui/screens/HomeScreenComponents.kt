@@ -2245,7 +2245,6 @@ fun HomeEpisodeCard(
                         ImageRequest.Builder(epContext)
                             .data(episode.thumbnail.resize(240, 240))
                             .size(240, 240)
-                            .allowHardware(true)
                             .build()
                     }
                     AsyncImage(
