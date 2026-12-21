@@ -18,6 +18,9 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.j.m3play.innertube.pages.MoodAndGenres
+
 import com.j.m3play.ui.utils.CarouselItemCornerRadius
 
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -2003,6 +2006,81 @@ fun ExpressiveYouTubeCarousel(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun HomeMoodsAndGenresSection(
+    items: List<MoodAndGenres.Item>,
+    navController: NavController,
+    modifier: Modifier = Modifier,
+) {
+    if (items.isEmpty()) return
+    val rows = 4
+    val count = items.size
+    val pageCount = (count + rows - 1) / rows
+    val cardWidth = 185.dp
+    val rowHeight = 52.dp
+    val gap = 5.dp
+
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        items(pageCount) { page ->
+            Column(
+                modifier = Modifier.width(cardWidth),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                repeat(rows) { row ->
+                    val index = page * rows + row
+                    val item = items.getOrNull(index)
+                    if (item != null) {
+                        val cardShape = RoundedCornerShape(
+                            topStart = if (index == 0) 12.dp else 5.dp,
+                            topEnd = if (index == ((count - 1) / rows) * rows) 12.dp else 5.dp,
+                            bottomStart = if (index == minOf(rows - 1, count - 1)) 12.dp else 5.dp,
+                            bottomEnd = if (index == count - 1) 12.dp else 5.dp,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(rowHeight)
+                                .clip(cardShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .clickable {
+                                    navController.navigate(
+                                        "youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}"
+                                    )
+                                },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(6.dp)
+                                    .fillMaxHeight()
+                                    .background(Color(item.stripeColor)),
+                            )
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 12.dp),
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(rowHeight))
+                    }
                 }
             }
         }

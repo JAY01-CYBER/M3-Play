@@ -182,6 +182,7 @@ fun HomeScreen(
     val homePage by viewModel.homePage.collectAsState()
     val explorePage by viewModel.explorePage.collectAsState()
     val exploreHomeSections by viewModel.exploreHomeSections.collectAsState()
+    val chartsPage by viewModel.chartsPage.collectAsState()
     val fallbackYtQuickPicks = remember(homePage) {
         val sections = homePage?.sections.orEmpty()
         val ytQuickSection = sections.firstOrNull { it.title.contains("quick picks", ignoreCase = true) }
@@ -203,7 +204,7 @@ fun HomeScreen(
     val homeOrderSeed by viewModel.homeOrderSeed.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
-    val exploreSections = remember(explorePage, exploreHomeSections, selectedChip) {
+    val exploreSections = remember(explorePage, exploreHomeSections, chartsPage, selectedChip) {
         if (selectedChip != null) return@remember emptyList()
         buildList {
             addAll(exploreHomeSections)
@@ -219,6 +220,21 @@ fun HomeScreen(
                         items = newReleases,
                     )
                 )
+                existingTitles.add("new releases")
+            }
+            chartsPage?.sections.orEmpty().forEach { chartSection ->
+                val key = chartSection.title.trim().lowercase()
+                if (chartSection.items.isNotEmpty() && existingTitles.add(key)) {
+                    add(
+                        HomePage.Section(
+                            title = chartSection.title,
+                            label = null,
+                            thumbnail = null,
+                            endpoint = null,
+                            items = chartSection.items,
+                        )
+                    )
+                }
             }
         }
     }
@@ -653,6 +669,25 @@ fun HomeScreen(
                                 val section = entry.section
                                 item(key = "section_title_${section.title}_$index", contentType = "title") { HomePageSectionTitle(section = section, navController = navController, modifier = Modifier.animateItem()) }
                                 item(key = "section_content_${section.title}_$index", contentType = "section") { HomePageSectionContent(section = section, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope) }
+                            }
+                        }
+                    }
+
+                    if (selectedChip == null) {
+                        explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
+                            item(key = "home_moods_title", contentType = "title") {
+                                NavigationTitle(
+                                    title = stringResource(R.string.mood_and_genres),
+                                    onClick = { navController.navigate(Screens.MoodAndGenres.route) },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                            item(key = "home_moods_section", contentType = "section") {
+                                HomeMoodsAndGenresSection(
+                                    items = moods,
+                                    navController = navController,
+                                    modifier = Modifier.animateItem(),
+                                )
                             }
                         }
                     }

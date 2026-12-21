@@ -15,6 +15,8 @@
 
 package com.j.m3play.viewmodels
 
+import com.j.m3play.innertube.pages.ChartsPage
+
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -164,6 +166,8 @@ if (filled.size < targetSize) {
     val homePage = MutableStateFlow<HomePage?>(null)
     val explorePage = MutableStateFlow<ExplorePage?>(null)
     val exploreHomeSections = MutableStateFlow<List<HomePage.Section>>(emptyList())
+    val chartsPage = MutableStateFlow<ChartsPage?>(null)
+    private val requestedContinuations = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
@@ -460,6 +464,7 @@ if (filled.size < targetSize) {
     private suspend fun load() {
         if (isLoading.value) return
         isLoading.value = true
+        requestedContinuations.clear()
         
         try {
             supervisorScope {
@@ -499,7 +504,7 @@ if (filled.size < targetSize) {
                         )
                         // Automatically preload additional home shelves so the feed has rich playlists & sections immediately
                         var preloadCount = 0
-                        while (nextToken != null && preloadCount < 6) {
+                        while (nextToken != null && preloadCount < 8 && requestedContinuations.add(nextToken)) {
                             val nextPage = YouTube.home(nextToken).getOrNull() ?: break
                             mergedSections = filterHomeSections(mergedSections + nextPage.sections, hideExplicit, hideVideo)
                             nextToken = nextPage.continuation
@@ -510,6 +515,20 @@ if (filled.size < targetSize) {
                             )
                             preloadCount++
                         }
+                    }.onFailure { reportException(it) }
+                }
+
+                launch {
+                    YouTube.getChartsPage().onSuccess { page ->
+                        chartsPage.value = page.copy(
+                            sections = page.sections.map { section ->
+                                section.copy(
+                                    items = deduplicateSectionItems(
+                                        section.items.filterExplicit(hideExplicit).filterVideo(hideVideo)
+                                    )
+                                )
+                            }.filter { it.items.isNotEmpty() }
+                        )
                     }.onFailure { reportException(it) }
                 }
 
@@ -630,7 +649,7 @@ if (filled.size < targetSize) {
 
     private val _isLoadingMore = MutableStateFlow(false)
     fun loadMoreYouTubeItems(continuation: String?) {
-        if (continuation == null || _isLoadingMore.value) return
+        if (continuation == null || _isLoadingMore.value || !requestedContinuations.add(continuation)) return
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideo = context.dataStore.get(HideVideoKey, false)
 

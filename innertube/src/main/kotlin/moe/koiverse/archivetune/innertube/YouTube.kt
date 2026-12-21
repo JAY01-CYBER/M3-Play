@@ -742,9 +742,8 @@ object YouTube {
             ?.mapNotNull {
                 HomePage.Section.fromMusicCarouselShelfRenderer(it)
             }.orEmpty()
-        val nextContinuation = if (sections.isEmpty()) null else {
+        val nextContinuation =
             response.continuationContents?.sectionListContinuation?.continuations?.getContinuation()
-        }
         HomePage(
             chips = null,
             sections = sections,
