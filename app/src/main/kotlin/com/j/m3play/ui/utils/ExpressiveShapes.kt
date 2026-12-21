@@ -45,9 +45,9 @@ import com.j.m3play.innertube.models.YTItem
 import kotlin.math.ceil
 import kotlin.math.floor
 
-val CarouselItemCornerRadius: Dp = 16.dp
-val CarouselItemSpacing: Dp = 8.dp
-val CarouselPreferredItemWidth: Dp = 156.dp
+val CarouselItemCornerRadius: Dp = 12.dp
+val CarouselItemSpacing: Dp = 5.dp
+val CarouselPreferredItemWidth: Dp = 115.dp
 
 private val CarouselArtworkRoundedShape = RoundedCornerShape(CarouselItemCornerRadius)
 

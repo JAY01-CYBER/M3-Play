@@ -499,8 +499,11 @@ fun StatsScreen(
                         preferredItemWidth = CarouselPreferredItemWidth,
                         itemSpacing = CarouselItemSpacing,
                         flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(albumCarouselState),
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(CarouselItemCornerRadius)),
                     ) { index ->
                         val album = mostPlayedAlbums[index]
                         val subtitle = joinByBullet(
@@ -509,7 +512,7 @@ fun StatsScreen(
                         )
                         Column(
                             modifier = Modifier
-                                .width(CarouselPreferredItemWidth)
+                                .fillMaxWidth()
                                 .combinedClickable(
                                     onClick = { navController.navigate("album/${album.id}") },
                                     onLongClick = {
@@ -538,7 +541,7 @@ fun StatsScreen(
                                     thumbnailRatio = 1f,
                                 )
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -546,7 +549,7 @@ fun StatsScreen(
                             ) {
                                 Text(
                                     text = "${index + 1}. ${album.album.title}",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

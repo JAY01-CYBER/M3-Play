@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.utils.CarouselItemCornerRadius
+
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.carousel.CarouselDefaults
@@ -1781,8 +1783,11 @@ fun ExpressiveYouTubeCarousel(
         preferredItemWidth = preferredItemWidth,
         itemSpacing = CarouselItemSpacing,
         flingBehavior = flingBehavior,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(0.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(CarouselItemCornerRadius)),
     ) { index ->
         val item = items[index]
         val isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id)
@@ -1807,7 +1812,7 @@ fun ExpressiveYouTubeCarousel(
 
         Column(
             modifier = Modifier
-                .width(preferredItemWidth)
+                .fillMaxWidth()
                 .combinedClickable(
                     onClick = {
                         when (item) {
@@ -1856,7 +1861,7 @@ fun ExpressiveYouTubeCarousel(
                     OverlayPlayButton(visible = true)
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1865,7 +1870,7 @@ fun ExpressiveYouTubeCarousel(
             ) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
