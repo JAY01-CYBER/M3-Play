@@ -15,6 +15,8 @@
 
 package com.j.m3play.innertube.pages
 
+import com.j.m3play.innertube.models.WatchEndpoint
+
 import com.j.m3play.innertube.models.Album
 import com.j.m3play.innertube.models.AlbumItem
 import com.j.m3play.innertube.models.Artist
@@ -109,11 +111,29 @@ data class ArtistPage(
         }
 
         private fun fromMusicTwoRowItemRenderer(renderer: MusicTwoRowItemRenderer): YTItem? {
+            val thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: return null
+            val title = renderer.title.runs?.firstOrNull()?.text ?: return null
+            val explicit = renderer.subtitleBadges?.any {
+                it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
+            } == true
+            val menuItems = renderer.menu?.menuRenderer?.items.orEmpty()
+            val shuffleEndpoint = menuItems.find {
+                it.menuNavigationItemRenderer?.icon?.iconType == "MUSIC_SHUFFLE"
+            }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint
+            val radioEndpoint = menuItems.find {
+                it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
+            }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint
+            val overlayPlaylistEp = renderer.thumbnailOverlay
+                ?.musicItemThumbnailOverlayRenderer?.content
+                ?.musicPlayButtonRenderer?.playNavigationEndpoint
+                ?.anyWatchEndpoint
+
             return when {
-                renderer.isSong -> {
+                renderer.isSong || renderer.isEpisode -> {
+                    val videoId = renderer.navigationEndpoint.watchEndpoint?.videoId ?: return null
                     SongItem(
-                        id = renderer.navigationEndpoint.watchEndpoint?.videoId ?: return null,
-                        title = renderer.title.runs?.firstOrNull()?.text ?: return null,
+                        id = videoId,
+                        title = title,
                         artists = listOfNotNull(renderer.subtitle?.runs?.firstOrNull()?.let {
                             Artist(
                                 name = it.text,
@@ -122,66 +142,59 @@ data class ArtistPage(
                         }),
                         album = null,
                         duration = null,
-                        thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
-                        explicit = renderer.subtitleBadges?.find {
-                            it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
-                        } != null
+                        thumbnail = thumbnail,
+                        explicit = explicit,
+                        endpoint = renderer.navigationEndpoint.watchEndpoint,
+                        isEpisode = renderer.isEpisode,
                     )
                 }
 
                 renderer.isAlbum -> {
+                    val browseId = renderer.navigationEndpoint.browseEndpoint?.browseId ?: return null
                     AlbumItem(
-                        browseId = renderer.navigationEndpoint.browseEndpoint?.browseId ?: return null,
-                        playlistId = renderer.thumbnailOverlay?.musicItemThumbnailOverlayRenderer?.content
-                            ?.musicPlayButtonRenderer?.playNavigationEndpoint
-                            ?.anyWatchEndpoint?.playlistId ?: return null,
-                        title = renderer.title.runs?.firstOrNull()?.text ?: return null,
+                        browseId = browseId,
+                        playlistId = overlayPlaylistEp?.playlistId ?: "",
+                        title = title,
                         artists = null,
                         year = renderer.subtitle?.runs?.lastOrNull()?.text?.toIntOrNull(),
-                        thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
-                        explicit = renderer.subtitleBadges?.find {
-                            it.musicInlineBadgeRenderer?.icon?.iconType == "MUSIC_EXPLICIT_BADGE"
-                        } != null
+                        thumbnail = thumbnail,
+                        explicit = explicit,
                     )
                 }
 
-                renderer.isPlaylist -> {
+                renderer.isPlaylist || renderer.isPodcastShow || renderer.isWatchPlaylist -> {
+                    val rawId = renderer.navigationEndpoint.browseEndpoint?.browseId
+                        ?: renderer.navigationEndpoint.watchPlaylistEndpoint?.playlistId
+                        ?: overlayPlaylistEp?.playlistId
+                        ?: return null
+                    val cleanId = rawId.removePrefix("VL")
+                    val subtitleText = renderer.subtitle?.runs?.joinToString("") { it.text }?.trim()
                     PlaylistItem(
-                        id = renderer.navigationEndpoint.browseEndpoint?.browseId?.removePrefix("VL") ?: return null,
-                        title = renderer.title.runs?.firstOrNull()?.text ?: return null,
-                        author = Artist(
-                            name = renderer.subtitle?.runs?.lastOrNull()?.text ?: return null,
-                            id = null
-                        ),
+                        id = cleanId,
+                        title = title,
+                        author = subtitleText?.takeIf { it.isNotBlank() }?.let { Artist(name = it, id = null) },
                         songCountText = null,
-                        thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
-                        playEndpoint = renderer.thumbnailOverlay
-                            ?.musicItemThumbnailOverlayRenderer?.content
-                            ?.musicPlayButtonRenderer?.playNavigationEndpoint
-                            ?.watchPlaylistEndpoint ?: return null,
-                        shuffleEndpoint = renderer.menu?.menuRenderer?.items?.find {
-                            it.menuNavigationItemRenderer?.icon?.iconType == "MUSIC_SHUFFLE"
-                        }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint ?: return null,
-                        radioEndpoint = renderer.menu.menuRenderer.items.find {
-                            it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
-                        }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint ?: return null
+                        thumbnail = thumbnail,
+                        playEndpoint = renderer.navigationEndpoint.watchPlaylistEndpoint
+                            ?: overlayPlaylistEp
+                            ?: WatchEndpoint(playlistId = cleanId),
+                        shuffleEndpoint = shuffleEndpoint,
+                        radioEndpoint = radioEndpoint,
+                        isPodcast = renderer.isPodcastShow || rawId.startsWith("MPSP"),
                     )
                 }
 
                 renderer.isArtist -> {
+                    val id = renderer.navigationEndpoint.browseEndpoint?.browseId ?: return null
                     ArtistItem(
-                        id = renderer.navigationEndpoint.browseEndpoint?.browseId ?: return null,
-                        title = renderer.title.runs?.lastOrNull()?.text ?: return null,
-                        thumbnail = renderer.thumbnailRenderer.musicThumbnailRenderer?.getThumbnailUrl() ?: return null,
-                        channelId = renderer.menu?.menuRenderer?.items?.find {
+                        id = id,
+                        title = renderer.title.runs.lastOrNull()?.text ?: title,
+                        thumbnail = thumbnail,
+                        channelId = menuItems.find {
                             it.toggleMenuServiceItemRenderer?.defaultIcon?.iconType == "SUBSCRIBE"
                         }?.toggleMenuServiceItemRenderer?.defaultServiceEndpoint?.subscribeEndpoint?.channelIds?.firstOrNull(),
-                        shuffleEndpoint = renderer.menu?.menuRenderer?.items?.find {
-                            it.menuNavigationItemRenderer?.icon?.iconType == "MUSIC_SHUFFLE"
-                        }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint ?: return null,
-                        radioEndpoint = renderer.menu.menuRenderer.items.find {
-                            it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
-                        }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint ?: return null,
+                        shuffleEndpoint = shuffleEndpoint,
+                        radioEndpoint = radioEndpoint,
                     )
                 }
 

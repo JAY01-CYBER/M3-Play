@@ -48,6 +48,10 @@ data class SongItem(
     override val explicit: Boolean = false,
     val endpoint: WatchEndpoint? = null,
     val setVideoId: String? = null,
+    val isEpisode: Boolean = false,
+    val episodeSubtitle: String? = null,
+    val durationText: String? = null,
+    val playbackProgressPercent: Int? = null,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/watch?v=$id"
@@ -77,6 +81,7 @@ data class PlaylistItem(
     val shuffleEndpoint: WatchEndpoint?,
     val radioEndpoint: WatchEndpoint?,
     val isEditable: Boolean = false,
+    val isPodcast: Boolean = false,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false

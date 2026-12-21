@@ -283,134 +283,18 @@ object YouTube {
     }
 
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatching {
-        val response = innerTube.search(WEB_REMIX, query).body<SearchResponse>()
-        val allSummaries = mutableListOf<SearchSummary>()
-
-        response.searchSections().forEach { section ->
-            
-            if (section.musicCardShelfRenderer != null) {
-                val shelf = section.musicCardShelfRenderer
-                val items = listOfNotNull(SearchSummaryPage.fromMusicCardShelfRenderer(shelf))
-                    .plus(
-                        shelf.contents
-                            ?.mapNotNull { it.musicResponsiveListItemRenderer }
-                            ?.mapNotNull { SearchPage.toYTItem(it) ?: safeParseYTItem(it) }
-                            .orEmpty()
-                    ).distinctBy { it.id }
-
-                if (items.isNotEmpty()) {
-                    allSummaries.add(
-                        SearchSummary(
-                            title = shelf.header?.musicCardShelfHeaderBasicRenderer?.title?.runs?.firstOrNull()?.text ?: "Top result",
-                            items = items
-                        )
-                    )
-                }
-            } else if (section.musicCarouselShelfRenderer != null) {
-                val shelf = section.musicCarouselShelfRenderer
-                val items = shelf.contents.mapNotNull { content ->
-                    content.musicTwoRowItemRenderer?.let(LibraryPage::fromMusicTwoRowItemRenderer)
-                        ?: content.musicResponsiveListItemRenderer?.let { SearchPage.toYTItem(it) ?: safeParseYTItem(it) }
-                }.distinctBy { it.id }
-                if (items.isNotEmpty()) {
-                    val title = shelf.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.firstOrNull()?.text
-                    if (!title.isNullOrBlank()) allSummaries += SearchSummary(title, items)
-                    else allSummaries.addAll(groupItemsByType(items))
-                }
-            } else if (section.gridRenderer != null) {
-                val grid = section.gridRenderer
-                val items = grid.items.mapNotNull { it.musicTwoRowItemRenderer?.let(LibraryPage::fromMusicTwoRowItemRenderer) }.distinctBy { it.id }
-                if (items.isNotEmpty()) {
-                    val title = grid.header?.gridHeaderRenderer?.title?.runs?.firstOrNull()?.text
-                    if (!title.isNullOrBlank()) allSummaries += SearchSummary(title, items)
-                    else allSummaries.addAll(groupItemsByType(items))
-                }
-            } else if (section.musicResponsiveListItemRenderer != null) {
-                val item = SearchPage.toYTItem(section.musicResponsiveListItemRenderer)
-                    ?: safeParseYTItem(section.musicResponsiveListItemRenderer)
-                if (item != null) {
-                    allSummaries += SearchSummary(
-                        title = if (item is SongItem) "Songs" else "Other",
-                        items = listOf(item)
-                    )
-                }
-            } else if (section.musicTwoRowItemRenderer != null) {
-                val item = LibraryPage.fromMusicTwoRowItemRenderer(section.musicTwoRowItemRenderer)
-                if (item != null) {
-                    allSummaries += SearchSummary(
-                        title = when (item) {
-                            is AlbumItem -> "Albums"
-                            is ArtistItem -> "Artists"
-                            is PlaylistItem -> "Playlists"
-                            is SongItem -> "Songs"
-                            else -> "Other"
-                        },
-                        items = listOf(item)
-                    )
-                }
-            } else if (section.musicShelfRenderer != null) {
-                val shelf = section.musicShelfRenderer
-                val items = shelf.contents?.getItems()?.mapNotNull {
-                    SearchPage.toYTItem(it) ?: safeParseYTItem(it)
-                }?.distinctBy { it.id } ?: emptyList()
-
-                if (items.isNotEmpty()) {
-                    val apiTitle = shelf.title?.runs?.firstOrNull()?.text
-                    if (apiTitle != null) {
-                        allSummaries.add(SearchSummary(title = apiTitle, items = items))
-                    } else {
-                        // FIX: Group items manually because YouTube didn't give us a title
-                        allSummaries.addAll(groupItemsByType(items))
-                    }
-                }
-            }
-        }
-
-        // Merge sections with the same title logically
-        val mergedSummaries = allSummaries
-            .groupBy { it.title }
-            .map { (title, sections) ->
-                SearchSummary(
-                    title = title,
-                    items = sections.flatMap { it.items }.distinctBy { it.id }
-                )
-            }
-            .sortedBy { summary ->
-                when (summary.title) {
-                    "Top result" -> 0
-                    "Songs" -> 1
-                    "Videos" -> 2
-                    "Albums" -> 3
-                    "Artists" -> 4
-                    "Playlists" -> 5
-                    else -> 9
-                }
-            }
-
-        SearchSummaryPage(summaries = mergedSummaries)
+        val raw = innerTube.search(WEB_REMIX, query).bodyAsText()
+        HomeJsonParser.parseSearchSummary(raw)
     }
 
     suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> = runCatching {
-        val response = innerTube.search(WEB_REMIX, query, filter.value).body<SearchResponse>()
-        val shelves = response.searchSections().mapNotNull { it.musicShelfRenderer }
-        SearchResult(
-            items = shelves.flatMap { shelf ->
-                shelf.contents?.getItems()?.mapNotNull { SearchPage.toYTItem(it) ?: safeParseYTItem(it) }.orEmpty()
-            }.distinctBy { it.id },
-            continuation = shelves.lastOrNull()?.continuations?.getContinuation(),
-        )
+        val raw = innerTube.search(WEB_REMIX, query, filter.value).bodyAsText()
+        HomeJsonParser.parseSearchResult(raw)
     }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatching {
-        val response = innerTube.search(WEB_REMIX, continuation = continuation).body<SearchResponse>()
-        val items = response.continuationContents?.musicShelfContinuation?.contents
-            ?.mapNotNull {
-                SearchPage.toYTItem(it.musicResponsiveListItemRenderer)
-            } ?: emptyList()
-        SearchResult(
-            items = items,
-            continuation = if (items.isEmpty()) null else response.continuationContents?.musicShelfContinuation?.continuations?.getContinuation()
-        )
+        val raw = innerTube.search(WEB_REMIX, continuation = continuation).bodyAsText()
+        HomeJsonParser.parseSearchResult(raw)
     }
 
     suspend fun album(browseId: String, withSongs: Boolean = true): Result<AlbumPage> = runCatching {
@@ -525,7 +409,9 @@ object YouTube {
                 id = browseId,
                 title = response.header?.musicImmersiveHeaderRenderer?.title?.runs?.firstOrNull()?.text
                     ?: response.header?.musicVisualHeaderRenderer?.title?.runs?.firstOrNull()?.text
-                    ?: response.header?.musicHeaderRenderer?.title?.runs?.firstOrNull()?.text!!,
+                    ?: response.header?.musicHeaderRenderer?.title?.runs?.firstOrNull()?.text
+                    ?: response.header?.musicDetailHeaderRenderer?.title?.runs?.firstOrNull()?.text
+                    ?: "",
                 thumbnail = response.header?.musicImmersiveHeaderRenderer?.thumbnail?.musicThumbnailRenderer?.getThumbnailUrl()
                     ?: response.header?.musicVisualHeaderRenderer?.foregroundThumbnail?.musicThumbnailRenderer?.getThumbnailUrl()
                     ?: response.header?.musicDetailHeaderRenderer?.thumbnail?.musicThumbnailRenderer?.getThumbnailUrl(),
@@ -541,7 +427,7 @@ object YouTube {
             ),
             sections = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
                 ?.tabRenderer?.content?.sectionListRenderer?.contents
-                ?.mapNotNull(ArtistPage::fromSectionListRendererContent)!!,
+                ?.mapNotNull(ArtistPage::fromSectionListRendererContent).orEmpty(),
             description = response.header?.musicImmersiveHeaderRenderer?.description?.runs?.firstOrNull()?.text
         )
     }
@@ -618,102 +504,31 @@ object YouTube {
     }
 
     suspend fun playlist(playlistId: String): Result<PlaylistPage> = runCatching {
-        val response = innerTube.browse(
+        val targetBrowseId = if (playlistId.startsWith("VL") || playlistId.startsWith("MPSP")) {
+            playlistId
+        } else {
+            "VL$playlistId"
+        }
+        val raw = innerTube.browse(
             client = WEB_REMIX,
-            browseId = "VL$playlistId",
-            setLogin = true
-        ).body<BrowseResponse>()
-        val base = response.contents?.twoColumnBrowseResultsRenderer?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
-        val header = base?.musicResponsiveHeaderRenderer ?: base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
-        if (header == null) throw IllegalStateException("PLAYLIST_PRIVATE")
-
-        val title = header.title.runs?.firstOrNull()?.text ?: throw IllegalStateException("PLAYLIST_PRIVATE")
-        val thumbnail = header.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails?.lastOrNull()?.url
+            browseId = targetBrowseId,
+            setLogin = true,
+        ).bodyAsText()
+        HomeJsonParser.parsePlaylistOrPodcast(playlistId, raw)
             ?: throw IllegalStateException("PLAYLIST_PRIVATE")
-
-        val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
-
-        PlaylistPage(
-            playlist = PlaylistItem(
-                id = playlistId,
-                title = title,
-                author = header.straplineTextOne?.runs?.firstOrNull()?.let {
-                    Artist(
-                        name = it.text,
-                        id = it.navigationEndpoint?.browseEndpoint?.browseId
-                    )
-                },
-                songCountText = header.secondSubtitle?.runs?.firstOrNull()?.text,
-                thumbnail = thumbnail,
-                playEndpoint = null,
-                shuffleEndpoint = header.buttons.lastOrNull()?.menuRenderer?.items?.firstOrNull()?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
-                radioEndpoint = header.buttons.getOrNull(2)?.menuRenderer?.items?.find {
-                    it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
-                }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
-                isEditable = editable
-            ),
-            songs = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.contents?.firstOrNull()?.musicPlaylistShelfRenderer?.contents?.getItems()?.mapNotNull {
-                    PlaylistPage.fromMusicResponsiveListItemRenderer(it)
-                } ?: emptyList(),
-            songsContinuation = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.contents?.firstOrNull()?.musicPlaylistShelfRenderer?.contents?.getContinuation(),
-            continuation = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.continuations?.getContinuation()
-        )
     }
 
     suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> = runCatching {
-        val response = innerTube.browse(
+        val raw = innerTube.browse(
             client = WEB_REMIX,
             continuation = continuation,
             browseId = "",
-            setLogin = true
-        ).body<BrowseResponse>()
-
-        val mainContents: List<MusicShelfRenderer.Content> = buildList {
-            response.continuationContents?.sectionListContinuation?.contents
-                .orEmpty()
-                .forEach { sectionContent ->
-                    addAll(sectionContent.musicPlaylistShelfRenderer?.contents.orEmpty())
-                }
-        }
-
-        val appendedContents = response.onResponseReceivedActions
-            ?.firstOrNull()
-            ?.appendContinuationItemsAction
-            ?.continuationItems
-            .orEmpty()
-
-        val allContents = mainContents + appendedContents
-
-        val songs = allContents
-            .mapNotNull(MusicShelfRenderer.Content::musicResponsiveListItemRenderer)
-            .mapNotNull(PlaylistPage::fromMusicResponsiveListItemRenderer)
-
-        val nextContinuation = if (songs.isEmpty()) null else {
-            response.continuationContents
-                ?.sectionListContinuation
-                ?.continuations
-                ?.getContinuation()
-                ?: response.continuationContents
-                    ?.musicPlaylistShelfContinuation
-                    ?.continuations
-                    ?.getContinuation()
-                ?: response.continuationContents
-                    ?.musicShelfContinuation
-                    ?.continuations
-                    ?.getContinuation()
-                ?: response.onResponseReceivedActions
-                    ?.firstOrNull()
-                    ?.appendContinuationItemsAction
-                    ?.continuationItems
-                    ?.getContinuation()
-        }
-
+            setLogin = true,
+        ).bodyAsText()
+        val (songs, nextCont) = HomeJsonParser.parsePlaylistContinuation(raw)
         PlaylistContinuationPage(
             songs = songs,
-            continuation = nextContinuation
+            continuation = nextCont,
         )
     }
 
@@ -1372,6 +1187,8 @@ object YouTube {
             val FILTER_ARTIST = SearchFilter("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D")
             val FILTER_FEATURED_PLAYLIST = SearchFilter("EgeKAQQoADgBagwQDhAKEAMQBRAJEAQ%3D")
             val FILTER_COMMUNITY_PLAYLIST = SearchFilter("EgeKAQQoAEABagoQAxAEEAoQCRAF")
+            val FILTER_PODCAST = SearchFilter("EgWKAQJQAWoKEAkQChAFEAMQBA%3D%3D")
+            val FILTER_EPISODE = SearchFilter("EgWKAQJIAWoKEAkQChAFEAMQBA%3D%3D")
         }
     }
 

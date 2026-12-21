@@ -18,6 +18,9 @@
 
 package com.j.m3play.ui.screens.search
 
+import com.j.m3play.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
+import com.j.m3play.innertube.YouTube.SearchFilter.Companion.FILTER_EPISODE
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -393,7 +396,9 @@ fun OnlineSearchResult(
                     FILTER_ALBUM to "Albums",
                     FILTER_ARTIST to "Artists",
                     FILTER_COMMUNITY_PLAYLIST to "Community playlists",
-                    FILTER_FEATURED_PLAYLIST to "Featured playlists"
+                    FILTER_FEATURED_PLAYLIST to "Featured playlists",
+                    FILTER_PODCAST to "Podcasts",
+                    FILTER_EPISODE to "Episodes"
                 )
                 
                 items(filters.size) { index ->
@@ -515,10 +520,10 @@ fun PremiumTopResultCard(
     onMenuClick: () -> Unit
 ) {
     val subtitleText = when (item) {
-        is SongItem -> "Song • ${item.artists.joinToString { it.name }}"
+        is SongItem -> "${if (item.isEpisode) "Episode" else "Song"} • ${item.artists.joinToString { it.name }}"
         is ArtistItem -> "Artist"
         is AlbumItem -> "Album • ${item.artists?.joinToString { it.name } ?: ""}"
-        is PlaylistItem -> "Playlist • ${item.author?.name ?: ""}"
+        is PlaylistItem -> "${if (item.isPodcast) "Podcast" else "Playlist"} • ${item.author?.name ?: ""}"
         else -> ""
     }
 

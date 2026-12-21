@@ -124,6 +124,10 @@ object HomeFeedCache {
                 put("albumId", al.id)
             }
             item.endpoint?.playlistId?.let { put("playlistId", it) }
+            if (item.isEpisode) put("isEpisode", true)
+            item.episodeSubtitle?.let { put("episodeSubtitle", it) }
+            item.durationText?.let { put("durationText", it) }
+            item.playbackProgressPercent?.let { put("progressPercent", it) }
         }
         is AlbumItem -> buildJsonObject {
             put("type", "album")
@@ -150,6 +154,7 @@ object HomeFeedCache {
             item.author?.let { put("authorName", it.name); it.id?.let { id -> put("authorId", id) } }
             item.songCountText?.let { put("songCount", it) }
             item.playEndpoint?.playlistId?.let { put("playPlaylistId", it) }
+            if (item.isPodcast) put("isPodcast", true)
         }
         is ArtistItem -> buildJsonObject {
             put("type", "artist")
@@ -182,6 +187,10 @@ object HomeFeedCache {
                     thumbnail = thumb,
                     explicit = (o["explicit"] as? JsonPrimitive)?.booleanOrNull == true,
                     endpoint = WatchEndpoint(videoId = id, playlistId = o.str("playlistId")),
+                    isEpisode = (o["isEpisode"] as? JsonPrimitive)?.booleanOrNull == true,
+                    episodeSubtitle = o.str("episodeSubtitle"),
+                    durationText = o.str("durationText"),
+                    playbackProgressPercent = (o["progressPercent"] as? JsonPrimitive)?.intOrNull,
                 )
             }
             "album" -> {
@@ -216,6 +225,7 @@ object HomeFeedCache {
                     playEndpoint = WatchEndpoint(playlistId = playPid),
                     shuffleEndpoint = null,
                     radioEndpoint = null,
+                    isPodcast = (o["isPodcast"] as? JsonPrimitive)?.booleanOrNull == true,
                 )
             }
             "artist" -> {
