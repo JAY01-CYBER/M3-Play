@@ -337,41 +337,96 @@ fun ContentSettings(
                             },
                             onClick = { onRandomizeHomeOrderChange(!randomizeHomeOrder) },
                         ),
-            SwitchPreference(
-                title = { Text("Show Speed Dial") },
-                description = "Display quick-access Speed Dial grid on Home",
-                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
-                checked = showHomeSpeedDial,
-                onCheckedChange = onShowHomeSpeedDialChange,
-            )
-            SwitchPreference(
-                title = { Text("Show Community Playlists") },
-                description = "Display From the Community playlists on Home",
-                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
-                checked = showHomeCommunity,
-                onCheckedChange = onShowHomeCommunityChange,
-            )
-            SwitchPreference(
-                title = { Text("Show Charts on Home") },
-                description = "Display Top Songs, Videos & Charts shelves on Home",
-                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
-                checked = showHomeCharts,
-                onCheckedChange = onShowHomeChartsChange,
-            )
-            SwitchPreference(
-                title = { Text("Show Moods & Genres") },
-                description = "Display 4-row Moods & Genres gallery on Home",
-                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
-                checked = showHomeMoods,
-                onCheckedChange = onShowHomeMoodsChange,
-            )
-            SwitchPreference(
-                title = { Text("Endless Mood & Chip Feeds") },
-                description = "Continuously stream Romance, Relax, Podcasts & genre feeds on scroll",
-                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
-                checked = showHomeEndlessMoodFeeds,
-                onCheckedChange = onShowHomeEndlessMoodFeedsChange,
-            )
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.shuffle),
+                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showHomeSpeedDial,
+                                    onCheckedChange = onShowHomeSpeedDialChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (showHomeSpeedDial) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onShowHomeSpeedDialChange(!showHomeSpeedDial) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.shuffle),
+                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showHomeCommunity,
+                                    onCheckedChange = onShowHomeCommunityChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (showHomeCommunity) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onShowHomeCommunityChange(!showHomeCommunity) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.shuffle),
+                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showHomeCharts,
+                                    onCheckedChange = onShowHomeChartsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (showHomeCharts) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onShowHomeChartsChange(!showHomeCharts) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.shuffle),
+                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showHomeMoods,
+                                    onCheckedChange = onShowHomeMoodsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (showHomeMoods) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onShowHomeMoodsChange(!showHomeMoods) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.shuffle),
+                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showHomeEndlessMoodFeeds,
+                                    onCheckedChange = onShowHomeEndlessMoodFeedsChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (showHomeEndlessMoodFeeds) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onShowHomeEndlessMoodFeedsChange(!showHomeEndlessMoodFeeds) },
+                        ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.trending_up),
                             title = { Text(stringResource(R.string.top_length)) },
