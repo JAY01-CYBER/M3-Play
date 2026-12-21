@@ -15,6 +15,8 @@
 
 package com.j.m3play.innertube
 
+import com.j.m3play.innertube.pages.HomeJsonParser
+
 import com.j.m3play.innertube.pages.searchSections
 
 import com.j.m3play.innertube.models.AccountInfo
@@ -715,51 +717,43 @@ object YouTube {
         )
     }
 
-    suspend fun home(continuation: String? = null, params: String? = null): Result<HomePage> = runCatching {
+    suspend fun home(
+        continuation: String? = null,
+        params: String? = null,
+        browseId: String = "FEmusic_home",
+    ): Result<HomePage> = runCatching {
         if (continuation != null) {
             return@runCatching homeContinuation(continuation).getOrThrow()
         }
-
-        val response = innerTube.browse(WEB_REMIX, browseId = "FEmusic_home", params = params, setLogin = true).body<BrowseResponse>()
-        val continuation = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
-            ?.tabRenderer?.content?.sectionListRenderer?.continuations?.getContinuation()
-        val sectionListRender = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
-            ?.tabRenderer?.content?.sectionListRenderer
-        val sections = sectionListRender?.contents.orEmpty()
-            .mapNotNull { content ->
-                content.musicCarouselShelfRenderer?.let { HomePage.Section.fromMusicCarouselShelfRenderer(it) }
-                    ?: content.musicShelfRenderer?.let { HomePage.Section.fromMusicShelfRenderer(it) }
-            }.toMutableList()
-        val chips = sectionListRender?.header?.chipCloudRenderer?.chips?.mapNotNull { HomePage.Chip.fromChipCloudChipRenderer(it) }
-        HomePage(chips, sections, continuation)
+        val raw = innerTube.browse(
+            WEB_REMIX,
+            browseId = browseId,
+            params = params,
+            setLogin = true,
+        ).bodyAsText()
+        val parsed = HomeJsonParser.parseHomePage(raw)
+        if (innerTube.visitorData.isNullOrBlank() && !parsed.visitorData.isNullOrBlank()) {
+            innerTube.visitorData = parsed.visitorData
+        }
+        parsed.page
     }
 
     private suspend fun homeContinuation(continuation: String): Result<HomePage> = runCatching {
-        val response =
-            innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
-        val sections = response.continuationContents?.sectionListContinuation?.contents
-            ?.mapNotNull { content ->
-                content.musicCarouselShelfRenderer?.let { HomePage.Section.fromMusicCarouselShelfRenderer(it) }
-                    ?: content.musicShelfRenderer?.let { HomePage.Section.fromMusicShelfRenderer(it) }
-            }.orEmpty()
-        val nextContinuation =
-            response.continuationContents?.sectionListContinuation?.continuations?.getContinuation()
-        HomePage(
-            chips = null,
-            sections = sections,
-            continuation = nextContinuation
-        )
+        val raw = innerTube.browse(
+            WEB_REMIX,
+            continuation = continuation,
+            setLogin = true,
+        ).bodyAsText()
+        HomeJsonParser.parseHomeContinuation(raw)
     }
 
     suspend fun exploreSections(): Result<List<HomePage.Section>> = runCatching {
-        val response = innerTube.browse(WEB_REMIX, browseId = "FEmusic_explore", setLogin = true).body<BrowseResponse>()
-        val sectionListRender = response.contents?.singleColumnBrowseResultsRenderer?.tabs?.firstOrNull()
-            ?.tabRenderer?.content?.sectionListRenderer
-        sectionListRender?.contents.orEmpty()
-            .mapNotNull { content ->
-                content.musicCarouselShelfRenderer?.let { HomePage.Section.fromMusicCarouselShelfRenderer(it) }
-                    ?: content.musicShelfRenderer?.let { HomePage.Section.fromMusicShelfRenderer(it) }
-            }
+        val raw = innerTube.browse(
+            WEB_REMIX,
+            browseId = "FEmusic_explore",
+            setLogin = true,
+        ).bodyAsText()
+        HomeJsonParser.parseHomePage(raw).page.sections
     }
 
     suspend fun explore(): Result<ExplorePage> = runCatching {

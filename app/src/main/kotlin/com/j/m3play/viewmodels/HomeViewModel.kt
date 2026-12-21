@@ -168,6 +168,7 @@ if (filled.size < targetSize) {
     val exploreHomeSections = MutableStateFlow<List<HomePage.Section>>(emptyList())
     val chartsPage = MutableStateFlow<ChartsPage?>(null)
     private val requestedContinuations = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private var preloadJob: kotlinx.coroutines.Job? = null
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
@@ -494,27 +495,20 @@ if (filled.size < targetSize) {
 
                 launch {
                     YouTube.home().onSuccess { page ->
-                        var mergedSections = filterHomeSections(page.sections, hideExplicit, hideVideo)
-                        var nextToken = page.continuation
                         val initialChips = filterHomeChips(page.chips)
+                        val initialSections = filterHomeSections(page.sections, hideExplicit, hideVideo)
                         homePage.value = page.copy(
                             chips = initialChips,
-                            sections = mergedSections,
-                            continuation = nextToken,
+                            sections = initialSections,
+                            continuation = page.continuation,
                         )
-                        // Automatically preload additional home shelves so the feed has rich playlists & sections immediately
-                        var preloadCount = 0
-                        while (nextToken != null && preloadCount < 8 && requestedContinuations.add(nextToken)) {
-                            val nextPage = YouTube.home(nextToken).getOrNull() ?: break
-                            mergedSections = filterHomeSections(mergedSections + nextPage.sections, hideExplicit, hideVideo)
-                            nextToken = nextPage.continuation
-                            homePage.value = nextPage.copy(
-                                chips = initialChips,
-                                sections = mergedSections,
-                                continuation = nextToken,
-                            )
-                            preloadCount++
-                        }
+                        startPreloadContinuations(
+                            startToken = page.continuation,
+                            chips = initialChips,
+                            hideExplicit = hideExplicit,
+                            hideVideo = hideVideo,
+                            maxPages = 10,
+                        )
                     }.onFailure { reportException(it) }
                 }
 
@@ -647,6 +641,33 @@ if (filled.size < targetSize) {
         }
     }
 
+    private fun startPreloadContinuations(
+        startToken: String?,
+        chips: List<HomePage.Chip>?,
+        hideExplicit: Boolean,
+        hideVideo: Boolean,
+        maxPages: Int = 10,
+    ) {
+        preloadJob?.cancel()
+        if (startToken == null) return
+        preloadJob = viewModelScope.launch(Dispatchers.IO) {
+            var nextToken: String? = startToken
+            var loaded = 0
+            while (nextToken != null && loaded < maxPages && requestedContinuations.add(nextToken)) {
+                val nextPage = YouTube.home(nextToken).getOrNull() ?: break
+                val currentSections = homePage.value?.sections.orEmpty()
+                val merged = filterHomeSections(currentSections + nextPage.sections, hideExplicit, hideVideo)
+                nextToken = nextPage.continuation
+                homePage.value = nextPage.copy(
+                    chips = chips ?: homePage.value?.chips,
+                    sections = merged,
+                    continuation = nextToken,
+                )
+                loaded++
+            }
+        }
+    }
+
     private val _isLoadingMore = MutableStateFlow(false)
     fun loadMoreYouTubeItems(continuation: String?) {
         if (continuation == null || _isLoadingMore.value || !requestedContinuations.add(continuation)) return
@@ -683,13 +704,25 @@ if (filled.size < targetSize) {
         viewModelScope.launch(Dispatchers.IO) {
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideo = context.dataStore.get(HideVideoKey, false)
-            val nextSections = YouTube.home(params = chip?.endpoint?.params).getOrNull() ?: return@launch
+            preloadJob?.cancel()
+            requestedContinuations.clear()
+            val nextSections = YouTube.home(
+                params = chip?.endpoint?.params,
+                browseId = chip?.endpoint?.browseId ?: "FEmusic_home",
+            ).getOrNull() ?: return@launch
 
             homePage.value = nextSections.copy(
                 chips = homePage.value?.chips,
                 sections = filterHomeSections(nextSections.sections, hideExplicit, hideVideo)
             )
             selectedChip.value = chip
+            startPreloadContinuations(
+                startToken = nextSections.continuation,
+                chips = homePage.value?.chips,
+                hideExplicit = hideExplicit,
+                hideVideo = hideVideo,
+                maxPages = 6,
+            )
         }
     }
 
