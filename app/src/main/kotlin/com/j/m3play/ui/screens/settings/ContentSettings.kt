@@ -338,8 +338,9 @@ fun ContentSettings(
                             onClick = { onRandomizeHomeOrderChange(!randomizeHomeOrder) },
                         ),
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.shuffle),
-                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            icon = painterResource(R.drawable.bolt),
+                            title = { Text("Show Speed Dial") },
+                            description = { Text("Display quick-access Speed Dial grid on Home") },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeSpeedDial,
@@ -356,8 +357,9 @@ fun ContentSettings(
                             onClick = { onShowHomeSpeedDialChange(!showHomeSpeedDial) },
                         ),
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.shuffle),
-                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            icon = painterResource(R.drawable.queue_music),
+                            title = { Text("Show Community Playlists") },
+                            description = { Text("Display From the Community playlists on Home") },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeCommunity,
@@ -374,8 +376,9 @@ fun ContentSettings(
                             onClick = { onShowHomeCommunityChange(!showHomeCommunity) },
                         ),
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.shuffle),
-                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            icon = painterResource(R.drawable.trending_up),
+                            title = { Text("Show Charts on Home") },
+                            description = { Text("Display Top Songs, Videos & Charts shelves on Home") },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeCharts,
@@ -392,8 +395,9 @@ fun ContentSettings(
                             onClick = { onShowHomeChartsChange(!showHomeCharts) },
                         ),
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.shuffle),
-                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            icon = painterResource(R.drawable.mood),
+                            title = { Text("Show Moods & Genres") },
+                            description = { Text("Display 4-row Moods & Genres gallery on Home") },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeMoods,
@@ -410,8 +414,9 @@ fun ContentSettings(
                             onClick = { onShowHomeMoodsChange(!showHomeMoods) },
                         ),
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.shuffle),
-                            title = { Text(stringResource(R.string.randomize_home_order)) },
+                            icon = painterResource(R.drawable.all_inclusive),
+                            title = { Text("Endless Mood & Chip Feeds") },
+                            description = { Text("Continuously stream Romance, Relax, Podcasts & genre feeds on scroll") },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeEndlessMoodFeeds,
