@@ -849,7 +849,7 @@ object HomeJsonParser {
         val author = straplineRun?.get("text").asStr()?.trim()?.takeIf { it.isNotBlank() }?.let { name ->
             Artist(
                 name = name,
-                id = straplineRun["navigationEndpoint"].asObj()?.get("browseEndpoint").asObj()?.get("browseId").asStr(),
+                id = straplineRun?.get("navigationEndpoint").asObj()?.get("browseEndpoint").asObj()?.get("browseId").asStr(),
             )
         }
         val songCountText = header["secondSubtitle"].asObj().runText()
