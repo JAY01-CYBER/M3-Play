@@ -1068,4 +1068,19 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="ok">OK</string>
     <string name="last_fm_send_likes">Sync Loved and Unloved</string>
     <string name="last_fm_send_likes_description">Love or unlove songs in Last.fm when you like or unlike them in M3Play</string>
+    <string name="show_home_speed_dial">Show Speed Dial</string>
+    <string name="show_home_speed_dial_desc">Display quick-access Speed Dial grid on Home</string>
+    <string name="show_home_community">Show Community Playlists</string>
+    <string name="show_home_community_desc">Display From the Community playlists on Home</string>
+    <string name="show_home_charts">Show Charts on Home</string>
+    <string name="show_home_charts_desc">Display Top Songs, Videos &amp; Charts shelves on Home</string>
+    <string name="show_home_moods">Show Moods &amp; Genres</string>
+    <string name="show_home_moods_desc">Display 4-row Moods &amp; Genres gallery on Home</string>
+    <string name="show_home_endless_mood_feeds">Endless Mood &amp; Chip Feeds</string>
+    <string name="show_home_endless_mood_feeds_desc">Continuously stream Romance, Relax, Podcasts &amp; genre feeds on scroll</string>
+    <string name="filter_podcasts">Podcasts</string>
+    <string name="filter_episodes">Episodes</string>
+    <string name="episode_badge">EPISODE</string>
+    <string name="label_podcast">Podcast</string>
+    <string name="label_episode">Episode</string>
 </resources>

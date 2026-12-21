@@ -383,6 +383,8 @@ fun OnlineSearchResult(
         }
 
 
+            val podcastsFilterLabel = stringResource(R.string.filter_podcasts)
+            val episodesFilterLabel = stringResource(R.string.filter_episodes)
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -397,8 +399,8 @@ fun OnlineSearchResult(
                     FILTER_ARTIST to "Artists",
                     FILTER_COMMUNITY_PLAYLIST to "Community playlists",
                     FILTER_FEATURED_PLAYLIST to "Featured playlists",
-                    FILTER_PODCAST to "Podcasts",
-                    FILTER_EPISODE to "Episodes"
+                    FILTER_PODCAST to podcastsFilterLabel,
+                    FILTER_EPISODE to episodesFilterLabel
                 )
                 
                 items(filters.size) { index ->
@@ -520,10 +522,10 @@ fun PremiumTopResultCard(
     onMenuClick: () -> Unit
 ) {
     val subtitleText = when (item) {
-        is SongItem -> "${if (item.isEpisode) "Episode" else "Song"} • ${item.artists.joinToString { it.name }}"
+        is SongItem -> "${if (item.isEpisode) stringResource(R.string.label_episode) else "Song"} • ${item.artists.joinToString { it.name }}"
         is ArtistItem -> "Artist"
         is AlbumItem -> "Album • ${item.artists?.joinToString { it.name } ?: ""}"
-        is PlaylistItem -> "${if (item.isPodcast) "Podcast" else "Playlist"} • ${item.author?.name ?: ""}"
+        is PlaylistItem -> "${if (item.isPodcast) stringResource(R.string.label_podcast) else "Playlist"} • ${item.author?.name ?: ""}"
         else -> ""
     }
 

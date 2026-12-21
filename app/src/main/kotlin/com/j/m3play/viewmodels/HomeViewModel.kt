@@ -519,7 +519,7 @@ if (filled.size < targetSize) {
                             sections = initialSections,
                             continuation = page.continuation,
                         )
-                        homePage.value?.let { HomeFeedCache.save(context, it) }
+                        persistHomeCache()
                         startPreloadContinuations(
                             startToken = page.continuation,
                             chips = initialChips,
@@ -541,6 +541,7 @@ if (filled.size < targetSize) {
                                 )
                             }.filter { it.items.isNotEmpty() }
                         )
+                        persistHomeCache()
                     }.onFailure { reportException(it) }
                 }
 
@@ -578,6 +579,7 @@ if (filled.size < targetSize) {
                                     firstArtistKey
                                 }.filterExplicit(hideExplicit)
                         )
+                        persistHomeCache()
                     }.onFailure { reportException(it) }
                 }
             }
@@ -657,6 +659,20 @@ if (filled.size < targetSize) {
                 quickPicks.value = relatedSongs
             }
         }
+    }
+
+    private fun currentAccountCacheKey(): String =
+        HomeFeedCache.accountKeyFor(context.dataStore.get(InnerTubeCookieKey, ""))
+
+    private fun persistHomeCache() {
+        if (selectedChip.value != null) return
+        HomeFeedCache.saveSnapshot(
+            context = context,
+            accountKey = currentAccountCacheKey(),
+            homePage = homePage.value,
+            explorePage = explorePage.value,
+            chartsPage = chartsPage.value,
+        )
     }
 
     private fun chipFeedKey(browseId: String?, params: String?): String =
@@ -941,8 +957,16 @@ if (filled.size < targetSize) {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             if (homePage.value == null) {
-                HomeFeedCache.load(context)?.let { cached ->
-                    homePage.value = cached
+                HomeFeedCache.loadSnapshot(context, currentAccountCacheKey())?.let { snapshot ->
+                    if (homePage.value == null && snapshot.homePage != null) {
+                        homePage.value = snapshot.homePage
+                    }
+                    if (explorePage.value == null && snapshot.explorePage != null) {
+                        explorePage.value = snapshot.explorePage
+                    }
+                    if (chartsPage.value == null && snapshot.chartsPage != null) {
+                        chartsPage.value = snapshot.chartsPage
+                    }
                 }
             }
             load()
@@ -968,7 +992,11 @@ if (filled.size < targetSize) {
                 .collect { cookie ->
                     if (isProcessingAccountData) return@collect
                     
+                    val previousCookie = lastProcessedCookie
                     lastProcessedCookie = cookie
+                    if (previousCookie != null && previousCookie != cookie) {
+                        HomeFeedCache.clear(context)
+                    }
                     isProcessingAccountData = true
                     
                     try {

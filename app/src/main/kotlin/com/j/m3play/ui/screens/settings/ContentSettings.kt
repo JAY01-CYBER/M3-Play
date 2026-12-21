@@ -339,8 +339,8 @@ fun ContentSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.bolt),
-                            title = { Text("Show Speed Dial") },
-                            description = { Text("Display quick-access Speed Dial grid on Home") },
+                            title = { Text(stringResource(R.string.show_home_speed_dial)) },
+                            description = { Text(stringResource(R.string.show_home_speed_dial_desc)) },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeSpeedDial,
@@ -358,8 +358,8 @@ fun ContentSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.queue_music),
-                            title = { Text("Show Community Playlists") },
-                            description = { Text("Display From the Community playlists on Home") },
+                            title = { Text(stringResource(R.string.show_home_community)) },
+                            description = { Text(stringResource(R.string.show_home_community_desc)) },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeCommunity,
@@ -377,8 +377,8 @@ fun ContentSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.trending_up),
-                            title = { Text("Show Charts on Home") },
-                            description = { Text("Display Top Songs, Videos & Charts shelves on Home") },
+                            title = { Text(stringResource(R.string.show_home_charts)) },
+                            description = { Text(stringResource(R.string.show_home_charts_desc)) },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeCharts,
@@ -396,8 +396,8 @@ fun ContentSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.mood),
-                            title = { Text("Show Moods & Genres") },
-                            description = { Text("Display 4-row Moods & Genres gallery on Home") },
+                            title = { Text(stringResource(R.string.show_home_moods)) },
+                            description = { Text(stringResource(R.string.show_home_moods_desc)) },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeMoods,
@@ -415,8 +415,8 @@ fun ContentSettings(
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.all_inclusive),
-                            title = { Text("Endless Mood & Chip Feeds") },
-                            description = { Text("Continuously stream Romance, Relax, Podcasts & genre feeds on scroll") },
+                            title = { Text(stringResource(R.string.show_home_endless_mood_feeds)) },
+                            description = { Text(stringResource(R.string.show_home_endless_mood_feeds_desc)) },
                             trailingContent = {
                                 Switch(
                                     checked = showHomeEndlessMoodFeeds,

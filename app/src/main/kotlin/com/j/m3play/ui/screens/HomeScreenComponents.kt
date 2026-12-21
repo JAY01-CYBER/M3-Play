@@ -2274,7 +2274,7 @@ fun HomeEpisodeCard(
                             shape = CircleShape,
                         ) {
                             Text(
-                                text = "EPISODE",
+                                text = stringResource(R.string.episode_badge),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
