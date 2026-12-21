@@ -43,6 +43,11 @@ enum class ThemePaletteStyle(val displayName: String) {
 }
 val RandomThemeOnStartupKey = booleanPreferencesKey("randomThemeOnStartup")
 val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
+val ShowHomeSpeedDialKey = booleanPreferencesKey("showHomeSpeedDial")
+val ShowHomeCommunityKey = booleanPreferencesKey("showHomeCommunity")
+val ShowHomeChartsKey = booleanPreferencesKey("showHomeCharts")
+val ShowHomeMoodsKey = booleanPreferencesKey("showHomeMoods")
+val ShowHomeEndlessMoodFeedsKey = booleanPreferencesKey("showHomeEndlessMoodFeeds")
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 val AppFontKey = stringPreferencesKey("appFont")

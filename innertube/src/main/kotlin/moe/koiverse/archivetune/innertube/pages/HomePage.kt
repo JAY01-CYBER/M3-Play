@@ -311,7 +311,7 @@ data class HomePage(
                         val id = renderer.navigationEndpoint.browseEndpoint?.browseId ?: return null
                         ArtistItem(
                             id = id,
-                            title = renderer.title.runs?.lastOrNull()?.text ?: title,
+                            title = renderer.title.runs.lastOrNull()?.text ?: title,
                             thumbnail = thumbnail,
                             shuffleEndpoint = shuffleEndpoint,
                             radioEndpoint = radioEndpoint,
@@ -324,7 +324,7 @@ data class HomePage(
                             renderer.navigationEndpoint.watchEndpoint?.videoId != null || overlayWatchEndpoint?.videoId != null -> buildSongItem()
                             renderer.navigationEndpoint.watchPlaylistEndpoint?.playlistId != null -> {
                                 val wp = renderer.navigationEndpoint.watchPlaylistEndpoint
-                                buildPlaylistItem(wp.playlistId!!, wp)
+                                buildPlaylistItem(wp.playlistId, wp)
                             }
                             browseId == null -> null
                             browseId.startsWith("MPREb_") -> AlbumItem(

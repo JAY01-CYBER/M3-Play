@@ -8,6 +8,12 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.constants.ShowHomeSpeedDialKey
+import com.j.m3play.constants.ShowHomeCommunityKey
+import com.j.m3play.constants.ShowHomeChartsKey
+import com.j.m3play.constants.ShowHomeMoodsKey
+import com.j.m3play.constants.ShowHomeEndlessMoodFeedsKey
+
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -75,6 +81,11 @@ fun ContentSettings(
     // Home Feed & Discovery preferences
     val (lengthTop, onLengthTopChange) = rememberPreference(key = TopSize, defaultValue = "50")
     val (randomizeHomeOrder, onRandomizeHomeOrderChange) = rememberPreference(key = RandomizeHomeOrderKey, defaultValue = true)
+    val (showHomeSpeedDial, onShowHomeSpeedDialChange) = rememberPreference(key = ShowHomeSpeedDialKey, defaultValue = true)
+    val (showHomeCommunity, onShowHomeCommunityChange) = rememberPreference(key = ShowHomeCommunityKey, defaultValue = true)
+    val (showHomeCharts, onShowHomeChartsChange) = rememberPreference(key = ShowHomeChartsKey, defaultValue = true)
+    val (showHomeMoods, onShowHomeMoodsChange) = rememberPreference(key = ShowHomeMoodsKey, defaultValue = true)
+    val (showHomeEndlessMoodFeeds, onShowHomeEndlessMoodFeedsChange) = rememberPreference(key = ShowHomeEndlessMoodFeedsKey, defaultValue = true)
     val (quickPicks, onQuickPicksChange) = rememberEnumPreference(key = QuickPicksKey, defaultValue = QuickPicks.QUICK_PICKS)
 
     // Dialog states
@@ -326,6 +337,41 @@ fun ContentSettings(
                             },
                             onClick = { onRandomizeHomeOrderChange(!randomizeHomeOrder) },
                         ),
+            SwitchPreference(
+                title = { Text("Show Speed Dial") },
+                description = "Display quick-access Speed Dial grid on Home",
+                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+                checked = showHomeSpeedDial,
+                onCheckedChange = onShowHomeSpeedDialChange,
+            )
+            SwitchPreference(
+                title = { Text("Show Community Playlists") },
+                description = "Display From the Community playlists on Home",
+                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+                checked = showHomeCommunity,
+                onCheckedChange = onShowHomeCommunityChange,
+            )
+            SwitchPreference(
+                title = { Text("Show Charts on Home") },
+                description = "Display Top Songs, Videos & Charts shelves on Home",
+                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+                checked = showHomeCharts,
+                onCheckedChange = onShowHomeChartsChange,
+            )
+            SwitchPreference(
+                title = { Text("Show Moods & Genres") },
+                description = "Display 4-row Moods & Genres gallery on Home",
+                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+                checked = showHomeMoods,
+                onCheckedChange = onShowHomeMoodsChange,
+            )
+            SwitchPreference(
+                title = { Text("Endless Mood & Chip Feeds") },
+                description = "Continuously stream Romance, Relax, Podcasts & genre feeds on scroll",
+                icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+                checked = showHomeEndlessMoodFeeds,
+                onCheckedChange = onShowHomeEndlessMoodFeedsChange,
+            )
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.trending_up),
                             title = { Text(stringResource(R.string.top_length)) },

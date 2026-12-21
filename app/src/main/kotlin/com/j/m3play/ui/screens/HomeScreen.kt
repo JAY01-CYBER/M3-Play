@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.constants.ShowHomeSpeedDialKey
+import com.j.m3play.constants.ShowHomeCommunityKey
+import com.j.m3play.constants.ShowHomeChartsKey
+import com.j.m3play.constants.ShowHomeMoodsKey
+import com.j.m3play.constants.ShowHomeEndlessMoodFeedsKey
+
 import com.j.m3play.innertube.models.PlaylistItem
 
 import androidx.compose.ui.res.stringResource
@@ -203,10 +209,15 @@ fun HomeScreen(
     val (disableBlur) = rememberPreference(DisableBlurKey, false)
     val (showHomeCategoryChips) = rememberPreference(ShowHomeCategoryChipsKey, true)
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, true)
+    val (showHomeSpeedDial) = rememberPreference(ShowHomeSpeedDialKey, true)
+    val (showHomeCommunity) = rememberPreference(ShowHomeCommunityKey, true)
+    val (showHomeCharts) = rememberPreference(ShowHomeChartsKey, true)
+    val (showHomeMoods) = rememberPreference(ShowHomeMoodsKey, true)
+    val (showHomeEndlessMoodFeeds) = rememberPreference(ShowHomeEndlessMoodFeedsKey, true)
     val homeOrderSeed by viewModel.homeOrderSeed.collectAsState()
     val accountPlaylists by viewModel.accountPlaylists.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
-    val exploreSections = remember(explorePage, exploreHomeSections, chartsPage, selectedChip) {
+    val exploreSections = remember(explorePage, exploreHomeSections, chartsPage, selectedChip, showHomeCharts) {
         if (selectedChip != null) return@remember emptyList()
         buildList {
             addAll(exploreHomeSections)
@@ -224,7 +235,7 @@ fun HomeScreen(
                 )
                 existingTitles.add("new releases")
             }
-            chartsPage?.sections.orEmpty().forEach { chartSection ->
+            if (showHomeCharts) chartsPage?.sections.orEmpty().forEach { chartSection ->
                 val key = chartSection.title.trim().lowercase()
                 if (chartSection.items.isNotEmpty() && existingTitles.add(key)) {
                     add(
@@ -254,6 +265,8 @@ fun HomeScreen(
     val orderedHomeSections = remember(
         randomizeHomeOrder,
         homeOrderSeed,
+        showHomeSpeedDial,
+        showHomeCommunity,
         metroSpeedDialItems,
         speedDialSongs,
         keepListening,
@@ -264,10 +277,10 @@ fun HomeScreen(
         filteredFeedSections,
     ) {
         val candidates = buildList {
-            if (metroSpeedDialItems.isNotEmpty()) add(WeightedHomeSection.MetroSpeedDial)
-            if (speedDialSongs.isNotEmpty()) add(WeightedHomeSection.SpeedDial)
+            if (showHomeSpeedDial && metroSpeedDialItems.isNotEmpty()) add(WeightedHomeSection.MetroSpeedDial)
+            if (showHomeSpeedDial && speedDialSongs.isNotEmpty()) add(WeightedHomeSection.SpeedDial)
             if (!keepListening.isNullOrEmpty()) add(WeightedHomeSection.KeepListening)
-            if (!communityPlaylists.isNullOrEmpty()) add(WeightedHomeSection.FromTheCommunity)
+            if (showHomeCommunity && !communityPlaylists.isNullOrEmpty()) add(WeightedHomeSection.FromTheCommunity)
             if (!accountPlaylists.isNullOrEmpty()) add(WeightedHomeSection.AccountPlaylists)
             if (!forgottenFavorites.isNullOrEmpty()) add(WeightedHomeSection.ForgottenFavorites)
             if (!similarRecommendations.isNullOrEmpty()) add(WeightedHomeSection.SimilarRecommendations)
@@ -679,7 +692,7 @@ fun HomeScreen(
                         }
                     }
 
-                    if (selectedChip == null) {
+                    if (selectedChip == null && showHomeMoods) {
                         explorePage?.moodAndGenres?.takeIf { it.isNotEmpty() }?.let { moods ->
                             item(key = "home_moods_title", contentType = "title") {
                                 NavigationTitle(
@@ -698,7 +711,7 @@ fun HomeScreen(
                         }
                     }
 
-                    if (selectedChip == null && chipFeeds.isNotEmpty()) {
+                    if (selectedChip == null && showHomeEndlessMoodFeeds && chipFeeds.isNotEmpty()) {
                         chipFeeds.forEachIndexed { feedIndex, feed ->
                             if (feed.sections.isNotEmpty()) {
                                 item(

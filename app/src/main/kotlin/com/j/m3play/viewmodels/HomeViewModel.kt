@@ -15,6 +15,9 @@
 
 package com.j.m3play.viewmodels
 
+import com.j.m3play.constants.ShowHomeEndlessMoodFeedsKey
+import com.j.m3play.utils.HomeFeedCache
+
 import com.j.m3play.innertube.pages.ChartsPage
 
 import android.content.Context
@@ -516,6 +519,7 @@ if (filled.size < targetSize) {
                             sections = initialSections,
                             continuation = page.continuation,
                         )
+                        homePage.value?.let { HomeFeedCache.save(context, it) }
                         startPreloadContinuations(
                             startToken = page.continuation,
                             chips = initialChips,
@@ -801,7 +805,8 @@ if (filled.size < targetSize) {
                 loaded++
             }
             // Once main Home continuations finish, immediately preload 3 Mood/Genre & Chip feeds
-            if (selectedChip.value == null && nextToken == null) {
+            val endlessEnabled = context.dataStore.get(ShowHomeEndlessMoodFeedsKey, true)
+            if (endlessEnabled && selectedChip.value == null && nextToken == null) {
                 var preloadedChips = 0
                 while (preloadedChips < 3 && selectedChip.value == null) {
                     if (!loadNextChipFeedInternal(hideExplicit, hideVideo)) break
@@ -840,6 +845,7 @@ if (filled.size < targetSize) {
         }
 
         // Main continuations exhausted -> stream Home Chips & Moods/Genres endlessly
+        if (!context.dataStore.get(ShowHomeEndlessMoodFeedsKey, true)) return
         if (selectedChip.value != null) return
         val hasMoreChipWork = chipFeeds.value.any { it.continuation != null } || remainingFeedCandidates().isNotEmpty()
         if (!hasMoreChipWork) return
@@ -934,6 +940,11 @@ if (filled.size < targetSize) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
+            if (homePage.value == null) {
+                HomeFeedCache.load(context)?.let { cached ->
+                    homePage.value = cached
+                }
+            }
             load()
         }
 
