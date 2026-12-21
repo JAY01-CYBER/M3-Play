@@ -10,6 +10,9 @@
 
 package com.j.m3play.ui.component
 
+import com.j.m3play.ui.utils.animatedCurrentSongArtworkShape
+import com.j.m3play.ui.utils.artistArtworkShape
+
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
@@ -392,7 +395,10 @@ fun SongListItem(
                     isSelected = isSelected,
                     isActive = isActive,
                     isPlaying = isPlaying,
-                    shape = RoundedCornerShape(ThumbnailCornerRadius),
+                    shape = animatedCurrentSongArtworkShape(
+                        isCurrent = isActive,
+                        inactiveShape = RoundedCornerShape(ThumbnailCornerRadius),
+                    ),
                     placeholderIconRes = if (showSongIconPlaceholder) R.drawable.music_note else null,
                     modifier = Modifier.size(ListThumbnailSize)
                 )
@@ -467,7 +473,10 @@ fun SongGridItem(
             thumbnailUrl = song.song.thumbnailUrl,
             isActive = isActive,
             isPlaying = isPlaying,
-            shape = RoundedCornerShape(GridThumbnailCornerRadius),
+            shape = animatedCurrentSongArtworkShape(
+                isCurrent = isActive,
+                inactiveShape = RoundedCornerShape(GridThumbnailCornerRadius),
+            ),
             modifier = Modifier.size(GridThumbnailHeight)
         )
         if (!isActive) {
@@ -508,7 +517,7 @@ fun ArtistListItem(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(ListThumbnailSize)
-                .clip(CircleShape),
+                .clip(artistArtworkShape(artist.artist.id)),
         )
     },
     trailingContent = trailingContent,
@@ -536,7 +545,7 @@ fun ArtistGridItem(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .clip(artistArtworkShape(artist.artist.id))
         )
     },
     fillMaxWidth = fillMaxWidth,
@@ -1248,7 +1257,7 @@ fun MediaMetadataListItem(
                 isActive = isActive,
                 isPlaying = isPlaying,
                 shouldLoadImage = shouldLoadImage,
-                shape = RoundedCornerShape(ThumbnailCornerRadius),
+                shape = animatedCurrentSongArtworkShape(isCurrent = isActive, inactiveShape = RoundedCornerShape(ThumbnailCornerRadius)),
                 modifier = Modifier.size(ListThumbnailSize)
             )
         },
@@ -1313,7 +1322,14 @@ fun YouTubeListItem(
                     isSelected = isSelected,
                     isActive = isActive,
                     isPlaying = isPlaying,
-                    shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
+                    shape = when (item) {
+                        is ArtistItem -> artistArtworkShape(item.id)
+                        is SongItem -> animatedCurrentSongArtworkShape(
+                            isCurrent = isActive,
+                            inactiveShape = RoundedCornerShape(ThumbnailCornerRadius),
+                        )
+                        else -> RoundedCornerShape(ThumbnailCornerRadius)
+                    },
                     modifier = Modifier.size(ListThumbnailSize)
                 )
             },
@@ -1394,7 +1410,14 @@ fun YouTubeGridItem(
     thumbnailContent = {
         val database = LocalDatabase.current
         val playerConnection = LocalPlayerConnection.current ?: return@GridItem
-        val shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(GridThumbnailCornerRadius)
+        val shape = when (item) {
+            is ArtistItem -> artistArtworkShape(item.id)
+            is SongItem -> animatedCurrentSongArtworkShape(
+                isCurrent = isActive,
+                inactiveShape = RoundedCornerShape(GridThumbnailCornerRadius),
+            )
+            else -> RoundedCornerShape(GridThumbnailCornerRadius)
+        }
 
         ItemThumbnail(
             thumbnailUrl = item.thumbnail,
@@ -1454,7 +1477,7 @@ fun LocalSongsGrid(
             thumbnailUrl = thumbnailUrl,
             isActive = isActive,
             isPlaying = isPlaying,
-            shape = RoundedCornerShape(GridThumbnailCornerRadius),
+            shape = animatedCurrentSongArtworkShape(isCurrent = isActive, inactiveShape = RoundedCornerShape(GridThumbnailCornerRadius)),
             modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
             showCenterPlay = true,
             playButtonVisible = false
@@ -1483,7 +1506,7 @@ fun LocalArtistsGrid(
             thumbnailUrl = thumbnailUrl,
             isActive = false,
             isPlaying = false,
-            shape = CircleShape,
+            shape = artistArtworkShape(artist.artist.id),
             modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
             showCenterPlay = false,
             playButtonVisible = false

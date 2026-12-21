@@ -18,6 +18,26 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import com.j.m3play.ui.component.ItemThumbnail
+import com.j.m3play.ui.component.OverlayPlayButton
+import com.j.m3play.ui.utils.CarouselItemSpacing
+import com.j.m3play.ui.utils.CarouselPreferredItemWidth
+import com.j.m3play.ui.utils.animatedCurrentSongArtworkShape
+import com.j.m3play.ui.utils.artistArtworkShape
+import com.j.m3play.ui.utils.carouselArtworkShape
+import com.j.m3play.ui.utils.carouselCaption
+import com.j.m3play.ui.utils.toPolygonShape
+import com.j.m3play.utils.joinByBullet
+import com.j.m3play.utils.makeTimeString
+
 import androidx.compose.ui.res.stringResource
 
 import androidx.compose.animation.core.*
@@ -916,11 +936,17 @@ fun AccountPlaylistsSection(
             .map { it.copy(id = it.id.removePrefix("VL")) }
             .distinctBy { it.id }
     }
-    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), modifier = modifier) {
-        items(items = distinctPlaylists, key = { it.id }) { item ->
-            YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
-        }
-    }
+    ExpressiveYouTubeCarousel(
+        items = distinctPlaylists,
+        mediaMetadata = mediaMetadata,
+        isPlaying = isPlaying,
+        navController = navController,
+        playerConnection = playerConnection,
+        menuState = menuState,
+        haptic = haptic,
+        scope = scope,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -936,11 +962,17 @@ fun SimilarRecommendationsSection(
     scope: CoroutineScope,
     modifier: Modifier = Modifier
 ) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 4.dp), modifier = modifier) {
-        items(items = recommendation.items, key = { it.id }) { item ->
-            YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
-        }
-    }
+    ExpressiveYouTubeCarousel(
+        items = recommendation.items.distinctBy { it.id },
+        mediaMetadata = mediaMetadata,
+        isPlaying = isPlaying,
+        navController = navController,
+        playerConnection = playerConnection,
+        menuState = menuState,
+        haptic = haptic,
+        scope = scope,
+        modifier = modifier,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1060,7 +1092,7 @@ fun AccountPlaylistsTitle(
         title = accountName,
         thumbnail = {
             if (accountImageUrl != null) {
-                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(accountImageUrl).diskCachePolicy(CachePolicy.ENABLED).diskCacheKey(accountImageUrl).build(), placeholder = painterResource(id = R.drawable.person), error = painterResource(id = R.drawable.person), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(ListThumbnailSize).clip(CircleShape))
+                AsyncImage(model = ImageRequest.Builder(LocalContext.current).data(accountImageUrl).diskCachePolicy(CachePolicy.ENABLED).diskCacheKey(accountImageUrl).build(), placeholder = painterResource(id = R.drawable.person), error = painterResource(id = R.drawable.person), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(ListThumbnailSize).clip(MaterialShapes.Cookie9Sided.toPolygonShape()))
             } else {
                 Icon(painter = painterResource(id = R.drawable.person), contentDescription = null, modifier = Modifier.size(ListThumbnailSize))
             }
@@ -1081,7 +1113,7 @@ fun SimilarRecommendationsTitle(
         title = recommendation.title.title,
         thumbnail = recommendation.title.thumbnailUrl?.let { thumbnailUrl ->
             {
-                val shape = if (recommendation.title is com.j.m3play.db.entities.Artist) CircleShape else RoundedCornerShape(ThumbnailCornerRadius)
+                val shape = if (recommendation.title is com.j.m3play.db.entities.Artist) artistArtworkShape(recommendation.title.id) else RoundedCornerShape(ThumbnailCornerRadius)
                 AsyncImage(model = thumbnailUrl, contentDescription = null, modifier = Modifier.size(ListThumbnailSize).clip(shape))
             }
         },
@@ -1662,23 +1694,17 @@ fun HomePageSectionContent(
         }
 
         isStandardMixOrGridSection -> {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                modifier = modifier.fillMaxWidth()
-            ) {
-                items(items = section.items.distinctBy { it.id }, key = { "mix_grid_${it.id}" }) { item ->
-                    YouTubeGridItemWrapper(
-                        item = item,
-                        mediaMetadata = mediaMetadata,
-                        isPlaying = isPlaying,
-                        navController = navController,
-                        playerConnection = playerConnection,
-                        menuState = menuState,
-                        haptic = haptic,
-                        scope = scope
-                    )
-                }
-            }
+            ExpressiveYouTubeCarousel(
+                items = section.items.distinctBy { it.id },
+                mediaMetadata = mediaMetadata,
+                isPlaying = isPlaying,
+                navController = navController,
+                playerConnection = playerConnection,
+                menuState = menuState,
+                haptic = haptic,
+                scope = scope,
+                modifier = modifier,
+            )
         }
 
         isSongsOnlySection -> {
@@ -1716,12 +1742,144 @@ fun HomePageSectionContent(
         }
 
         else -> {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                modifier = modifier.fillMaxWidth()
+            ExpressiveYouTubeCarousel(
+                items = section.items.distinctBy { it.id },
+                mediaMetadata = mediaMetadata,
+                isPlaying = isPlaying,
+                navController = navController,
+                playerConnection = playerConnection,
+                menuState = menuState,
+                haptic = haptic,
+                scope = scope,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@Composable
+fun ExpressiveYouTubeCarousel(
+    items: List<YTItem>,
+    mediaMetadata: MediaMetadata?,
+    isPlaying: Boolean,
+    navController: NavController,
+    playerConnection: PlayerConnection,
+    menuState: MenuState,
+    haptic: HapticFeedback,
+    scope: CoroutineScope,
+    modifier: Modifier = Modifier,
+    preferredItemWidth: Dp = CarouselPreferredItemWidth,
+) {
+    if (items.isEmpty()) return
+    val state = rememberCarouselState { items.size }
+    val flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state)
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = preferredItemWidth,
+        itemSpacing = CarouselItemSpacing,
+        flingBehavior = flingBehavior,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) { index ->
+        val item = items[index]
+        val isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id)
+        val baseShape = carouselArtworkShape(item)
+        val artworkShape = if (item is SongItem) {
+            animatedCurrentSongArtworkShape(isCurrent = isActive, inactiveShape = baseShape)
+        } else {
+            baseShape
+        }
+        val subtitle = when (item) {
+            is SongItem -> joinByBullet(
+                item.artists.joinToString { it.name },
+                makeTimeString(item.duration?.times(1000L)),
+            )
+            is AlbumItem -> joinByBullet(
+                item.artists?.joinToString { it.name },
+                item.year?.toString(),
+            )
+            is ArtistItem -> null
+            is PlaylistItem -> joinByBullet(item.author?.name, item.songCountText)
+        }
+
+        Column(
+            modifier = Modifier
+                .width(preferredItemWidth)
+                .combinedClickable(
+                    onClick = {
+                        when (item) {
+                            is SongItem -> playerConnection.playQueue(
+                                YouTubeQueue(
+                                    item.endpoint ?: WatchEndpoint(videoId = item.id),
+                                    item.toMediaMetadata(),
+                                )
+                            )
+                            is AlbumItem -> navController.navigate("album/${item.id}")
+                            is ArtistItem -> navController.navigate("artist/${item.id}")
+                            is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                            else -> {}
+                        }
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        menuState.show {
+                            when (item) {
+                                is SongItem -> YouTubeSongMenu(song = item, navController = navController, onDismiss = menuState::dismiss)
+                                is AlbumItem -> YouTubeAlbumMenu(albumItem = item, navController = navController, onDismiss = menuState::dismiss)
+                                is ArtistItem -> YouTubeArtistMenu(artist = item, onDismiss = menuState::dismiss)
+                                is PlaylistItem -> YouTubePlaylistMenu(playlist = item, coroutineScope = scope, onDismiss = menuState::dismiss)
+                                else -> {}
+                            }
+                        }
+                    },
+                ),
+            horizontalAlignment = if (item is ArtistItem) Alignment.CenterHorizontally else Alignment.Start,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .maskClip(artworkShape),
+                contentAlignment = Alignment.Center,
             ) {
-                items(items = section.items.distinctBy { it.id }, key = { "grid_item_${it.id}" }) { item ->
-                    YouTubeGridItemWrapper(item = item, mediaMetadata = mediaMetadata, isPlaying = isPlaying, navController = navController, playerConnection = playerConnection, menuState = menuState, haptic = haptic, scope = scope)
+                ItemThumbnail(
+                    thumbnailUrl = item.thumbnail,
+                    isActive = isActive,
+                    isPlaying = isPlaying,
+                    shape = RectangleShape,
+                    thumbnailRatio = 1f,
+                )
+                if (item is SongItem && !isActive) {
+                    OverlayPlayButton(visible = true)
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .carouselCaption(carouselItemDrawInfo),
+                horizontalAlignment = if (item is ArtistItem) Alignment.CenterHorizontally else Alignment.Start,
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = if (item is ArtistItem) TextAlign.Center else TextAlign.Start,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

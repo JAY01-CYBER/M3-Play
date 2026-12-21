@@ -230,6 +230,7 @@ dependencies {
     implementation(libs.viewmodel)
     implementation(libs.viewmodel.compose)
     implementation(libs.material3)
+    implementation(libs.graphics.shapes)
     implementation(libs.material.icons)
     implementation(libs.palette)
     implementation(libs.kmpalette.core)

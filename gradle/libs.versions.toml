@@ -6,6 +6,7 @@ json = "20260814"
 kotlin = "2.4.20"
 compose = "1.12.1"
 material3 = "1.5.0-alpha29"
+graphicsShapes = "1.1.0"
 media3 = "1.10.1"
 mediarouter = "1.8.1"
 castFramework = "22.3.1"
@@ -84,6 +85,7 @@ compose-reorderable = { module = "sh.calvin.reorderable:reorderable", version.re
 viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel-ktx", version.ref = "lifecycle" }
 viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
+graphics-shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "graphicsShapes" }
 coil = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 shimmer = { module = "com.valentinilk.shimmer:compose-shimmer", version.ref = "shimmer" }
