@@ -5,6 +5,10 @@
 
 package com.j.m3play.viewmodels
 
+import android.content.Context
+import com.j.m3play.utils.LocalPodcastStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.j.m3play.db.MusicDatabase
@@ -26,8 +30,11 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LibraryPodcastsViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     database: MusicDatabase,
 ) : ViewModel() {
+    val localSavedEpisodes = LocalPodcastStore.savedEpisodes
+
     private val _newEpisodes = MutableStateFlow<List<SongItem>>(emptyList())
     val newEpisodes = _newEpisodes.asStateFlow()
 
@@ -65,6 +72,7 @@ class LibraryPodcastsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     init {
+        LocalPodcastStore.init(context)
         load(initial = true)
     }
 

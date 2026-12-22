@@ -1099,4 +1099,9 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="album_badge">ALBUM</string>
     <string name="saved_podcasts">Saved podcasts</string>
     <string name="auto_playlist_podcast_subtitle">Podcast playlist</string>
+    <string name="save_episode_for_later">Save to Episodes for Later</string>
+    <string name="remove_from_saved_episodes">Remove from Episodes for Later</string>
+    <string name="episode_saved_toast">Saved to Episodes for Later</string>
+    <string name="episode_removed_toast">Removed from Episodes for Later</string>
+    <string name="view_podcast">View podcast</string>
 </resources>

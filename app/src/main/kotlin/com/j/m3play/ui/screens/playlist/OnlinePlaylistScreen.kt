@@ -5,6 +5,8 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import com.j.m3play.innertube.YouTube
+
 import androidx.compose.foundation.BorderStroke
 import com.j.m3play.ui.component.PodcastEpisodeListRow
 import com.j.m3play.ui.utils.resize
@@ -447,13 +449,13 @@ fun OnlinePlaylistScreen(
                                 if (isPrivatePlaylist) {
                                     Image(painterResource(R.drawable.anime_blank), null, modifier = Modifier.size(120.dp))
                                     Spacer(modifier = Modifier.height(16.dp))
-                                    Text(stringResource(R.string.playlist_private_title), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                    Text(stringResource(R.string.playlist_private_title), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text(stringResource(R.string.playlist_private_desc), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                                    Text(stringResource(R.string.playlist_private_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                 } else {
-                                    Text(if (error != null) stringResource(R.string.error_unknown) else stringResource(R.string.playlist_not_found), style = MaterialTheme.typography.titleLarge, color = if (error != null) MaterialTheme.colorScheme.error else Color.White)
+                                    Text(if (error != null) stringResource(R.string.error_unknown) else stringResource(R.string.playlist_not_found), style = MaterialTheme.typography.titleLarge, color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text(if (error != null) error!! else stringResource(R.string.playlist_not_found_desc), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.7f))
+                                    Text(if (error != null) error!! else stringResource(R.string.playlist_not_found_desc), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                                     if (error != null) {
                                         Spacer(modifier = Modifier.height(16.dp))
                                         Button(onClick = { viewModel.retry() }) { Text(stringResource(R.string.retry)) }
@@ -730,6 +732,9 @@ private fun OnlinePlaylistGlossyHeader(
                                     insert(playlistEntity)
                                     songs.map { it.toMediaMetadata() }.onEach { insert(it) }.mapIndexed { index, song -> PlaylistSongMap(songId = song.id, playlistId = playlistEntity.id, position = index, setVideoId = song.setVideoId) }.forEach { insert(it) }
                                 }
+                            }
+                            if (playlist.id.startsWith("MPSP")) {
+                                YouTube.likePlaylist(playlist.id.removePrefix("MPSP"), !isLiked)
                             }
                         }
                     }) { Icon(painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border), "Like", tint = if (isLiked) MaterialTheme.colorScheme.error else smartIconColor) }

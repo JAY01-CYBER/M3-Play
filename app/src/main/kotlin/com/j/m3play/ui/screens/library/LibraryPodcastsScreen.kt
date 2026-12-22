@@ -108,7 +108,11 @@ fun LibraryPodcastsScreen(
     val downloads by downloadUtil.downloads.collectAsState()
 
     val newEpisodes by viewModel.newEpisodes.collectAsState()
-    val savedEpisodes by viewModel.savedEpisodes.collectAsState()
+    val remoteSavedEpisodes by viewModel.savedEpisodes.collectAsState()
+    val localSavedEpisodes by viewModel.localSavedEpisodes.collectAsState()
+    val savedEpisodes = remember(localSavedEpisodes, remoteSavedEpisodes) {
+        (localSavedEpisodes + remoteSavedEpisodes).distinctBy { it.id }
+    }
     val remotePodcasts by viewModel.remotePodcasts.collectAsState()
     val bookmarkedPodcasts by viewModel.bookmarkedPodcasts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()

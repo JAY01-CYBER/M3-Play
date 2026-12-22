@@ -15,6 +15,10 @@
 
 package com.j.m3play.viewmodels
 
+import android.content.Context
+import com.j.m3play.utils.LocalPodcastStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -43,6 +47,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class OnlinePlaylistViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle,
     database: MusicDatabase
 ) : ViewModel() {
@@ -76,7 +81,35 @@ class OnlinePlaylistViewModel @Inject constructor(
     var continuation: String? = null
         private set
 
+    private val cleanPlaylistId = playlistId.removePrefix("VL")
+    private val isSavedEpisodesList = cleanPlaylistId == "SE"
+    private val isNewEpisodesList = cleanPlaylistId == "RDPN"
+
     init {
+        if (isSavedEpisodesList) {
+            LocalPodcastStore.init(context)
+            viewModelScope.launch {
+                LocalPodcastStore.savedEpisodes.collect { localEps ->
+                    val merged = (localEps + playlistSongs.value).distinctBy { it.id }
+                    if (merged != playlistSongs.value) {
+                        playlistSongs.value = merged
+                    }
+                    if (playlist.value == null && localEps.isNotEmpty()) {
+                        playlist.value = PlaylistItem(
+                            id = "VLSE",
+                            title = "Episodes for Later",
+                            author = null,
+                            songCountText = "${merged.size} episodes",
+                            thumbnail = localEps.firstOrNull()?.thumbnail,
+                            playEndpoint = null,
+                            shuffleEndpoint = null,
+                            radioEndpoint = null,
+                            isPodcast = true,
+                        )
+                    }
+                }
+            }
+        }
         load(initial = true)
     }
 
@@ -130,13 +163,35 @@ class OnlinePlaylistViewModel @Inject constructor(
                 .playlist(playlistId)
                 .completed()
                 .onSuccess { playlistPage ->
-                    playlist.value = playlistPage.playlist
-                    playlistSongs.value = playlistPage.songs.distinctBy { it.id }
+                    val localEps = if (isSavedEpisodesList) LocalPodcastStore.savedEpisodes.value else emptyList()
+                    val mergedSongs = (localEps + playlistPage.songs).distinctBy { it.id }
+                    playlist.value = playlistPage.playlist.copy(
+                        thumbnail = playlistPage.playlist.thumbnail ?: mergedSongs.firstOrNull()?.thumbnail,
+                        songCountText = playlistPage.playlist.songCountText ?: if (isSavedEpisodesList || isNewEpisodesList) "${mergedSongs.size} episodes" else null,
+                    )
+                    playlistSongs.value = mergedSongs
                     continuation = playlistPage.songsContinuation
-                    prefetchViewCounts(playlistPage.songs.map { song -> song.id })
+                    prefetchViewCounts(mergedSongs.map { song -> song.id })
                 }.onFailure { throwable ->
-                    _error.value = throwable.message ?: "Failed to load playlist"
-                    reportException(throwable)
+                    if (isSavedEpisodesList || isNewEpisodesList) {
+                        val localEps = if (isSavedEpisodesList) LocalPodcastStore.savedEpisodes.value else emptyList()
+                        playlist.value = PlaylistItem(
+                            id = if (isSavedEpisodesList) "VLSE" else "VLRDPN",
+                            title = if (isSavedEpisodesList) "Episodes for Later" else "New Episodes",
+                            author = null,
+                            songCountText = "${localEps.size} episodes",
+                            thumbnail = localEps.firstOrNull()?.thumbnail,
+                            playEndpoint = null,
+                            shuffleEndpoint = null,
+                            radioEndpoint = null,
+                            isPodcast = true,
+                        )
+                        playlistSongs.value = localEps
+                        _error.value = null
+                    } else {
+                        _error.value = throwable.message ?: "Failed to load playlist"
+                        reportException(throwable)
+                    }
                 }
 
             if (initial) {
