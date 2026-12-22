@@ -694,20 +694,25 @@ object YouTube {
             HomeJsonParser.parseLibrary(raw).items
         }.getOrDefault(emptyList())
 
-        val combined = if (primary.isNotEmpty()) {
-            primary
+        val fallback = if (primary.isEmpty()) {
+            runCatching {
+                val raw = innerTube.browse(
+                    client = WEB_REMIX,
+                    browseId = "FEmusic_library_podcasts",
+                    setLogin = true,
+                ).bodyAsText()
+                HomeJsonParser.parseLibrary(raw).items
+            }.getOrDefault(emptyList())
         } else {
-            val fallbackRaw = innerTube.browse(
-                client = WEB_REMIX,
-                browseId = "FEmusic_library_podcasts",
-                setLogin = true,
-            ).bodyAsText()
-            HomeJsonParser.parseLibrary(fallbackRaw).items
+            emptyList()
         }
 
-        combined
+        (primary + fallback)
             .filterIsInstance<PlaylistItem>()
-            .filter { it.isPodcast || it.id.startsWith("MPSP") || it.id.startsWith("PL") }
+            .filterNot { item ->
+                val cid = item.id.removePrefix("VL")
+                cid.equals("RDPN", ignoreCase = true) || cid.equals("SE", ignoreCase = true)
+            }
             .map { if (it.isPodcast) it else it.copy(isPodcast = true) }
             .distinctBy { it.id }
     }

@@ -34,6 +34,8 @@ class LibraryPodcastsViewModel @Inject constructor(
     database: MusicDatabase,
 ) : ViewModel() {
     val localSavedEpisodes = LocalPodcastStore.savedEpisodes
+    val localSavedShows = LocalPodcastStore.savedShows
+    val playedEpisodeIds = LocalPodcastStore.playedEpisodeIds
 
     private val _newEpisodes = MutableStateFlow<List<SongItem>>(emptyList())
     val newEpisodes = _newEpisodes.asStateFlow()

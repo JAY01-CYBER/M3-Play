@@ -5,6 +5,15 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.media3.common.MediaItem
+import androidx.media3.exoplayer.offline.Download
+import com.j.m3play.LocalDownloadUtil
+import com.j.m3play.playback.queues.ListQueue
+import com.j.m3play.utils.LocalPodcastStore
+
 import com.j.m3play.innertube.YouTube
 
 import androidx.compose.foundation.BorderStroke
@@ -215,23 +224,37 @@ fun OnlinePlaylistScreen(
     
     val hazeState = rememberHazeState() // FOR TOP APP BAR
 
+    LaunchedEffect(Unit) { LocalPodcastStore.init(context) }
+    val downloadUtil = LocalDownloadUtil.current
+    val downloads by downloadUtil.downloads.collectAsState()
+    val playedEpisodeIds by LocalPodcastStore.playedEpisodeIds.collectAsState()
+    val savedShows by LocalPodcastStore.savedShows.collectAsState()
+
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var reverseEpisodeOrder by rememberSaveable { mutableStateOf(false) }
+    var podcastFilterChip by rememberSaveable { mutableStateOf("ALL") } // ALL, IN_PROGRESS, UNPLAYED, DOWNLOADED
 
     val isPodcastOrEpisodes = remember(playlist, songs) {
         val cleanId = playlist?.id?.removePrefix("VL").orEmpty()
         playlist?.isPodcast == true ||
             cleanId.startsWith("MPSP") ||
+            cleanId.startsWith("rss_") ||
             cleanId == "RDPN" ||
             cleanId == "SE" ||
             songs.any { it.isEpisode }
     }
 
-    val filteredSongs = remember(songs, query, isPodcastOrEpisodes, reverseEpisodeOrder) {
-        val base = if (isPodcastOrEpisodes && reverseEpisodeOrder) songs.asReversed() else songs
-        if (query.text.isEmpty()) base.mapIndexed { index, song -> index to song }
-        else base.mapIndexed { index, song -> index to song }.filter { (_, song) ->
+    val filteredSongs = remember(songs, query, isPodcastOrEpisodes, reverseEpisodeOrder, podcastFilterChip, playedEpisodeIds, downloads) {
+        val ordered = if (isPodcastOrEpisodes && reverseEpisodeOrder) songs.asReversed() else songs
+        val chipFiltered = if (!isPodcastOrEpisodes) ordered else when (podcastFilterChip) {
+            "IN_PROGRESS" -> ordered.filter { (it.playbackProgressPercent ?: 0) in 1..99 && it.id !in playedEpisodeIds }
+            "UNPLAYED" -> ordered.filter { it.id !in playedEpisodeIds && (it.playbackProgressPercent ?: 0) < 100 }
+            "DOWNLOADED" -> ordered.filter { downloads[it.id]?.state == Download.STATE_COMPLETED }
+            else -> ordered
+        }
+        if (query.text.isEmpty()) chipFiltered.mapIndexed { index, song -> index to song }
+        else chipFiltered.mapIndexed { index, song -> index to song }.filter { (_, song) ->
             song.title.contains(query.text, ignoreCase = true) ||
                 song.artists.fastAny { it.name.contains(query.text, ignoreCase = true) } ||
                 song.episodeSubtitle?.contains(query.text, ignoreCase = true) == true
@@ -357,7 +380,10 @@ fun OnlinePlaylistScreen(
                                         onSearchClick = { isSearching = true },
                                         onImageBitmapReady = { playlistArtworkBitmap = it },
                                         isPodcastOrEpisodes = isPodcastOrEpisodes,
+                                        isLocallySavedShow = savedShows.any { it.id == currentPlaylist.id },
                                         reverseEpisodeOrder = reverseEpisodeOrder,
+                                        podcastFilterChip = podcastFilterChip,
+                                        onSelectFilterChip = { podcastFilterChip = if (podcastFilterChip == it) "ALL" else it },
                                         onToggleSortOrder = { reverseEpisodeOrder = !reverseEpisodeOrder }
                                     )
                                 }
@@ -383,7 +409,11 @@ fun OnlinePlaylistScreen(
                                         if (!isPodcastOrEpisodes) {
                                             currentPlaylist.id.let { pid -> playerConnection.service.getAutomix(playlistId = pid) }
                                         }
-                                        playerConnection.playQueue(YouTubeQueue(track.endpoint ?: WatchEndpoint(videoId = track.id), track.toMediaMetadata()))
+                                        if (track.id.startsWith("http://") || track.id.startsWith("https://")) {
+                                            playerConnection.playQueue(ListQueue(title = currentPlaylist.title, items = listOf(MediaItem.Builder().setMediaId(track.id).setUri(track.id).build())))
+                                        } else {
+                                            playerConnection.playQueue(YouTubeQueue(track.endpoint ?: WatchEndpoint(videoId = track.id), track.toMediaMetadata()))
+                                        }
                                     }
                                 } else song.isSelected = !song.isSelected
                             }
@@ -399,6 +429,7 @@ fun OnlinePlaylistScreen(
                                     isActive = mediaMetadata?.id == track.id,
                                     isPlaying = isPlaying,
                                     isSelected = song.isSelected && selection,
+                                    isPlayed = track.id in playedEpisodeIds,
                                     enabled = !hideExplicit || !track.explicit,
                                     titleColor = smartTextColor,
                                     subtitleColor = smartTextColor.copy(alpha = 0.72f),
@@ -618,7 +649,10 @@ private fun OnlinePlaylistGlossyHeader(
     onSearchClick: () -> Unit,
     onImageBitmapReady: (ImageBitmap) -> Unit,
     isPodcastOrEpisodes: Boolean = false,
+    isLocallySavedShow: Boolean = false,
     reverseEpisodeOrder: Boolean = false,
+    podcastFilterChip: String = "ALL",
+    onSelectFilterChip: (String) -> Unit = {},
     onToggleSortOrder: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -694,6 +728,22 @@ private fun OnlinePlaylistGlossyHeader(
                         color = smartTextColor.copy(alpha = 0.7f),
                         textAlign = TextAlign.Center,
                     )
+                    if (isPodcastOrEpisodes && !playlist.description.isNullOrBlank()) {
+                        var expandDesc by remember { mutableStateOf(false) }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = playlist.description.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = smartTextColor.copy(alpha = 0.78f),
+                            maxLines = if (expandDesc) 10 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { expandDesc = !expandDesc }
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
 
@@ -717,8 +767,17 @@ private fun OnlinePlaylistGlossyHeader(
                         .padding(horizontal = 4.dp), 
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val isLiked = dbPlaylist?.playlist?.bookmarkedAt != null
+                    val isLiked = dbPlaylist?.playlist?.bookmarkedAt != null || (isPodcastOrEpisodes && isLocallySavedShow)
                     androidx.compose.material3.IconButton(onClick = {
+                        val nowSaved = !isLiked
+                        if (isPodcastOrEpisodes) {
+                            LocalPodcastStore.setShowSaved(context, playlist, nowSaved)
+                            Toast.makeText(
+                                context,
+                                context.getString(if (nowSaved) R.string.podcast_saved_toast else R.string.podcast_removed_toast),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
                         coroutineScope.launch(Dispatchers.IO) {
                             if (dbPlaylist != null) {
                                 database.withTransaction { update(dbPlaylist.playlist, playlist); update(dbPlaylist.playlist.toggleLike()) }
@@ -737,7 +796,7 @@ private fun OnlinePlaylistGlossyHeader(
                                 YouTube.likePlaylist(playlist.id.removePrefix("MPSP"), !isLiked)
                             }
                         }
-                    }) { Icon(painterResource(if (isLiked) R.drawable.favorite else R.drawable.favorite_border), "Like", tint = if (isLiked) MaterialTheme.colorScheme.error else smartIconColor) }
+                    }) { Icon(painterResource(if (isPodcastOrEpisodes) { if (isLiked) R.drawable.bookmark_filled else R.drawable.bookmark } else { if (isLiked) R.drawable.favorite else R.drawable.favorite_border }), "Save", tint = if (isLiked) (if (isPodcastOrEpisodes) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) else smartIconColor) }
                     
                     androidx.compose.material3.IconButton(onClick = onSearchClick) { Icon(painterResource(R.drawable.search), "Search", tint = smartIconColor) }
                 }
@@ -816,23 +875,65 @@ private fun OnlinePlaylistGlossyHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (isPodcastOrEpisodes && songs.size > 1) {
-                    Spacer(Modifier.width(8.dp))
+            }
+            if (isPodcastOrEpisodes) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                ) {
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(10.dp),
                         color = smartTextColor.copy(alpha = 0.14f),
                         border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.24f)),
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(onClick = onToggleSortOrder),
                     ) {
-                        Text(
-                            text = stringResource(if (reverseEpisodeOrder) R.string.sort_oldest_first else R.string.sort_latest_first),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = smartTextColor,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text(
+                                text = stringResource(if (reverseEpisodeOrder) R.string.filter_oldest else R.string.filter_latest),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = smartTextColor,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                painter = painterResource(if (reverseEpisodeOrder) R.drawable.expand_less else R.drawable.expand_more),
+                                contentDescription = null,
+                                tint = smartTextColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    listOf(
+                        "IN_PROGRESS" to R.string.filter_in_progress,
+                        "UNPLAYED" to R.string.filter_unplayed,
+                        "DOWNLOADED" to R.string.downloaded_episodes,
+                    ).forEach { (key, labelRes) ->
+                        val active = podcastFilterChip == key
+                        val invText = if (smartTextColor == Color.White) Color.Black else Color.White
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) smartTextColor else smartTextColor.copy(alpha = 0.12f),
+                            border = if (active) null else BorderStroke(1.dp, smartTextColor.copy(alpha = 0.22f)),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectFilterChip(key) },
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) invText else smartTextColor,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
                     }
                 }
             }

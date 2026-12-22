@@ -82,6 +82,7 @@ data class PlaylistItem(
     val radioEndpoint: WatchEndpoint?,
     val isEditable: Boolean = false,
     val isPodcast: Boolean = false,
+    val description: String? = null,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false

@@ -15,6 +15,13 @@
 
 package com.j.m3play.ui.menu
 
+import androidx.compose.runtime.LaunchedEffect
+import com.j.m3play.innertube.models.Album
+import com.j.m3play.innertube.models.Artist
+import com.j.m3play.innertube.models.SongItem
+import com.j.m3play.innertube.models.WatchEndpoint
+import com.j.m3play.utils.LocalPodcastStore
+
 import android.content.Intent
 import android.content.res.Configuration
 import android.widget.Toast
@@ -136,6 +143,18 @@ fun SongMenu(
     val playerConnection = LocalPlayerConnection.current ?: return
     val songState = database.song(originalSong.id).collectAsState(initial = originalSong)
     val song = songState.value ?: originalSong
+    LaunchedEffect(Unit) { LocalPodcastStore.init(context) }
+    val savedForLaterList by LocalPodcastStore.savedEpisodes.collectAsState()
+    val playedEpisodeIds by LocalPodcastStore.playedEpisodeIds.collectAsState()
+    val isSavedForLater = remember(savedForLaterList, originalSong.id) {
+        savedForLaterList.any { it.id == originalSong.id }
+    }
+    val isMarkedPlayed = remember(playedEpisodeIds, originalSong.id) {
+        originalSong.id in playedEpisodeIds
+    }
+    val podcastShowId = remember(originalSong) {
+        originalSong.album?.id?.takeIf { it.startsWith("MPSP") }
+    }
     val download by LocalDownloadUtil.current.getDownload(originalSong.id)
         .collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
@@ -562,6 +581,127 @@ fun SongMenu(
                         },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        item {
+            MenuSurfaceSection(modifier = Modifier.padding(vertical = 6.dp)) {
+                val podcastDivider = Modifier.padding(start = 56.dp)
+                Column {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(
+                                    if (isSavedForLater) R.string.remove_from_saved_episodes
+                                    else R.string.save_episode_for_later
+                                )
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(
+                                    if (isSavedForLater) R.drawable.bookmark_filled
+                                    else R.drawable.add_circle
+                                ),
+                                tint = if (isSavedForLater) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            val asEpisode = SongItem(
+                                id = song.id,
+                                title = song.song.title,
+                                artists = song.artists.map { Artist(name = it.name, id = it.id) },
+                                album = song.album?.let { Album(name = it.title, id = it.id) },
+                                duration = song.song.duration.takeIf { it > 0 },
+                                thumbnail = song.song.thumbnailUrl.orEmpty(),
+                                explicit = false,
+                                endpoint = WatchEndpoint(videoId = song.id),
+                                isEpisode = true,
+                            )
+                            val nowSaved = LocalPodcastStore.toggle(context, asEpisode)
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (nowSaved) R.string.episode_saved_toast
+                                    else R.string.episode_removed_toast
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                if (nowSaved) {
+                                    YouTube.addToPlaylist("SE", song.id)
+                                } else {
+                                    val setVid = YouTube.savedEpisodes().getOrNull()
+                                        ?.firstOrNull { it.id == song.id }?.setVideoId
+                                    if (!setVid.isNullOrBlank()) {
+                                        YouTube.removeFromPlaylist("SE", song.id, setVid)
+                                    }
+                                }
+                            }
+                            onDismiss()
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                    HorizontalDivider(
+                        modifier = podcastDivider,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                text = stringResource(
+                                    if (isMarkedPlayed) R.string.mark_as_unplayed
+                                    else R.string.mark_as_played
+                                )
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.check),
+                                tint = if (isMarkedPlayed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            val nowPlayed = LocalPodcastStore.togglePlayed(context, song.id)
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (nowPlayed) R.string.episode_marked_played
+                                    else R.string.episode_marked_unplayed
+                                ),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            onDismiss()
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+                    if (podcastShowId != null) {
+                        HorizontalDivider(
+                            modifier = podcastDivider,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                        ListItem(
+                            headlineContent = { Text(text = stringResource(R.string.go_to_podcast)) },
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.mic),
+                                    contentDescription = null,
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                navController.navigate("online_playlist/$podcastShowId")
+                                onDismiss()
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
             }
         }
 

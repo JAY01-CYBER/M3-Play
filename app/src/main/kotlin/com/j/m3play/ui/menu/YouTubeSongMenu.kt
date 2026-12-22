@@ -121,6 +121,8 @@ fun YouTubeSongMenu(
     val syncUtils = LocalSyncUtils.current
     LaunchedEffect(Unit) { LocalPodcastStore.init(context) }
     val savedForLaterList by LocalPodcastStore.savedEpisodes.collectAsState()
+    val playedIds by LocalPodcastStore.playedEpisodeIds.collectAsState()
+    val isMarkedPlayed = remember(playedIds, song.id) { song.id in playedIds }
     val isSavedForLater = remember(savedForLaterList, song.id) {
         savedForLaterList.any { it.id == song.id }
     }
@@ -476,6 +478,37 @@ fun YouTubeSongMenu(
             )
         }
         item {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = stringResource(
+                            if (isMarkedPlayed) R.string.mark_as_unplayed
+                            else R.string.mark_as_played
+                        )
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.check),
+                        contentDescription = null,
+                        tint = if (isMarkedPlayed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                },
+                modifier = Modifier.clickable {
+                    val nowPlayed = LocalPodcastStore.togglePlayed(context, song.id)
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            if (nowPlayed) R.string.episode_marked_played
+                            else R.string.episode_marked_unplayed
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    onDismiss()
+                }
+            )
+        }
+        item {
             when (download?.state) {
                 Download.STATE_COMPLETED -> {
                     ListItem(
@@ -573,7 +606,7 @@ fun YouTubeSongMenu(
         if (podcastShowId != null) {
             item {
                 ListItem(
-                    headlineContent = { Text(text = stringResource(R.string.view_podcast)) },
+                    headlineContent = { Text(text = stringResource(R.string.go_to_podcast)) },
                     leadingContent = {
                         Icon(
                             painter = painterResource(R.drawable.mic),

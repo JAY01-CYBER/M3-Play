@@ -84,6 +84,7 @@ class OnlinePlaylistViewModel @Inject constructor(
     private val cleanPlaylistId = playlistId.removePrefix("VL")
     private val isSavedEpisodesList = cleanPlaylistId == "SE"
     private val isNewEpisodesList = cleanPlaylistId == "RDPN"
+    private val isRssShow = playlistId.startsWith("rss_")
 
     init {
         if (isSavedEpisodesList) {
@@ -158,6 +159,18 @@ class OnlinePlaylistViewModel @Inject constructor(
             }
 
             _error.value = null
+
+            if (isRssShow) {
+                val rssData = LocalPodcastStore.getRssShow(context, playlistId)
+                if (rssData != null) {
+                    playlist.value = rssData.first
+                    playlistSongs.value = rssData.second
+                } else {
+                    _error.value = "RSS podcast not found"
+                }
+                if (initial) _isLoading.value = false else _isRefreshing.value = false
+                return@launch
+            }
 
             YouTube
                 .playlist(playlistId)
