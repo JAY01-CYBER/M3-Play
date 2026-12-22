@@ -1173,7 +1173,7 @@ object HomeJsonParser {
                 val hdr = carousel["header"].asObj()?.get("musicCarouselShelfBasicHeaderRenderer").asObj()
                 val secTitle = hdr?.get("title").asObj().runText() ?: return@forEach
                 val items = carousel["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }.distinctBy { it.id }
-                val moreEp = hdr["moreContentButton"].asObj()
+                val moreEp = hdr?.get("moreContentButton").asObj()
                     ?.get("buttonRenderer").asObj()
                     ?.get("navigationEndpoint").asObj()
                     ?.get("browseEndpoint").asObj()?.toBrowseEndpoint()
