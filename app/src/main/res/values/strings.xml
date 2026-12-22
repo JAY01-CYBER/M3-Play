@@ -1083,4 +1083,20 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="episode_badge">EPISODE</string>
     <string name="label_podcast">Podcast</string>
     <string name="label_episode">Episode</string>
+    <string name="new_episodes">New Episodes</string>
+    <string name="episodes_for_later">Episodes for Later</string>
+    <string name="podcast_shows">Shows</string>
+    <string name="downloaded_episodes">Downloaded</string>
+    <string name="no_podcast_shows">No saved podcasts yet</string>
+    <string name="no_podcast_shows_desc">Follow podcasts on YouTube Music or bookmark shows to see them here</string>
+    <string name="no_episodes_yet">No episodes available</string>
+    <string name="no_episodes_yet_desc">Sign in with YouTube Music or follow podcasts to see new and saved episodes here</string>
+    <string name="no_downloaded_episodes">No downloaded episodes</string>
+    <string name="no_downloaded_episodes_desc">Download podcast episodes for offline listening</string>
+    <string name="sort_latest_first">Latest first</string>
+    <string name="sort_oldest_first">Oldest first</string>
+    <string name="podcast_badge">PODCAST</string>
+    <string name="album_badge">ALBUM</string>
+    <string name="saved_podcasts">Saved podcasts</string>
+    <string name="auto_playlist_podcast_subtitle">Podcast playlist</string>
 </resources>

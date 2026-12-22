@@ -537,7 +537,8 @@ private fun ArtistGlossyHeader(
                 // Glassy Pill
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = smartTextColor.copy(alpha = 0.15f),
+                    color = smartTextColor.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.24f)),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                         Icon(painterResource(R.drawable.music_note), contentDescription = null, modifier = Modifier.size(16.dp), tint = smartTextColor)

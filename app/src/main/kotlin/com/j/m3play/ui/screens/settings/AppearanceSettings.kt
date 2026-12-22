@@ -319,7 +319,7 @@ fun AppearanceSettings(
             onSelect = { onDefaultChipChange(it); showDefaultChipDialog = false },
             title = stringResource(R.string.default_lib_chips),
             current = defaultChip,
-            values = listOf(LibraryFilter.LIBRARY, LibraryFilter.PLAYLISTS, LibraryFilter.SONGS, LibraryFilter.ALBUMS, LibraryFilter.ARTISTS),
+            values = listOf(LibraryFilter.LIBRARY, LibraryFilter.PLAYLISTS, LibraryFilter.SONGS, LibraryFilter.ALBUMS, LibraryFilter.ARTISTS, LibraryFilter.PODCASTS),
             valueText = { it.name }
         )
     }

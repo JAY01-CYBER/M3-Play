@@ -5,6 +5,10 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import androidx.compose.foundation.BorderStroke
+import com.j.m3play.ui.component.PodcastEpisodeListRow
+import com.j.m3play.ui.utils.resize
+
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -211,11 +215,24 @@ fun OnlinePlaylistScreen(
 
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var reverseEpisodeOrder by rememberSaveable { mutableStateOf(false) }
 
-    val filteredSongs = remember(songs, query) {
-        if (query.text.isEmpty()) songs.mapIndexed { index, song -> index to song }
-        else songs.mapIndexed { index, song -> index to song }.filter { (_, song) ->
-            song.title.contains(query.text, ignoreCase = true) || song.artists.fastAny { it.name.contains(query.text, ignoreCase = true) }
+    val isPodcastOrEpisodes = remember(playlist, songs) {
+        val cleanId = playlist?.id?.removePrefix("VL").orEmpty()
+        playlist?.isPodcast == true ||
+            cleanId.startsWith("MPSP") ||
+            cleanId == "RDPN" ||
+            cleanId == "SE" ||
+            songs.any { it.isEpisode }
+    }
+
+    val filteredSongs = remember(songs, query, isPodcastOrEpisodes, reverseEpisodeOrder) {
+        val base = if (isPodcastOrEpisodes && reverseEpisodeOrder) songs.asReversed() else songs
+        if (query.text.isEmpty()) base.mapIndexed { index, song -> index to song }
+        else base.mapIndexed { index, song -> index to song }.filter { (_, song) ->
+            song.title.contains(query.text, ignoreCase = true) ||
+                song.artists.fastAny { it.name.contains(query.text, ignoreCase = true) } ||
+                song.episodeSubtitle?.contains(query.text, ignoreCase = true) == true
         }
     }
 
@@ -336,7 +353,10 @@ fun OnlinePlaylistScreen(
                                         smartIconColor = smartIconColor,
                                         hazeState = hazeState,
                                         onSearchClick = { isSearching = true },
-                                        onImageBitmapReady = { playlistArtworkBitmap = it }
+                                        onImageBitmapReady = { playlistArtworkBitmap = it },
+                                        isPodcastOrEpisodes = isPodcastOrEpisodes,
+                                        reverseEpisodeOrder = reverseEpisodeOrder,
+                                        onToggleSortOrder = { reverseEpisodeOrder = !reverseEpisodeOrder }
                                     )
                                 }
                             }
@@ -353,42 +373,68 @@ fun OnlinePlaylistScreen(
                         }
 
                         items(items = wrappedSongs, key = { it.item.second.id }) { song ->
-                            YouTubeListItem(
-                                item = song.item.second,
-                                viewCountText = viewCounts[song.item.second.id]?.let { formatCompactCount(it.toLong()) },
-                                isActive = mediaMetadata?.id == song.item.second.id,
-                                isPlaying = isPlaying,
-                                isSelected = song.isSelected && selection,
-                                trailingContent = {
-                                    IconButton(
-                                        onClick = {
-                                            menuState.show {
-                                                YouTubeSongMenu(song = song.item.second, navController = navController, onDismiss = menuState::dismiss)
-                                            }
-                                        },
-                                        onLongClick = {}
-                                    ) { Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor) }
-                                },
-                                modifier = Modifier
-                                    .combinedClickable(
-                                        enabled = !hideExplicit || !song.item.second.explicit,
-                                        onClick = {
-                                            if (!selection) {
-                                                if (song.item.second.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
-                                                else {
-                                                    currentPlaylist.id.let { pid -> playerConnection.service.getAutomix(playlistId = pid) }
-                                                    playerConnection.playQueue(YouTubeQueue(song.item.second.endpoint ?: WatchEndpoint(videoId = song.item.second.id), song.item.second.toMediaMetadata()))
+                            val track = song.item.second
+                            val onTrackClick: () -> Unit = {
+                                if (!selection) {
+                                    if (track.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
+                                    else {
+                                        if (!isPodcastOrEpisodes) {
+                                            currentPlaylist.id.let { pid -> playerConnection.service.getAutomix(playlistId = pid) }
+                                        }
+                                        playerConnection.playQueue(YouTubeQueue(track.endpoint ?: WatchEndpoint(videoId = track.id), track.toMediaMetadata()))
+                                    }
+                                } else song.isSelected = !song.isSelected
+                            }
+                            val onTrackLongClick: () -> Unit = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (!selection) selection = true
+                                wrappedSongs.forEach { it.isSelected = false }
+                                song.isSelected = true
+                            }
+                            if (isPodcastOrEpisodes || track.isEpisode) {
+                                PodcastEpisodeListRow(
+                                    episode = track,
+                                    isActive = mediaMetadata?.id == track.id,
+                                    isPlaying = isPlaying,
+                                    isSelected = song.isSelected && selection,
+                                    enabled = !hideExplicit || !track.explicit,
+                                    titleColor = smartTextColor,
+                                    subtitleColor = smartTextColor.copy(alpha = 0.72f),
+                                    iconTint = smartIconColor,
+                                    onClick = onTrackClick,
+                                    onLongClick = onTrackLongClick,
+                                    onMenuClick = {
+                                        menuState.show {
+                                            YouTubeSongMenu(song = track, navController = navController, onDismiss = menuState::dismiss)
+                                        }
+                                    },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            } else {
+                                YouTubeListItem(
+                                    item = track,
+                                    viewCountText = viewCounts[track.id]?.let { formatCompactCount(it.toLong()) },
+                                    isActive = mediaMetadata?.id == track.id,
+                                    isPlaying = isPlaying,
+                                    isSelected = song.isSelected && selection,
+                                    trailingContent = {
+                                        IconButton(
+                                            onClick = {
+                                                menuState.show {
+                                                    YouTubeSongMenu(song = track, navController = navController, onDismiss = menuState::dismiss)
                                                 }
-                                            } else song.isSelected = !song.isSelected
-                                        },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            if (!selection) selection = true
-                                            wrappedSongs.forEach { it.isSelected = false }
-                                            song.isSelected = true
-                                        },
-                                    ).animateItem(),
-                            )
+                                            },
+                                            onLongClick = {}
+                                        ) { Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor) }
+                                    },
+                                    modifier = Modifier
+                                        .combinedClickable(
+                                            enabled = !hideExplicit || !track.explicit,
+                                            onClick = onTrackClick,
+                                            onLongClick = onTrackLongClick,
+                                        ).animateItem(),
+                                )
+                            }
                         }
 
                         if (viewModel.continuation != null && songs.isNotEmpty() && isLoadingMore) {
@@ -569,6 +615,9 @@ private fun OnlinePlaylistGlossyHeader(
     hazeState: HazeState,
     onSearchClick: () -> Unit,
     onImageBitmapReady: (ImageBitmap) -> Unit,
+    isPodcastOrEpisodes: Boolean = false,
+    reverseEpisodeOrder: Boolean = false,
+    onToggleSortOrder: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -585,7 +634,7 @@ private fun OnlinePlaylistGlossyHeader(
         Box(modifier = Modifier.fillMaxWidth().height(screenHeight / 2)) {
             Box(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState, zIndex = -1f, key = "playlist-artwork")) {
                 AsyncImage(
-                    model = playlist.thumbnail,
+                    model = playlist.thumbnail?.resize(1000, 1000),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     onSuccess = { state ->
@@ -604,13 +653,45 @@ private fun OnlinePlaylistGlossyHeader(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(playlist.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = smartTextColor, maxLines = 2, textAlign = TextAlign.Center)
+                    if (isPodcastOrEpisodes) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = smartTextColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.24f)),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.mic),
+                                    contentDescription = null,
+                                    tint = smartTextColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.podcast_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = smartTextColor,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    Text(playlist.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = smartTextColor, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(playlist.author?.name ?: stringResource(R.string.app_name), style = MaterialTheme.typography.titleSmall, color = smartTextColor, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = playlist.author?.id != null) {
                         playlist.author?.id?.let { authorId -> navController.navigate("artist/$authorId") }
                     }.padding(horizontal = 8.dp, vertical = 4.dp))
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(stringResource(R.string.playlist_2026), style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                    Text(
+                        text = playlist.songCountText ?: if (isPodcastOrEpisodes) "${songs.size} episodes" else stringResource(R.string.playlist_2026),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = smartTextColor.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
 
@@ -674,8 +755,15 @@ private fun OnlinePlaylistGlossyHeader(
 
                 Box(
                     modifier = Modifier.height(48.dp).widthIn(min = 110.dp).clip(RoundedCornerShape(50)).background(smartTextColor).clickable {
-                        playlist.playEndpoint?.let { playerConnection.playQueue(YouTubeQueue(it)) } ?: run {
-                            songs.firstOrNull()?.let { firstSong -> playerConnection.playQueue(YouTubeQueue(firstSong.endpoint ?: WatchEndpoint(videoId = firstSong.id), firstSong.toMediaMetadata())) }
+                        val playList = if (isPodcastOrEpisodes && reverseEpisodeOrder) songs.asReversed() else songs
+                        if (isPodcastOrEpisodes) {
+                            playList.firstOrNull()?.let { firstEp ->
+                                playerConnection.playQueue(YouTubeQueue(firstEp.endpoint ?: WatchEndpoint(videoId = firstEp.id), firstEp.toMediaMetadata()))
+                            }
+                        } else {
+                            playlist.playEndpoint?.let { playerConnection.playQueue(YouTubeQueue(it)) } ?: run {
+                                playList.firstOrNull()?.let { firstSong -> playerConnection.playQueue(YouTubeQueue(firstSong.endpoint ?: WatchEndpoint(videoId = firstSong.id), firstSong.toMediaMetadata())) }
+                            }
                         }
                     }.padding(horizontal = 24.dp),
                     contentAlignment = Alignment.Center
@@ -709,7 +797,40 @@ private fun OnlinePlaylistGlossyHeader(
             val totalDuration = songs.sumOf { it.duration ?: 0 }
             val durationText = if (totalDuration > 0) makeTimeString(totalDuration * 1000L) else ""
             val trackCountText = playlist.songCountText ?: "${songs.size} tracks"
-            Text(if (durationText.isNotEmpty()) "$trackCountText • $durationText" else trackCountText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = smartTextColor)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (durationText.isNotEmpty()) "$trackCountText • $durationText" else trackCountText,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = smartTextColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isPodcastOrEpisodes && songs.size > 1) {
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = smartTextColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.24f)),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleSortOrder),
+                    ) {
+                        Text(
+                            text = stringResource(if (reverseEpisodeOrder) R.string.sort_oldest_first else R.string.sort_latest_first),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = smartTextColor,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
     }

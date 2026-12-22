@@ -8,6 +8,10 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import com.j.m3play.ui.screens.ExpressiveYouTubeCarousel
+import com.j.m3play.ui.utils.resize
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -433,34 +437,19 @@ fun AlbumScreen(
                             )
                         }
                         item(key = "other_versions_list") {
-                            LazyRow {
-                                items(
-                                    items = otherVersions.distinctBy { it.id },
-                                    key = { it.id },
-                                ) { item ->
-                                    YouTubeGridItem(
-                                        item = item,
-                                        isActive = mediaMetadata?.album?.id == item.id,
-                                        isPlaying = isPlaying,
-                                        coroutineScope = scope,
-                                        modifier = Modifier
-                                            .combinedClickable(
-                                                onClick = { navController.navigate("album/${item.id}") },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        YouTubeAlbumMenu(
-                                                            albumItem = item,
-                                                            navController = navController,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            )
-                                            .animateItem(),
-                                    )
-                                }
-                            }
+                            ExpressiveYouTubeCarousel(
+                                items = otherVersions.distinctBy { it.id },
+                                mediaMetadata = mediaMetadata,
+                                isPlaying = isPlaying,
+                                navController = navController,
+                                playerConnection = playerConnection,
+                                menuState = menuState,
+                                haptic = haptic,
+                                scope = scope,
+                                titleColor = smartTextColor,
+                                subtitleColor = smartTextColor.copy(alpha = 0.72f),
+                                modifier = Modifier.animateItem(),
+                            )
                         }
                     }
                 } else {
@@ -744,7 +733,7 @@ private fun AlbumGlossyHeader(
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(modifier = Modifier.fillMaxWidth().height(screenHeight / 2)) {
             Box(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState, zIndex = -1f, key = "playlist-artwork")) {
-                AsyncImage(model = albumWithSongs.album.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                AsyncImage(model = albumWithSongs.album.thumbnailUrl?.resize(1000, 1000), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 
                 Box(
                     modifier = Modifier.fillMaxWidth().height(screenHeight * 0.35f).align(Alignment.BottomCenter)
@@ -755,7 +744,32 @@ private fun AlbumGlossyHeader(
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(albumWithSongs.album.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = smartTextColor, maxLines = 2, textAlign = TextAlign.Center)
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = smartTextColor.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.24f)),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.album),
+                                contentDescription = null,
+                                tint = smartTextColor,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.album_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = smartTextColor,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(albumWithSongs.album.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = smartTextColor, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(4.dp))
                     
                     Row(verticalAlignment = Alignment.CenterVertically) {

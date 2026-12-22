@@ -81,7 +81,8 @@ fun LibraryScreen(navController: NavController) {
                     LibraryFilter.PLAYLISTS to R.string.filter_playlists to R.drawable.queue_music,
                     LibraryFilter.SONGS to R.string.filter_songs to R.drawable.music_note,
                     LibraryFilter.ARTISTS to R.string.filter_artists to R.drawable.person,
-                    LibraryFilter.ALBUMS to R.string.filter_albums to R.drawable.album
+                    LibraryFilter.ALBUMS to R.string.filter_albums to R.drawable.album,
+                    LibraryFilter.PODCASTS to R.string.filter_podcasts to R.drawable.mic
                 )
 
                 filters.forEach { (filterPair, iconRes) ->
@@ -161,6 +162,7 @@ fun LibraryScreen(navController: NavController) {
             LibraryFilter.SONGS -> LibrarySongsScreen(navController, filterContent)
             LibraryFilter.ALBUMS -> LibraryAlbumsScreen(navController, filterContent)
             LibraryFilter.ARTISTS -> LibraryArtistsScreen(navController, filterContent)
+            LibraryFilter.PODCASTS -> LibraryPodcastsScreen(navController, filterContent)
         }
     }
 }

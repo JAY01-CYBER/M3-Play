@@ -979,4 +979,229 @@ object HomeJsonParser {
         return deduped to (if (deduped.isEmpty()) null else nextCont)
     }
 
+
+    fun parseLibrary(rawJson: String, tabIndex: Int = 0): LibraryPage {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return LibraryPage(emptyList(), null)
+        val contents = root["contents"].asObj()
+        val tabs = contents?.get("singleColumnBrowseResultsRenderer").asObj()?.get("tabs").asArr()
+            ?: contents?.get("twoColumnBrowseResultsRenderer").asObj()?.get("tabs").asArr()
+        val tabObj = tabs?.getOrNull(tabIndex).asObj()?.get("tabRenderer").asObj()
+            ?: tabs?.firstOrNull().asObj()?.get("tabRenderer").asObj()
+        val sectionList = tabObj?.get("content").asObj()?.get("sectionListRenderer").asObj()
+            ?: findSectionList(root)
+            ?: return LibraryPage(emptyList(), null)
+
+        val items = mutableListOf<YTItem>()
+        var continuation: String? = null
+
+        fun collectLibraryObj(obj: JsonObject) {
+            val itemSec = obj["itemSectionRenderer"].asObj()
+            if (itemSec != null) {
+                itemSec["contents"].asArr()?.forEach { c -> c.asObj()?.let(::collectLibraryObj) }
+                return
+            }
+            val grid = obj["gridRenderer"].asObj()
+            if (grid != null) {
+                grid["items"].asArr()?.forEach { c -> c.asObj()?.let(::parseItem)?.let(items::add) }
+                if (continuation == null) continuation = extractContinuation(grid, root)
+                return
+            }
+            val shelf = obj["musicShelfRenderer"].asObj()
+                ?: obj["musicCarouselShelfRenderer"].asObj()
+                ?: obj["musicPlaylistShelfRenderer"].asObj()
+            if (shelf != null) {
+                shelf["contents"].asArr()?.forEach { c -> c.asObj()?.let(::parseItem)?.let(items::add) }
+                if (continuation == null) continuation = extractContinuation(shelf, root)
+                return
+            }
+            parseItem(obj)?.let(items::add)
+        }
+
+        sectionList["contents"].asArr()?.forEach { elem ->
+            elem.asObj()?.let(::collectLibraryObj)
+        }
+        if (continuation == null) {
+            continuation = extractContinuation(sectionList, root)
+        }
+        val deduped = items.distinctBy { it.id }
+        return LibraryPage(
+            items = deduped,
+            continuation = if (deduped.isEmpty()) null else continuation,
+        )
+    }
+
+    fun parseAlbumPage(browseId: String, rawJson: String): AlbumPage? {
+        val root = json.parseToJsonElement(rawJson).asObj() ?: return null
+        val contents = root["contents"].asObj()
+        val twoCol = contents?.get("twoColumnBrowseResultsRenderer").asObj()
+        val primarySectionList = twoCol?.get("tabs").asArr()?.firstOrNull().asObj()
+            ?.get("tabRenderer").asObj()
+            ?.get("content").asObj()
+            ?.get("sectionListRenderer").asObj()
+            ?: findSectionList(root)
+        val firstContent = primarySectionList?.get("contents").asArr()?.firstOrNull().asObj()
+        val header = firstContent?.get("musicResponsiveHeaderRenderer").asObj()
+            ?: firstContent?.get("musicDetailHeaderRenderer").asObj()
+            ?: root["header"].asObj()?.get("musicDetailHeaderRenderer").asObj()
+            ?: root["header"].asObj()?.get("musicResponsiveHeaderRenderer").asObj()
+            ?: return null
+
+        val albumTitle = header["title"].asObj().runText() ?: return null
+        val albumThumbnail = header.extractThumbnail() ?: return null
+        val strapRuns = header["straplineTextOne"].asObj()?.get("runs").asArr()
+            ?: header["subtitle"].asObj()?.get("runs").asArr()
+        val albumArtists = strapRuns?.mapNotNull { elem ->
+            val runObj = elem.asObj() ?: return@mapNotNull null
+            val text = runObj["text"].asStr()?.trim()?.takeIf { it.isNotBlank() && it != "•" && it != "·" && it != "," && it != "&" }
+                ?: return@mapNotNull null
+            val navId = runObj["navigationEndpoint"].asObj()?.get("browseEndpoint").asObj()?.get("browseId").asStr()
+            if (navId != null || strapRuns.size <= 3) Artist(name = text, id = navId) else null
+        }.orEmpty()
+        val albumYear = header["subtitle"].asObj()?.get("runs").asArr()
+            ?.mapNotNull { it.asObj()?.get("text").asStr()?.trim()?.toIntOrNull() }
+            ?.lastOrNull()
+        val canonicalUrl = root["microformat"].asObj()
+            ?.get("microformatDataRenderer").asObj()
+            ?.get("urlCanonical").asStr()
+        val playlistId = canonicalUrl?.substringAfterLast("list=", "")?.takeIf { it.isNotBlank() }
+            ?: canonicalUrl?.substringAfterLast("=", "")?.takeIf { it.startsWith("OLAK") || it.startsWith("PL") }
+            ?: header["buttons"].asArr().orEmpty().firstNotNullOfOrNull { btn ->
+                val b = btn.asObj() ?: return@firstNotNullOfOrNull null
+                b["musicPlayButtonRenderer"].asObj()
+                    ?.get("playNavigationEndpoint").asObj()
+                    ?.get("watchEndpoint").asObj()
+                    ?.get("playlistId").asStr()
+                    ?: b["musicPlayButtonRenderer"].asObj()
+                        ?.get("playNavigationEndpoint").asObj()
+                        ?.get("watchPlaylistEndpoint").asObj()
+                        ?.get("playlistId").asStr()
+            }
+            ?: ""
+
+        val albumItem = AlbumItem(
+            browseId = browseId,
+            playlistId = playlistId,
+            title = albumTitle,
+            artists = albumArtists.takeIf { it.isNotEmpty() },
+            year = albumYear,
+            thumbnail = albumThumbnail,
+            explicit = hasExplicitBadge(header["subtitleBadges"].asArr()),
+        )
+
+        val secondarySectionList = twoCol?.get("secondaryContents").asObj()?.get("sectionListRenderer").asObj()
+            ?: primarySectionList
+        val songs = mutableListOf<SongItem>()
+        val otherVersions = mutableListOf<AlbumItem>()
+
+        secondarySectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val shelf = obj["musicShelfRenderer"].asObj() ?: obj["musicPlaylistShelfRenderer"].asObj()
+            if (shelf != null) {
+                shelf["contents"].asArr()?.forEach { c ->
+                    val parsed = c.asObj()?.let(::parseItem)
+                    if (parsed is SongItem) {
+                        songs.add(
+                            parsed.copy(
+                                artists = parsed.artists.ifEmpty { albumArtists },
+                                album = parsed.album ?: Album(name = albumTitle, id = browseId),
+                                thumbnail = parsed.thumbnail.ifBlank { albumThumbnail },
+                            )
+                        )
+                    }
+                }
+            }
+            val carousel = obj["musicCarouselShelfRenderer"].asObj()
+            if (carousel != null) {
+                carousel["contents"].asArr()?.forEach { c ->
+                    val parsed = c.asObj()?.let(::parseItem)
+                    if (parsed is AlbumItem) otherVersions.add(parsed)
+                }
+            }
+        }
+
+        return AlbumPage(
+            album = albumItem,
+            songs = songs.distinctBy { it.id },
+            otherVersions = otherVersions.distinctBy { it.id },
+        )
+    }
+
+    fun parseArtistPage(browseId: String, rawJson: String): ArtistPage? {
+        val root = json.parseToJsonElement(rawJson).asObj() ?: return null
+        val headerContainer = root["header"].asObj()
+        val header = headerContainer?.get("musicImmersiveHeaderRenderer").asObj()
+            ?: headerContainer?.get("musicVisualHeaderRenderer").asObj()
+            ?: headerContainer?.get("musicHeaderRenderer").asObj()
+            ?: headerContainer?.get("musicDetailHeaderRenderer").asObj()
+            ?: return null
+
+        val title = header["title"].asObj().runText() ?: ""
+        val thumbnail = header.extractThumbnail()
+            ?: header["foregroundThumbnail"].asObj()?.get("musicThumbnailRenderer").asObj()
+                ?.get("thumbnail").asObj()?.get("thumbnails").asArr()?.lastOrNull().asObj()?.get("url").asStr()
+        val channelId = header["subscriptionButton"].asObj()
+            ?.get("subscribeButtonRenderer").asObj()
+            ?.get("channelId").asStr()
+        val shuffleEndpoint = header["playButton"].asObj()
+            ?.get("buttonRenderer").asObj()
+            ?.get("navigationEndpoint").asObj()
+            ?.get("watchEndpoint").asObj()?.toWatchEndpoint()
+        val radioEndpoint = header["startRadioButton"].asObj()
+            ?.get("buttonRenderer").asObj()
+            ?.get("navigationEndpoint").asObj()
+            ?.get("watchEndpoint").asObj()?.toWatchEndpoint()
+        val description = header["description"].asObj().runText()
+
+        val sectionList = findSectionList(root)
+        val sections = mutableListOf<ArtistSection>()
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val shelf = obj["musicShelfRenderer"].asObj()
+            if (shelf != null) {
+                val secTitle = shelf["title"].asObj().runText() ?: return@forEach
+                val items = shelf["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }.distinctBy { it.id }
+                val moreEp = shelf["bottomEndpoint"].asObj()?.get("browseEndpoint").asObj()?.toBrowseEndpoint()
+                if (items.isNotEmpty()) {
+                    sections.add(ArtistSection(title = secTitle, items = items, moreEndpoint = moreEp))
+                }
+                return@forEach
+            }
+            val carousel = obj["musicCarouselShelfRenderer"].asObj()
+            if (carousel != null) {
+                val hdr = carousel["header"].asObj()?.get("musicCarouselShelfBasicHeaderRenderer").asObj()
+                val secTitle = hdr?.get("title").asObj().runText() ?: return@forEach
+                val items = carousel["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }.distinctBy { it.id }
+                val moreEp = hdr["moreContentButton"].asObj()
+                    ?.get("buttonRenderer").asObj()
+                    ?.get("navigationEndpoint").asObj()
+                    ?.get("browseEndpoint").asObj()?.toBrowseEndpoint()
+                if (items.isNotEmpty()) {
+                    sections.add(ArtistSection(title = secTitle, items = items, moreEndpoint = moreEp))
+                }
+            }
+        }
+
+        val firstSongEndpoint = sections.firstOrNull()
+            ?.items
+            ?.filterIsInstance<SongItem>()
+            ?.firstOrNull()
+            ?.endpoint
+
+        return ArtistPage(
+            artist = ArtistItem(
+                id = browseId,
+                title = title,
+                thumbnail = thumbnail,
+                channelId = channelId,
+                playEndpoint = firstSongEndpoint,
+                shuffleEndpoint = shuffleEndpoint,
+                radioEndpoint = radioEndpoint,
+            ),
+            sections = sections,
+            description = description,
+        )
+    }
+
 }
