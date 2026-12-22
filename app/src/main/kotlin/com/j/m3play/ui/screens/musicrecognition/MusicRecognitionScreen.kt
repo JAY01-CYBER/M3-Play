@@ -16,15 +16,12 @@
  * ╰────────────────────────────────────────────╯
  */
 
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+
 package com.j.m3play.ui.screens.musicrecognition
 
-import com.j.m3play.ui.component.hazeTopBarGlass
-import com.j.m3play.ui.component.hazeGlassTopBarColors
-import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
-import com.j.m3play.ui.component.hazeTopBarSource
-import dev.chrisbanes.haze.rememberHazeState
-
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
@@ -53,8 +50,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,6 +59,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -71,42 +68,52 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Matrix
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -114,26 +121,71 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.graphics.shapes.Morph
+import androidx.graphics.shapes.RoundedPolygon
 import androidx.navigation.NavHostController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
 import com.j.m3play.shazamkit.Shazam
 import com.j.m3play.shazamkit.ShazamSignatureGenerator
 import com.j.m3play.shazamkit.models.RecognitionResult
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeTopBarSource
+import com.j.m3play.ui.utils.toPolygonShape
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 const val MusicRecognitionRoute = "music_recognition"
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val RecognitionPolygons: List<RoundedPolygon> = listOf(
+    MaterialShapes.SoftBurst,
+    MaterialShapes.Cookie9Sided,
+    MaterialShapes.Sunny,
+    MaterialShapes.Clover8Leaf,
+    MaterialShapes.Cookie12Sided,
+    MaterialShapes.Puffy,
+    MaterialShapes.Cookie7Sided,
+    MaterialShapes.Cookie6Sided,
+    MaterialShapes.Cookie4Sided,
+)
+
+private val RecognitionMorphs: List<Morph> = List(RecognitionPolygons.size) { index ->
+    Morph(
+        RecognitionPolygons[index],
+        RecognitionPolygons[(index + 1) % RecognitionPolygons.size],
+    )
+}
+
+private data class SoundWaveRipple(
+    var age: Float = 0f,
+    val maxAge: Float,
+    val morphIndex: Int,
+    val morphProgress: Float,
+    val startRotation: Float,
+    val spinRate: Float,
+    val strength: Float,
+    val useTertiary: Boolean,
+)
+
 @Composable
 fun MusicRecognitionScreen(
     navController: NavHostController,
@@ -144,71 +196,84 @@ fun MusicRecognitionScreen(
 
     var state by remember { mutableStateOf<MusicRecognitionState>(MusicRecognitionState.Ready) }
     var recognitionJob by remember { mutableStateOf<Job?>(null) }
+    val audioLevelFlow = remember { MutableStateFlow(0f) }
 
-    val strings =
-        remember {
-            MusicRecognitionStrings(
-                signatureFailed = context.getString(R.string.music_recognition_signature_failed),
-                noMatchFallback = context.getString(R.string.music_recognition_no_match),
-                recognitionFailedFallback = context.getString(R.string.music_recognition_recognition_failed),
-            )
+    val strings = remember {
+        MusicRecognitionStrings(
+            signatureFailed = context.getString(R.string.music_recognition_signature_failed),
+            noMatchFallback = context.getString(R.string.music_recognition_no_match),
+            recognitionFailedFallback = context.getString(R.string.music_recognition_recognition_failed),
+        )
+    }
+
+    fun launchRecognition() {
+        recognitionJob?.cancel()
+        audioLevelFlow.value = 0f
+        recognitionJob = scope.launch {
+            try {
+                runRecognitionFlow(
+                    strings = strings,
+                    onState = { state = it },
+                    onAudioLevel = { level -> audioLevelFlow.value = level },
+                    onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
+                )
+            } finally {
+                audioLevelFlow.value = 0f
+            }
         }
+    }
 
     val requestPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                recognitionJob?.cancel()
-                recognitionJob =
-                    scope.launch {
-                        runRecognitionFlow(
-                            strings = strings,
-                            onState = { state = it },
-                            onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                            onSearch = { query -> navController.navigate("search/${Uri.encode(query)}") },
-                        )
-                    }
+                launchRecognition()
             } else {
                 state = MusicRecognitionState.PermissionRequired
             }
         }
 
     fun startOrRequestPermission() {
-        val permission =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
+        val permission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
         if (permission) {
-            recognitionJob?.cancel()
-            recognitionJob =
-                scope.launch {
-                    runRecognitionFlow(
-                        strings = strings,
-                        onState = { state = it },
-                        onHaptic = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
-                        onSearch = { query -> navController.navigate("search/${Uri.encode(query)}") },
-                    )
-                }
+            launchRecognition()
         } else {
             requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 
+    fun stopListening() {
+        recognitionJob?.cancel()
+        recognitionJob = null
+        audioLevelFlow.value = 0f
+        state = MusicRecognitionState.Ready
+    }
+
     DisposableEffect(Unit) {
-        onDispose { recognitionJob?.cancel() }
+        onDispose {
+            recognitionJob?.cancel()
+            audioLevelFlow.value = 0f
+        }
     }
 
     val topBarHazeState = rememberHazeState()
+    val playerBottomInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
     Scaffold(
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text(stringResource(R.string.music_recognition)) },
+                title = {
+                    Text(
+                        text = stringResource(R.string.music_recognition),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
                 navigationIcon = {
                     Surface(
-                        modifier =
-                            Modifier
-                                .padding(horizontal = 8.dp)
-                                .size(40.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 8.dp)
+                            .size(40.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         onClick = navController::navigateUp,
@@ -221,7 +286,7 @@ fun MusicRecognitionScreen(
                         }
                     }
                 },
-                colors = hazeGlassTopBarColors()
+                colors = hazeGlassTopBarColors(),
             )
         },
         containerColor = Color.Transparent,
@@ -229,56 +294,63 @@ fun MusicRecognitionScreen(
     ) { padding ->
         val primary = MaterialTheme.colorScheme.primary
         val tertiary = MaterialTheme.colorScheme.tertiary
-        val gradient =
-            remember(primary, tertiary) {
-                listOf(
-                    primary.copy(alpha = 0.35f),
-                    tertiary.copy(alpha = 0.18f),
-                    Color.Transparent,
-                )
-            }
+        val isListening = state is MusicRecognitionState.Listening
+        val isProcessing = state is MusicRecognitionState.Processing
+        val isBusy = isListening || isProcessing
 
-        val infinite = rememberInfiniteTransition(label = "")
+        val ambientAlpha by animateFloatAsState(
+            targetValue = when {
+                isListening -> 0.42f
+                isProcessing -> 0.34f
+                else -> 0.24f
+            },
+            animationSpec = tween(450),
+            label = "ambientAlpha",
+        )
+
+        val infinite = rememberInfiniteTransition(label = "bgDrift")
         val drift by infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(9000, easing = LinearEasing), RepeatMode.Reverse),
-            label = "",
+            animationSpec = infiniteRepeatable(tween(8000, easing = LinearEasing), RepeatMode.Reverse),
+            label = "driftVal",
         )
 
         Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = gradient,
-                            center = Offset(0.5f + 0.15f * drift, 0.25f + 0.12f * (1f - drift)),
-                            radius = 1100f,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            primary.copy(alpha = ambientAlpha),
+                            tertiary.copy(alpha = ambientAlpha * 0.52f),
+                            Color.Transparent,
                         ),
-                    )
-                    .padding(padding)
-                    .statusBarsPadding(),
+                        center = Offset(0.5f + 0.14f * drift, 0.30f + 0.10f * (1f - drift)),
+                        radius = 1150f,
+                    ),
+                )
+                .padding(padding)
+                .statusBarsPadding(),
         ) {
             val scrollState = rememberScrollState()
             Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .hazeTopBarSource(topBarHazeState)
-                        .verticalScroll(scrollState)
-                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .hazeTopBarSource(topBarHazeState)
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 AnimatedContent(
                     targetState = state,
                     transitionSpec = {
-                        (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.98f))
-                            .togetherWith(fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 1.02f))
+                        (fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.96f))
+                            .togetherWith(fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 1.03f))
                     },
-                    label = "",
+                    label = "headerAnim",
                 ) { target ->
                     when (target) {
                         is MusicRecognitionState.Success -> {
@@ -289,33 +361,42 @@ fun MusicRecognitionScreen(
                             )
                         }
                         else -> {
-                            IdleHeader()
+                            IdleHeader(
+                                isListening = target is MusicRecognitionState.Listening,
+                                isProcessing = target is MusicRecognitionState.Processing,
+                            )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                val isListening = state is MusicRecognitionState.Listening
-                val isProcessing = state is MusicRecognitionState.Processing
-                val isBusy = isListening || isProcessing
+                val successCover = (state as? MusicRecognitionState.Success)?.result?.let {
+                    it.coverArtHqUrl ?: it.coverArtUrl
+                }
 
-                ListeningOrb(
-                    modifier = Modifier.size(260.dp),
-                    isActive = isListening,
+                ExpressiveRecognitionVisualizer(
+                    modifier = Modifier.size(310.dp),
+                    isListening = isListening,
                     isProcessing = isProcessing,
+                    successCoverUrl = successCover,
+                    audioLevelFlow = audioLevelFlow,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        startOrRequestPermission()
+                        if (isListening) {
+                            stopListening()
+                        } else if (!isProcessing) {
+                            startOrRequestPermission()
+                        }
                     },
                 )
 
-                Spacer(modifier = Modifier.height(26.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 AnimatedContent(
                     targetState = state,
-                    transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(120))) },
-                    label = "",
+                    transitionSpec = { fadeIn(tween(200)).togetherWith(fadeOut(tween(120))) },
+                    label = "statusAnim",
                 ) { target ->
                     when (target) {
                         MusicRecognitionState.Ready -> {
@@ -325,19 +406,22 @@ fun MusicRecognitionScreen(
                             )
                         }
                         MusicRecognitionState.Listening -> {
-                            StatusPill(
+                            ListeningLivePill(
                                 label = stringResource(R.string.music_recognition_listening),
-                                iconRes = R.drawable.listening,
+                                audioLevelFlow = audioLevelFlow,
                             )
                         }
                         MusicRecognitionState.Processing -> {
                             StatusPill(
                                 label = stringResource(R.string.music_recognition_processing),
                                 iconRes = R.drawable.cached,
+                                showSpinner = true,
                             )
                         }
                         MusicRecognitionState.PermissionRequired -> {
-                            PermissionCard(onAllow = { requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) })
+                            PermissionCard(
+                                onAllow = { requestPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            )
                         }
                         is MusicRecognitionState.NoMatch -> {
                             FailureCard(
@@ -372,8 +456,8 @@ fun MusicRecognitionScreen(
 
                 AnimatedVisibility(
                     visible = state is MusicRecognitionState.Success,
-                    enter = fadeIn(tween(220)),
-                    exit = fadeOut(tween(160)),
+                    enter = fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.97f),
+                    exit = fadeOut(tween(150)),
                 ) {
                     val result = (state as? MusicRecognitionState.Success)?.result
                     if (result != null) {
@@ -381,19 +465,7 @@ fun MusicRecognitionScreen(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    if (isBusy) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(playerBottomInset + 24.dp))
             }
         }
     }
@@ -418,41 +490,43 @@ private data class MusicRecognitionStrings(
 private suspend fun runRecognitionFlow(
     strings: MusicRecognitionStrings,
     onState: (MusicRecognitionState) -> Unit,
+    onAudioLevel: (Float) -> Unit,
     onHaptic: () -> Unit,
-    onSearch: (String) -> Unit,
 ) {
     onHaptic()
     onState(MusicRecognitionState.Listening)
 
-    val samples =
-        withContext(Dispatchers.IO) {
-            recordMicPcm16Mono(
-                sampleRateHz = 16000,
-                recordMs = 4200L,
-            ).first
-        }
+    val samples = withContext(Dispatchers.IO) {
+        recordMicPcm16Mono(
+            sampleRateHz = 16000,
+            recordMs = 4600L,
+            onAudioLevel = onAudioLevel,
+        ).first
+    }
 
+    onAudioLevel(0f)
     onState(MusicRecognitionState.Processing)
 
-    val signature =
-        withContext(Dispatchers.Default) {
-            ShazamSignatureGenerator().apply {
-                feedPcm16Mono(samples)
-            }.nextSignatureOrNull()
-        }
+    val signature = withContext(Dispatchers.Default) {
+        ShazamSignatureGenerator().apply {
+            feedPcm16Mono(samples)
+        }.nextSignatureOrNull()
+    }
 
     if (signature == null) {
         onState(MusicRecognitionState.Error(strings.signatureFailed))
         return
     }
 
-    val result =
-        withContext(Dispatchers.IO) {
-            Shazam.recognize(signature.uri, signature.sampleDurationMs)
-        }
+    val result = withContext(Dispatchers.IO) {
+        Shazam.recognize(signature.uri, signature.sampleDurationMs)
+    }
 
     result.fold(
-        onSuccess = { onState(MusicRecognitionState.Success(it)) },
+        onSuccess = {
+            onHaptic()
+            onState(MusicRecognitionState.Success(it))
+        },
         onFailure = { e ->
             val msg = e.message?.trim().orEmpty()
             when {
@@ -466,44 +540,55 @@ private suspend fun runRecognitionFlow(
 }
 
 private fun buildMetadata(result: RecognitionResult): String {
-    val pieces =
-        listOfNotNull(
-            result.album?.takeIf { it.isNotBlank() },
-            result.genre?.takeIf { it.isNotBlank() },
-            result.releaseDate?.takeIf { it.isNotBlank() },
-        )
+    val pieces = listOfNotNull(
+        result.album?.takeIf { it.isNotBlank() },
+        result.genre?.takeIf { it.isNotBlank() },
+        result.releaseDate?.takeIf { it.isNotBlank() },
+    )
     return pieces.joinToString(" • ")
 }
 
+@SuppressLint("MissingPermission")
 private suspend fun recordMicPcm16Mono(
     sampleRateHz: Int,
     recordMs: Long,
+    onAudioLevel: (Float) -> Unit,
 ): Pair<ShortArray, Int> = withContext(Dispatchers.IO) {
     val channel = AudioFormat.CHANNEL_IN_MONO
     val encoding = AudioFormat.ENCODING_PCM_16BIT
     val minBuffer = AudioRecord.getMinBufferSize(sampleRateHz, channel, encoding).coerceAtLeast(4096)
-    val record =
-        AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            sampleRateHz,
-            channel,
-            encoding,
-            minBuffer,
-        )
+    val record = AudioRecord(
+        MediaRecorder.AudioSource.MIC,
+        sampleRateHz,
+        channel,
+        encoding,
+        minBuffer,
+    )
 
     val totalSamples = ((recordMs / 1000.0) * sampleRateHz).toInt().coerceAtLeast(sampleRateHz)
     val output = ShortArray(totalSamples)
-    val buffer = ShortArray(minBuffer / 2)
+    val chunkSize = 512 // ~32ms at 16kHz for responsive live sound waves
+    val buffer = ShortArray(chunkSize)
 
     try {
         record.startRecording()
 
         var written = 0
         while (written < output.size && isActive) {
-            val read = record.read(buffer, 0, minOf(buffer.size, output.size - written))
+            val toRead = minOf(buffer.size, output.size - written)
+            val read = record.read(buffer, 0, toRead)
             if (read > 0) {
                 System.arraycopy(buffer, 0, output, written, read)
                 written += read
+
+                var sumSq = 0.0
+                for (i in 0 until read) {
+                    val sample = buffer[i].toDouble() / 32768.0
+                    sumSq += sample * sample
+                }
+                val rms = sqrt(sumSq / read).toFloat()
+                val normalized = ((rms - 0.005f) / 0.20f).coerceIn(0f, 1f)
+                onAudioLevel(sqrt(normalized))
             }
         }
 
@@ -513,25 +598,443 @@ private suspend fun recordMicPcm16Mono(
             output.copyOf(written) to sampleRateHz
         }
     } finally {
+        onAudioLevel(0f)
         runCatching { record.stop() }
         runCatching { record.release() }
     }
 }
 
+private fun buildCenteredPolygonPath(
+    sourcePath: Path,
+    center: Offset,
+    diameter: Float,
+): Path {
+    val bounds = sourcePath.getBounds()
+    val out = Path().apply { addPath(sourcePath) }
+    if (bounds.width > 0f && bounds.height > 0f && diameter > 0f) {
+        val scale = diameter / maxOf(bounds.width, bounds.height)
+        out.translate(-bounds.center)
+        out.transform(Matrix().apply { scale(scale, scale) })
+        out.translate(center)
+    }
+    return out
+}
+
 @Composable
-private fun IdleHeader() {
+private fun ExpressiveRecognitionVisualizer(
+    modifier: Modifier,
+    isListening: Boolean,
+    isProcessing: Boolean,
+    successCoverUrl: String?,
+    audioLevelFlow: StateFlow<Float>,
+    onClick: () -> Unit,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val surfaceHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
+
+    var rotationDeg by remember { mutableFloatStateOf(0f) }
+    var morphIndex by remember { mutableIntStateOf(0) }
+    var morphProgress by remember { mutableFloatStateOf(0f) }
+    var smoothedLevel by remember { mutableFloatStateOf(0f) }
+    var elapsedSec by remember { mutableFloatStateOf(0f) }
+    var frameTick by remember { mutableLongStateOf(0L) }
+    val ripples = remember { mutableListOf<SoundWaveRipple>() }
+
+    LaunchedEffect(isListening, isProcessing) {
+        var lastNanos = 0L
+        var rippleCooldown = 0f
+        var toggleColor = false
+
+        while (isActive) {
+            withFrameNanos { now ->
+                if (lastNanos == 0L) {
+                    lastNanos = now
+                    return@withFrameNanos
+                }
+                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = now
+                elapsedSec += dt
+
+                val targetLevel = if (isListening) audioLevelFlow.value else 0f
+                val blend = if (targetLevel > smoothedLevel) 0.30f else 0.10f
+                smoothedLevel += (targetLevel - smoothedLevel) * blend
+
+                // Rotation: reacts dramatically to live voice/music while listening
+                val spinSpeed = when {
+                    isListening -> 20f + smoothedLevel * 135f
+                    isProcessing -> 82f
+                    else -> 8f
+                }
+                rotationDeg = (rotationDeg + dt * spinSpeed) % 360f
+
+                // Shape morphing through all Material 3 Expressive shapes
+                val morphSpeed = when {
+                    isListening -> 0.42f + smoothedLevel * 0.95f
+                    isProcessing -> 0.85f
+                    else -> 0.16f
+                }
+                morphProgress += dt * morphSpeed
+                if (morphProgress >= 1f) {
+                    morphProgress -= 1f
+                    morphIndex = (morphIndex + 1) % RecognitionMorphs.size
+                }
+
+                // Spawn expanding expressive sound-wave ripples (tarange)
+                rippleCooldown -= dt
+                if (isListening) {
+                    val soundActive = smoothedLevel > 0.08f
+                    val interval = if (soundActive) {
+                        (0.46f - smoothedLevel * 0.28f).coerceAtLeast(0.16f)
+                    } else {
+                        0.92f
+                    }
+                    if (rippleCooldown <= 0f) {
+                        rippleCooldown = interval
+                        toggleColor = !toggleColor
+                        ripples.add(
+                            SoundWaveRipple(
+                                age = 0f,
+                                maxAge = if (soundActive) 1.25f else 1.55f,
+                                morphIndex = morphIndex,
+                                morphProgress = morphProgress,
+                                startRotation = rotationDeg,
+                                spinRate = if (toggleColor) 18f else -14f,
+                                strength = (0.28f + smoothedLevel * 0.95f).coerceIn(0.28f, 1.2f),
+                                useTertiary = toggleColor,
+                            ),
+                        )
+                        if (ripples.size > 10) ripples.removeAt(0)
+                    }
+                } else if (isProcessing && rippleCooldown <= 0f) {
+                    rippleCooldown = 0.65f
+                    toggleColor = !toggleColor
+                    ripples.add(
+                        SoundWaveRipple(
+                            age = 0f,
+                            maxAge = 1.35f,
+                            morphIndex = morphIndex,
+                            morphProgress = morphProgress,
+                            startRotation = rotationDeg,
+                            spinRate = 24f,
+                            strength = 0.45f,
+                            useTertiary = true,
+                        ),
+                    )
+                    if (ripples.size > 8) ripples.removeAt(0)
+                }
+
+                // Advance & prune active wave ripples
+                var i = ripples.size - 1
+                while (i >= 0) {
+                    val r = ripples[i]
+                    r.age += dt
+                    if (r.age >= r.maxAge) {
+                        ripples.removeAt(i)
+                    }
+                    i--
+                }
+
+                frameTick = now
+            }
+        }
+    }
+
+    val coreScale by animateFloatAsState(
+        targetValue = when {
+            isListening -> 1.0f + smoothedLevel * 0.14f
+            isProcessing -> 0.97f
+            else -> 1f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "coreScale",
+    )
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val activeAccent = if (isProcessing) tertiary else primary
+
+    Box(
+        modifier = modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Tie DrawScope to live 60/120fps frame ticker
+            @Suppress("UNUSED_VARIABLE")
+            val tick = frameTick
+
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val maxDim = size.minDimension
+            val baseDiameter = maxDim * 0.56f * coreScale
+
+            // 1. Soft reactive ambient halo behind the expressive shape
+            val haloRadius = (baseDiameter * 0.72f) + (smoothedLevel * maxDim * 0.14f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        activeAccent.copy(alpha = if (isListening) 0.26f + smoothedLevel * 0.20f else 0.16f),
+                        tertiary.copy(alpha = if (isListening) 0.12f + smoothedLevel * 0.10f else 0.06f),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = haloRadius,
+                ),
+                radius = haloRadius,
+                center = center,
+            )
+
+            // 2. Expanding shaped sound-waves (tarange) radiating out of the polygon
+            for (ripple in ripples) {
+                val p = (ripple.age / ripple.maxAge).coerceIn(0f, 1f)
+                val eased = 1f - (1f - p).pow(2.1f)
+                val rippleDiameter = baseDiameter * (0.94f + eased * (0.78f + ripple.strength * 0.30f))
+                val rippleAlpha = ((1f - p).pow(1.45f) * (0.58f * ripple.strength)).coerceIn(0f, 0.78f)
+                val rippleColor = if (ripple.useTertiary) tertiary else primary
+                val rippleRawPath = RecognitionMorphs[ripple.morphIndex].toPath(ripple.morphProgress)
+                val ripplePath = buildCenteredPolygonPath(rippleRawPath, center, rippleDiameter)
+                val rippleRot = ripple.startRotation + ripple.age * ripple.spinRate
+
+                rotate(degrees = rippleRot, pivot = center) {
+                    // Soft glow wave
+                    drawPath(
+                        path = ripplePath,
+                        color = rippleColor.copy(alpha = rippleAlpha * 0.26f),
+                        style = Stroke(width = (12.dp.toPx() * (1f - p * 0.5f)).coerceAtLeast(2f)),
+                    )
+                    // Crisp wave outline
+                    drawPath(
+                        path = ripplePath,
+                        color = rippleColor.copy(alpha = rippleAlpha),
+                        style = Stroke(width = (3.dp.toPx() * (0.7f + ripple.strength * 0.6f) * (1f - p * 0.45f)).coerceAtLeast(1.2f)),
+                    )
+                }
+            }
+
+            // 3. Live radial sound-wave rays around perimeter when listening
+            if (isListening || isProcessing) {
+                val barCount = 36
+                val innerR = baseDiameter * 0.55f
+                val maxBarLen = maxDim * (if (isListening) (0.045f + smoothedLevel * 0.13f) else 0.045f)
+                for (i in 0 until barCount) {
+                    val angleRad = ((i.toFloat() / barCount) * 2f * PI).toFloat() + (rotationDeg * PI.toFloat() / 180f)
+                    val harmonic = (
+                        sin(elapsedSec * 7.5f + i * 0.72f) * 0.55f +
+                            cos(elapsedSec * 5.2f - i * 1.15f) * 0.45f
+                        ) * 0.5f + 0.5f
+                    val barLen = maxBarLen * (0.28f + 0.72f * harmonic)
+                    val start = Offset(
+                        x = center.x + cos(angleRad) * innerR,
+                        y = center.y + sin(angleRad) * innerR,
+                    )
+                    val end = Offset(
+                        x = center.x + cos(angleRad) * (innerR + barLen),
+                        y = center.y + sin(angleRad) * (innerR + barLen),
+                    )
+                    drawLine(
+                        color = (if (i % 2 == 0) primary else tertiary).copy(
+                            alpha = if (isListening) (0.22f + smoothedLevel * 0.52f) else 0.25f,
+                        ),
+                        start = start,
+                        end = end,
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            // 4. Secondary counter-rotating layered expressive silhouette for rich M3 depth
+            val backMorphIdx = (morphIndex + 3) % RecognitionMorphs.size
+            val backPath = buildCenteredPolygonPath(
+                sourcePath = RecognitionMorphs[backMorphIdx].toPath(morphProgress),
+                center = center,
+                diameter = baseDiameter * (1.07f + smoothedLevel * 0.06f),
+            )
+            rotate(degrees = -rotationDeg * 0.55f, pivot = center) {
+                drawPath(
+                    path = backPath,
+                    color = primaryContainer.copy(alpha = if (isListening) 0.55f else 0.36f),
+                )
+            }
+
+            // 5. Primary rotating & morphing Expressive Shape
+            val mainRawPath = RecognitionMorphs[morphIndex].toPath(morphProgress)
+            val mainPath = buildCenteredPolygonPath(mainRawPath, center, baseDiameter)
+            rotate(degrees = rotationDeg, pivot = center) {
+                drawPath(
+                    path = mainPath,
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            activeAccent.copy(alpha = if (isListening) 0.42f + smoothedLevel * 0.22f else 0.30f),
+                            primaryContainer.copy(alpha = 0.88f),
+                            surfaceHigh.copy(alpha = 0.96f),
+                        ),
+                        center = center,
+                        radius = baseDiameter * 0.62f,
+                    ),
+                )
+                drawPath(
+                    path = mainPath,
+                    color = activeAccent.copy(alpha = if (isListening) 0.55f else 0.28f),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
+        }
+
+        // Center content: Album Art inside Expressive Shape on Success, or reactive Mic/Listening/Sync icon
+        if (!successCoverUrl.isNullOrBlank() && !isListening && !isProcessing) {
+            val coverShape = MaterialShapes.Cookie9Sided.toPolygonShape()
+            Box(
+                modifier = Modifier
+                    .size(164.dp)
+                    .graphicsLayer {
+                        val breathe = 1f + sin(elapsedSec * 2.0f) * 0.015f
+                        scaleX = breathe
+                        scaleY = breathe
+                    }
+                    .clip(coverShape)
+                    .background(surfaceHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(successCoverUrl)
+                        .allowHardware(false)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else {
+            val iconRes = when {
+                isProcessing -> R.drawable.cached
+                isListening -> R.drawable.listening
+                else -> R.drawable.mic
+            }
+            val iconScale = 1f + smoothedLevel * 0.18f
+            val iconSpin = if (isProcessing) -rotationDeg * 1.4f else 0f
+
+            Surface(
+                shape = CircleShape,
+                color = activeAccent.copy(alpha = if (isListening) 0.18f else 0.12f),
+                modifier = Modifier
+                    .size(76.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    },
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = onPrimaryContainer,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .graphicsLayer { rotationZ = iconSpin },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListeningLivePill(
+    label: String,
+    audioLevelFlow: StateFlow<Float>,
+) {
+    var phase by remember { mutableFloatStateOf(0f) }
+    var level by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (isActive) {
+            withFrameNanos { now ->
+                if (last == 0L) {
+                    last = now
+                    return@withFrameNanos
+                }
+                val dt = ((now - last) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                last = now
+                phase += dt * 9f
+                val target = audioLevelFlow.value
+                level += (target - level) * 0.25f
+            }
+        }
+    }
+
+    val barColor = MaterialTheme.colorScheme.primary
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        tonalElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Canvas(modifier = Modifier.size(width = 24.dp, height = 16.dp)) {
+                val bars = 4
+                val gap = size.width / bars
+                val barW = gap * 0.55f
+                for (i in 0 until bars) {
+                    val wave = (sin(phase + i * 1.25f) * 0.5f + 0.5f)
+                    val h = size.height * (0.28f + (0.22f + level * 0.50f) * wave).coerceIn(0.22f, 1f)
+                    val x = i * gap + gap * 0.5f
+                    drawLine(
+                        color = barColor,
+                        start = Offset(x, (size.height - h) / 2f),
+                        end = Offset(x, (size.height + h) / 2f),
+                        strokeWidth = barW,
+                        cap = StrokeCap.Round,
+                    )
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun IdleHeader(
+    isListening: Boolean,
+    isProcessing: Boolean,
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            text = stringResource(R.string.music_recognition),
+            text = when {
+                isListening -> stringResource(R.string.music_recognition_listening)
+                isProcessing -> stringResource(R.string.music_recognition_processing)
+                else -> stringResource(R.string.music_recognition)
+            },
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = stringResource(R.string.music_recognition_tap_to_listen),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -546,7 +1049,9 @@ private fun ResultHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -555,122 +1060,22 @@ private fun ResultHeader(
             text = subtitle,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (metadata.isNotBlank()) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             StatusPill(label = metadata, iconRes = R.drawable.info)
         }
     }
 }
 
 @Composable
-private fun ListeningOrb(
-    modifier: Modifier,
-    isActive: Boolean,
-    isProcessing: Boolean,
-    onClick: () -> Unit,
-) {
-    val infinite = rememberInfiniteTransition(label = "")
-    val ringProgress by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(animation = tween(1700, easing = LinearEasing)),
-        label = "",
-    )
-    val ringProgress2 by infinite.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(animation = tween(2100, easing = LinearEasing)),
-        label = "",
-    )
-
-    val orbScale by animateFloatAsState(
-        targetValue = if (isActive) 1.03f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "",
-    )
-
-    val baseColor =
-        if (isProcessing) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-
-    val container =
-        Brush.radialGradient(
-            colors =
-                listOf(
-                    baseColor.copy(alpha = 0.42f),
-                    baseColor.copy(alpha = 0.16f),
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
-                ),
-        )
-
-    Box(
-        modifier =
-            modifier
-                .scale(orbScale)
-                .clip(CircleShape)
-                .background(container)
-                .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val r = size.minDimension / 2f
-            val center = Offset(size.width / 2f, size.height / 2f)
-
-            if (isActive) {
-                drawRing(center, r, ringProgress, baseColor)
-                drawRing(center, r, ringProgress2, baseColor.copy(alpha = 0.85f))
-            }
-
-            val glow = baseColor.copy(alpha = if (isActive) 0.22f else 0.12f)
-            drawCircle(glow, radius = r * 0.88f, center = center)
-            drawCircle(Color.Black.copy(alpha = 0.06f), radius = r * 0.78f, center = center)
-        }
-
-        val icon =
-            when {
-                isProcessing -> R.drawable.cached
-                isActive -> R.drawable.listening
-                else -> R.drawable.mic
-            }
-
-        val iconAlpha by animateFloatAsState(
-            targetValue = if (isProcessing) 0.9f else 1f,
-            animationSpec = tween(180),
-            label = "",
-        )
-
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            modifier = Modifier.size(54.dp).alpha(iconAlpha),
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRing(
-    center: Offset,
-    baseRadius: Float,
-    progress: Float,
-    color: Color,
-) {
-    val p = progress.coerceIn(0f, 1f)
-    val radius = baseRadius * (0.62f + 0.55f * p)
-    val alpha = (1f - p) * 0.55f
-    drawCircle(
-        color = color.copy(alpha = alpha),
-        radius = radius,
-        center = center,
-        style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round),
-    )
-}
-
-@Composable
 private fun StatusPill(
     label: String,
     iconRes: Int,
+    showSpinner: Boolean = false,
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
@@ -678,15 +1083,22 @@ private fun StatusPill(
         tonalElevation = 2.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (showSpinner) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = label,
@@ -704,12 +1116,12 @@ private fun PermissionCard(
     onAllow: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Text(
                 text = stringResource(R.string.music_recognition_permission_title),
                 style = MaterialTheme.typography.titleMedium,
@@ -740,12 +1152,12 @@ private fun FailureCard(
     onAction: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 3.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.padding(20.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -784,17 +1196,16 @@ private fun SuccessActions(
         ) {
             FilledTonalButton(
                 onClick = onListenAgain,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 50.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.replay),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.music_recognition_listen_again),
                     maxLines = 1,
@@ -805,22 +1216,20 @@ private fun SuccessActions(
 
             Button(
                 onClick = onSearch,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 50.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.search),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.search),
                     maxLines = 1,
@@ -837,7 +1246,9 @@ private fun SuccessActions(
                         Intent(Intent.ACTION_VIEW, Uri.parse(result.shazamUrl)),
                     )
                 },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.arrow_forward),
@@ -875,25 +1286,19 @@ private fun ResultCard(
 
             val primary = MaterialTheme.colorScheme.primary
             val tertiary = MaterialTheme.colorScheme.tertiary
-            val heroColors =
-                remember(primary, tertiary) {
-                    listOf(
-                        primary.copy(alpha = 0.28f),
-                        tertiary.copy(alpha = 0.18f),
-                        Color.Transparent,
-                    )
-                }
+            val heroColors = remember(primary, tertiary) {
+                listOf(
+                    primary.copy(alpha = 0.24f),
+                    tertiary.copy(alpha = 0.14f),
+                    Color.Transparent,
+                )
+            }
 
             BoxWithConstraints(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = heroColors,
-                            ),
-                        )
-                        .padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(colors = heroColors))
+                    .padding(16.dp),
             ) {
                 val isCompact = maxWidth < 380.dp
 
@@ -902,7 +1307,7 @@ private fun ResultCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CoverArt(
                                 coverUrl = cover,
-                                modifier = Modifier.size(88.dp),
+                                modifier = Modifier.size(84.dp),
                             )
 
                             Spacer(modifier = Modifier.width(14.dp))
@@ -943,7 +1348,9 @@ private fun ResultCard(
                                         Intent(Intent.ACTION_VIEW, Uri.parse(result.shazamUrl)),
                                     )
                                 },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 44.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.link),
@@ -964,7 +1371,7 @@ private fun ResultCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CoverArt(
                             coverUrl = cover,
-                            modifier = Modifier.size(96.dp),
+                            modifier = Modifier.size(92.dp),
                         )
 
                         Spacer(modifier = Modifier.width(14.dp))
@@ -1015,73 +1422,79 @@ private fun ResultCard(
                 }
             }
 
-            Divider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            val lyrics = result.lyrics?.takeIf { it.isNotEmpty() }?.take(6)?.joinToString("
+")
+            val label = result.label?.takeIf { it.isNotBlank() }
 
-            Column(modifier = Modifier.padding(16.dp)) {
-                val lyrics = result.lyrics?.takeIf { it.isNotEmpty() }?.take(6)?.joinToString("\n")
-                if (!lyrics.isNullOrBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.lyrics),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.music_recognition_lyrics_preview),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+            if (!lyrics.isNullOrBlank() || label != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
-                        Text(
-                            text = lyrics,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(14.dp),
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                val label = result.label?.takeIf { it.isNotBlank() }
-                if (label != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    if (!lyrics.isNullOrBlank()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.info),
+                                painter = painterResource(R.drawable.lyrics),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = stringResource(R.string.music_recognition_lyrics_preview),
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Text(
+                                text = lyrics,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(14.dp),
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (label != null) {
+                        if (!lyrics.isNullOrBlank()) Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.info),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
@@ -1098,17 +1511,16 @@ private fun CoverArt(
     val context = LocalContext.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialShapes.Cookie9Sided.toPolygonShape(),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 2.dp,
     ) {
         if (!coverUrl.isNullOrBlank()) {
             AsyncImage(
-                model =
-                    ImageRequest.Builder(context)
-                        .data(coverUrl)
-                        .allowHardware(false)
-                        .build(),
+                model = ImageRequest.Builder(context)
+                    .data(coverUrl)
+                    .allowHardware(false)
+                    .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -1134,15 +1546,14 @@ private fun FlowChips(
     releaseDate: String?,
     isrc: String?,
 ) {
-    val items =
-        remember(album, genre, releaseDate, isrc) {
-            buildList {
-                album?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.album, it)) }
-                genre?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.info, it)) }
-                releaseDate?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.calendar_today, it)) }
-                isrc?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.link, it)) }
-            }
+    val items = remember(album, genre, releaseDate, isrc) {
+        buildList {
+            album?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.album, it)) }
+            genre?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.info, it)) }
+            releaseDate?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.calendar_today, it)) }
+            isrc?.takeIf { it.isNotBlank() }?.let { add(ChipData(R.drawable.link, it)) }
         }
+    }
 
     if (items.isEmpty()) return
 
@@ -1172,12 +1583,11 @@ private fun FlowChips(
                         modifier = Modifier.size(18.dp),
                     )
                 },
-                colors =
-                    AssistChipDefaults.assistChipColors(
-                        containerColor = containerColor,
-                        labelColor = labelColor,
-                        leadingIconContentColor = labelColor,
-                    ),
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = containerColor,
+                    labelColor = labelColor,
+                    leadingIconContentColor = labelColor,
+                ),
                 border = null,
             )
         }
