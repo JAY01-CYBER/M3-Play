@@ -189,7 +189,7 @@ object LocalPodcastStore {
                         "description", "itunes:summary" -> if (!inItem && showDesc.isBlank()) {
                             showDesc = runCatching { parser.nextText() }.getOrDefault("")
                                 .replace(Regex("<[^>]*>"), " ")
-                                .replace(Regex("\s+"), " ")
+                                .replace(Regex("""\s+"""), " ")
                                 .trim()
                                 .take(280)
                         }
