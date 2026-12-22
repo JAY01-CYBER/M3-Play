@@ -1422,8 +1422,7 @@ private fun ResultCard(
                 }
             }
 
-            val lyrics = result.lyrics?.takeIf { it.isNotEmpty() }?.take(6)?.joinToString("
-")
+            val lyrics = result.lyrics?.takeIf { it.isNotEmpty() }?.take(6)?.joinToString("\n")
             val label = result.label?.takeIf { it.isNotBlank() }
 
             if (!lyrics.isNullOrBlank() || label != null) {
