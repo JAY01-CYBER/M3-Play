@@ -1136,4 +1136,5 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="clear_recent_searches_confirm">Remove all items from your recent search history?</string>
     <string name="clear_all">Clear all</string>
     <string name="see_all">See all</string>
+    <string name="pause">Pause</string>
 </resources>
