@@ -20,6 +20,15 @@
 
 package com.j.m3play.ui.screens.musicrecognition
 
+import androidx.compose.runtime.collectAsState
+import com.j.m3play.LocalPlayerConnection
+import com.j.m3play.extensions.togglePlayPause
+import com.j.m3play.innertube.YouTube
+import com.j.m3play.innertube.models.SongItem
+import com.j.m3play.innertube.models.WatchEndpoint
+import com.j.m3play.models.toMediaMetadata
+import com.j.m3play.playback.queues.YouTubeQueue
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -197,6 +206,89 @@ fun MusicRecognitionScreen(
     var state by remember { mutableStateOf<MusicRecognitionState>(MusicRecognitionState.Ready) }
     var recognitionJob by remember { mutableStateOf<Job?>(null) }
     val audioLevelFlow = remember { MutableStateFlow(0f) }
+    val playerConnection = LocalPlayerConnection.current
+    val isPlayerPlaying = playerConnection?.isPlaying?.collectAsState()?.value ?: false
+    val currentMediaId = playerConnection?.mediaMetadata?.collectAsState()?.value?.id
+
+    var matchedSong by remember { mutableStateOf<SongItem?>(null) }
+    var isResolvingSong by remember { mutableStateOf(false) }
+    var autoPlayOnResolve by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state) {
+        val success = state as? MusicRecognitionState.Success
+        if (success == null) {
+            matchedSong = null
+            isResolvingSong = false
+            autoPlayOnResolve = false
+            return@LaunchedEffect
+        }
+        matchedSong = null
+        isResolvingSong = true
+        val query = "${success.result.title} ${success.result.artist}".trim()
+        val found = withContext(Dispatchers.IO) {
+            resolveYouTubeSong(query, success.result.title, success.result.artist)
+        }
+        matchedSong = found
+        isResolvingSong = false
+        if (autoPlayOnResolve) {
+            autoPlayOnResolve = false
+            if (found != null && playerConnection != null) {
+                playerConnection.playQueue(
+                    YouTubeQueue(
+                        found.endpoint ?: WatchEndpoint(videoId = found.id),
+                        found.toMediaMetadata(),
+                    ),
+                )
+            } else {
+                navController.navigate("search/${Uri.encode(query)}")
+            }
+        }
+    }
+
+    fun playRecognizedSong(result: RecognitionResult) {
+        val conn = playerConnection
+        val query = "${result.title} ${result.artist}".trim()
+        if (conn == null) {
+            navController.navigate("search/${Uri.encode(query)}")
+            return
+        }
+        val ready = matchedSong
+        if (ready != null) {
+            if (currentMediaId == ready.id) {
+                conn.player.togglePlayPause()
+            } else {
+                conn.playQueue(
+                    YouTubeQueue(
+                        ready.endpoint ?: WatchEndpoint(videoId = ready.id),
+                        ready.toMediaMetadata(),
+                    ),
+                )
+            }
+            return
+        }
+        if (isResolvingSong) {
+            autoPlayOnResolve = true
+            return
+        }
+        scope.launch {
+            isResolvingSong = true
+            val found = withContext(Dispatchers.IO) {
+                resolveYouTubeSong(query, result.title, result.artist)
+            }
+            matchedSong = found
+            isResolvingSong = false
+            if (found != null) {
+                conn.playQueue(
+                    YouTubeQueue(
+                        found.endpoint ?: WatchEndpoint(videoId = found.id),
+                        found.toMediaMetadata(),
+                    ),
+                )
+            } else {
+                navController.navigate("search/${Uri.encode(query)}")
+            }
+        }
+    }
 
     val strings = remember {
         MusicRecognitionStrings(
@@ -371,22 +463,26 @@ fun MusicRecognitionScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                val successCover = (state as? MusicRecognitionState.Success)?.result?.let {
-                    it.coverArtHqUrl ?: it.coverArtUrl
-                }
+                val successResult = (state as? MusicRecognitionState.Success)?.result
+                val successCover = successResult?.let { it.coverArtHqUrl ?: it.coverArtUrl }
+                val isCurrentRecognizedPlaying =
+                    matchedSong != null && currentMediaId == matchedSong?.id && isPlayerPlaying
 
                 ExpressiveRecognitionVisualizer(
                     modifier = Modifier.size(310.dp),
                     isListening = isListening,
                     isProcessing = isProcessing,
                     successCoverUrl = successCover,
+                    isRecognizedPlaying = isCurrentRecognizedPlaying,
+                    isResolvingPlayback = isResolvingSong && autoPlayOnResolve,
                     audioLevelFlow = audioLevelFlow,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (isListening) {
-                            stopListening()
-                        } else if (!isProcessing) {
-                            startOrRequestPermission()
+                        when {
+                            isListening -> stopListening()
+                            isProcessing -> Unit
+                            successResult != null -> playRecognizedSong(successResult)
+                            else -> startOrRequestPermission()
                         }
                     },
                 )
@@ -442,6 +538,12 @@ fun MusicRecognitionScreen(
                         is MusicRecognitionState.Success -> {
                             SuccessActions(
                                 result = target.result,
+                                isPlayingSong = matchedSong != null && currentMediaId == matchedSong?.id && isPlayerPlaying,
+                                isLoadingSong = isResolvingSong && autoPlayOnResolve,
+                                onPlay = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    playRecognizedSong(target.result)
+                                },
                                 onSearch = {
                                     val query = "${target.result.title} ${target.result.artist}".trim()
                                     navController.navigate("search/${Uri.encode(query)}")
@@ -539,6 +641,48 @@ private suspend fun runRecognitionFlow(
     )
 }
 
+private suspend fun resolveYouTubeSong(
+    query: String,
+    title: String,
+    artist: String,
+): SongItem? {
+    if (query.isBlank()) return null
+    val titleLow = title.trim().lowercase()
+    val artistTokens = artist
+        .lowercase()
+        .split(",", "&", "feat.", "ft.", "x")
+        .map { it.trim() }
+        .filter { it.length >= 2 }
+
+    fun pickBest(items: List<SongItem>): SongItem? {
+        if (items.isEmpty()) return null
+        return items.take(6).maxByOrNull { item ->
+            var score = 0
+            val t = item.title.lowercase()
+            val a = item.artists.joinToString(" ") { it.name }.lowercase()
+            if (t == titleLow) score += 6
+            else if (titleLow.isNotBlank() && (t.contains(titleLow) || titleLow.contains(t))) score += 3
+            if (artistTokens.any { token -> a.contains(token) || t.contains(token) }) score += 3
+            if (item.duration != null && item.duration!! > 30) score += 1
+            score
+        } ?: items.first()
+    }
+
+    val songs = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
+        .getOrNull()
+        ?.items
+        ?.filterIsInstance<SongItem>()
+        .orEmpty()
+    pickBest(songs)?.let { return it }
+
+    val videos = YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO)
+        .getOrNull()
+        ?.items
+        ?.filterIsInstance<SongItem>()
+        .orEmpty()
+    return pickBest(videos)
+}
+
 private fun buildMetadata(result: RecognitionResult): String {
     val pieces = listOfNotNull(
         result.album?.takeIf { it.isNotBlank() },
@@ -626,6 +770,8 @@ private fun ExpressiveRecognitionVisualizer(
     isListening: Boolean,
     isProcessing: Boolean,
     successCoverUrl: String?,
+    isRecognizedPlaying: Boolean,
+    isResolvingPlayback: Boolean,
     audioLevelFlow: StateFlow<Float>,
     onClick: () -> Unit,
 ) {
@@ -912,6 +1058,29 @@ private fun ExpressiveRecognitionVisualizer(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.90f),
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.size(54.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        if (isResolvingPlayback) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(if (isRecognizedPlaying) R.drawable.pause else R.drawable.play),
+                                contentDescription = stringResource(if (isRecognizedPlaying) R.string.play else R.string.play),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                }
             }
         } else {
             val iconRes = when {
@@ -1182,6 +1351,9 @@ private fun FailureCard(
 @Composable
 private fun SuccessActions(
     result: RecognitionResult,
+    isPlayingSong: Boolean,
+    isLoadingSong: Boolean,
+    onPlay: () -> Unit,
     onSearch: () -> Unit,
     onListenAgain: () -> Unit,
 ) {
@@ -1190,6 +1362,42 @@ private fun SuccessActions(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Button(
+            onClick = onPlay,
+            enabled = !isLoadingSong,
+            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        ) {
+            if (isLoadingSong) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Icon(
+                    painter = painterResource(if (isPlayingSong) R.drawable.pause else R.drawable.play),
+                    contentDescription = null,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(if (isPlayingSong) R.string.play else R.string.play),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1198,7 +1406,7 @@ private fun SuccessActions(
                 onClick = onListenAgain,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 50.dp),
+                    .heightIn(min = 48.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.replay),
@@ -1214,15 +1422,11 @@ private fun SuccessActions(
                 )
             }
 
-            Button(
+            FilledTonalButton(
                 onClick = onSearch,
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(min = 50.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+                    .heightIn(min = 48.dp),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.search),
