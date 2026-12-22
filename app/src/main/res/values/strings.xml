@@ -1130,4 +1130,10 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="no_podcast_channels_desc">Channels from your saved podcasts will appear here</string>
     <string name="podcast_saved_toast">Saved to Podcasts</string>
     <string name="podcast_removed_toast">Removed from Podcasts</string>
+    <string name="from_recent_searches">From recent searches</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="clear_recent_searches_title">Clear recent searches?</string>
+    <string name="clear_recent_searches_confirm">Remove all items from your recent search history?</string>
+    <string name="clear_all">Clear all</string>
+    <string name="see_all">See all</string>
 </resources>

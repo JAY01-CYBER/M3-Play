@@ -181,17 +181,8 @@ object YouTube {
     }
 
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> = runCatching {
-        val response = innerTube.getSearchSuggestions(WEB_REMIX, query).body<GetSearchSuggestionsResponse>()
-        SearchSuggestions(
-            queries = response.contents?.getOrNull(0)?.searchSuggestionsSectionRenderer?.contents?.mapNotNull { content ->
-                content.searchSuggestionRenderer?.suggestion?.runs?.joinToString(separator = "") { it.text }
-            }.orEmpty(),
-            recommendedItems = response.contents?.getOrNull(1)?.searchSuggestionsSectionRenderer?.contents?.mapNotNull {
-                it.musicResponsiveListItemRenderer?.let { renderer ->
-                    SearchSuggestionPage.fromMusicResponsiveListItemRenderer(renderer)
-                }
-            }.orEmpty()
-        )
+        val raw = innerTube.getSearchSuggestions(WEB_REMIX, query).bodyAsText()
+        HomeJsonParser.parseSearchSuggestions(raw)
     }
 
     // --- METROLIST FIX: Group items manually if title is missing ---
@@ -283,7 +274,7 @@ object YouTube {
     }
 
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatching {
-        // Match Metrolist: guest catalog search avoids signed-in omission of original studio recordings
+        // guest catalog search avoids signed-in omission of original studio recordings
         val raw = runCatching {
             innerTube.search(WEB_REMIX, query = query, setLogin = false).bodyAsText()
         }.getOrElse {
@@ -293,17 +284,27 @@ object YouTube {
     }
 
     suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> = runCatching {
-        val preferGuest = filter == SearchFilter.FILTER_SONG
-        val raw = if (preferGuest) {
-            runCatching {
-                innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = false).bodyAsText()
-            }.getOrElse {
-                innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = useLoginForBrowse).bodyAsText()
-            }
-        } else {
-            innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = useLoginForBrowse).bodyAsText()
+        val preferGuest = filter == SearchFilter.FILTER_SONG ||
+            filter == SearchFilter.FILTER_COMMUNITY_PLAYLIST ||
+            filter == SearchFilter.FILTER_FEATURED_PLAYLIST
+        val primaryLogin = if (preferGuest) false else useLoginForBrowse
+        val fallbackLogin = !primaryLogin
+
+        val primary = runCatching {
+            val raw = innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = primaryLogin).bodyAsText()
+            HomeJsonParser.parseSearchResult(raw)
+        }.getOrNull()
+
+        if (primary != null && primary.items.isNotEmpty()) {
+            return@runCatching primary
         }
-        HomeJsonParser.parseSearchResult(raw)
+
+        val fallback = runCatching {
+            val raw = innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = fallbackLogin).bodyAsText()
+            HomeJsonParser.parseSearchResult(raw)
+        }.getOrNull()
+
+        fallback ?: primary ?: SearchResult(emptyList(), null)
     }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatching {

@@ -15,6 +15,8 @@
 
 package com.j.m3play.innertube.pages
 
+import com.j.m3play.innertube.models.SearchSuggestions
+
 import com.j.m3play.innertube.utils.parseTime
 
 import kotlinx.serialization.json.intOrNull
@@ -942,6 +944,34 @@ object HomeJsonParser {
         return null
     }
 
+    fun parseSearchSuggestions(rawJson: String): SearchSuggestions {
+        val root = runCatching { json.parseToJsonElement(rawJson).asObj() }.getOrNull()
+            ?: return SearchSuggestions(emptyList(), emptyList())
+        val queries = mutableListOf<String>()
+        val recommended = mutableListOf<YTItem>()
+
+        root["contents"].asArr()?.forEach { sectionElem ->
+            val section = sectionElem.asObj()?.get("searchSuggestionsSectionRenderer").asObj() ?: return@forEach
+            section["contents"].asArr()?.forEach { contentElem ->
+                val contentObj = contentElem.asObj() ?: return@forEach
+                val suggestionText = contentObj["searchSuggestionRenderer"].asObj()
+                    ?.get("suggestion").asObj().runText()
+                    ?: contentObj["historySuggestionRenderer"].asObj()
+                        ?.get("suggestion").asObj().runText()
+                if (!suggestionText.isNullOrBlank()) {
+                    queries.add(suggestionText.trim())
+                } else {
+                    parseItem(contentObj)?.let { recommended.add(it) }
+                }
+            }
+        }
+
+        return SearchSuggestions(
+            queries = queries.distinct(),
+            recommendedItems = recommended.distinctBy { it.id },
+        )
+    }
+
     fun parseSearchResult(rawJson: String): SearchResult {
         val root = json.parseToJsonElement(rawJson).asObj()
             ?: return SearchResult(emptyList(), null)
@@ -949,6 +979,7 @@ object HomeJsonParser {
         var continuation: String? = null
 
         val contShelf = root["continuationContents"].asObj()?.get("musicShelfContinuation").asObj()
+            ?: root["continuationContents"].asObj()?.get("musicPlaylistShelfContinuation").asObj()
         if (contShelf != null) {
             contShelf["contents"].asArr()?.forEach { elem ->
                 elem.asObj()?.let(::parseItem)?.let { items.add(it) }
@@ -970,6 +1001,7 @@ object HomeJsonParser {
                 return
             }
             val shelf = obj["musicShelfRenderer"].asObj()
+                ?: obj["musicPlaylistShelfRenderer"].asObj()
                 ?: obj["musicCarouselShelfRenderer"].asObj()
                 ?: obj["gridRenderer"].asObj()
             if (shelf != null) {
@@ -989,6 +1021,26 @@ object HomeJsonParser {
             if (continuation == null) {
                 continuation = extractContinuation(sectionList, root)
             }
+        }
+
+        if (items.isEmpty()) {
+            fun collectNested(element: JsonElement) {
+                when (element) {
+                    is JsonObject -> {
+                        if (element.containsKey("musicResponsiveListItemRenderer") ||
+                            element.containsKey("musicTwoRowItemRenderer") ||
+                            element.containsKey("musicMultiRowListItemRenderer")
+                        ) {
+                            parseItem(element)?.let { items.add(it) }
+                        } else {
+                            element.values.forEach(::collectNested)
+                        }
+                    }
+                    is JsonArray -> element.forEach(::collectNested)
+                    else -> Unit
+                }
+            }
+            collectNested(root)
         }
 
         val deduped = items.distinctBy { it.id }
