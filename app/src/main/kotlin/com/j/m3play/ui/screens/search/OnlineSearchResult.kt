@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens.search
 
+import android.net.Uri
+
 import com.j.m3play.innertube.YouTube.SearchFilter.Companion.FILTER_PODCAST
 import com.j.m3play.innertube.YouTube.SearchFilter.Companion.FILTER_EPISODE
 
@@ -170,7 +172,7 @@ fun OnlineSearchResult(
                         when (item) {
                             is SongItem -> {
                                 if (item.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
-                                else playerConnection.playQueue(YouTubeQueue(WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
+                                else playerConnection.playQueue(YouTubeQueue(item.endpoint ?: WatchEndpoint(videoId = item.id), item.toMediaMetadata()))
                             }
                             is AlbumItem -> navController.navigate("album/${item.id}")
                             is ArtistItem -> navController.navigate("artist/${item.id}")
@@ -213,11 +215,51 @@ fun OnlineSearchResult(
                         }
                     }
 
+                    val targetFilter = when (summary.title.lowercase()) {
+                        "songs" -> FILTER_SONG
+                        "videos" -> FILTER_VIDEO
+                        "albums" -> FILTER_ALBUM
+                        "artists" -> FILTER_ARTIST
+                        "community playlists", "playlists" -> FILTER_COMMUNITY_PLAYLIST
+                        "featured playlists" -> FILTER_FEATURED_PLAYLIST
+                        "podcasts" -> FILTER_PODCAST
+                        "episodes" -> FILTER_EPISODE
+                        else -> null
+                    }
                     item {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (targetFilter != null) {
+                                        Modifier.clickable {
+                                            viewModel.filter.value = targetFilter
+                                            coroutineScope.launch { lazyListState.animateScrollToItem(0) }
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                        ) {
                             Box(modifier = Modifier.width(3.dp).height(18.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary))
                             Spacer(Modifier.width(10.dp))
-                            Text(text = summary.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                text = summary.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (targetFilter != null) {
+                                Icon(
+                                    painter = painterResource(R.drawable.arrow_forward),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
 
@@ -227,10 +269,49 @@ fun OnlineSearchResult(
                             PremiumTopResultCard(
                                 item = topItem,
                                 pureBlack = pureBlack,
+                                onCardClick = {
+                                    when (topItem) {
+                                        is SongItem -> {
+                                            if (topItem.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
+                                            else playerConnection.playQueue(YouTubeQueue(topItem.endpoint ?: WatchEndpoint(videoId = topItem.id), topItem.toMediaMetadata()))
+                                        }
+                                        is AlbumItem -> navController.navigate("album/${topItem.id}")
+                                        is ArtistItem -> navController.navigate("artist/${topItem.id}")
+                                        is PlaylistItem -> navController.navigate("online_playlist/${topItem.id}")
+                                    }
+                                },
                                 onPlayClick = {
-                                    if (topItem is SongItem) {
-                                        if (topItem.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
-                                        else playerConnection.playQueue(YouTubeQueue(WatchEndpoint(videoId = topItem.id), topItem.toMediaMetadata()))
+                                    when (topItem) {
+                                        is SongItem -> {
+                                            if (topItem.id == mediaMetadata?.id) playerConnection.player.togglePlayPause()
+                                            else playerConnection.playQueue(YouTubeQueue(topItem.endpoint ?: WatchEndpoint(videoId = topItem.id), topItem.toMediaMetadata()))
+                                        }
+                                        is ArtistItem -> {
+                                            val ep = topItem.shuffleEndpoint ?: topItem.radioEndpoint
+                                            if (ep != null) playerConnection.playQueue(YouTubeQueue(ep))
+                                            else navController.navigate("artist/${topItem.id}")
+                                        }
+                                        is AlbumItem -> {
+                                            if (topItem.playlistId.isNotBlank()) playerConnection.playQueue(YouTubeQueue(WatchEndpoint(playlistId = topItem.playlistId)))
+                                            else navController.navigate("album/${topItem.id}")
+                                        }
+                                        is PlaylistItem -> {
+                                            val ep = topItem.playEndpoint
+                                            if (ep != null && !topItem.isPodcast) playerConnection.playQueue(YouTubeQueue(ep))
+                                            else navController.navigate("online_playlist/${topItem.id}")
+                                        }
+                                    }
+                                },
+                                onSecondaryClick = {
+                                    when (topItem) {
+                                        is SongItem -> playerConnection.playQueue(YouTubeQueue.radio(topItem.toMediaMetadata()))
+                                        is ArtistItem -> {
+                                            val ep = topItem.radioEndpoint ?: topItem.shuffleEndpoint
+                                            if (ep != null) playerConnection.playQueue(YouTubeQueue(ep))
+                                            else navController.navigate("artist/${topItem.id}")
+                                        }
+                                        is AlbumItem -> navController.navigate("album/${topItem.id}")
+                                        is PlaylistItem -> navController.navigate("online_playlist/${topItem.id}")
                                     }
                                 },
                                 onMenuClick = {
@@ -278,10 +359,28 @@ fun OnlineSearchResult(
             }
 
             if (searchFilter == null && searchSummary == null || searchFilter != null && itemsPage == null) {
-                item { 
-                    Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        LottieLoadingAnimation() 
-                    } 
+                item {
+                    val err = viewModel.errorMessage
+                    if (err != null && !viewModel.isLoading) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FilledTonalButton(onClick = { viewModel.retry() }) {
+                                Text(stringResource(R.string.retry))
+                            }
+                        }
+                    } else {
+                        Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
+                            LottieLoadingAnimation()
+                        }
+                    }
                 }
             }
         }
@@ -319,14 +418,7 @@ fun OnlineSearchResult(
                     .background(if (pureBlack) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) else MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.CenterStart
             ) {
-                val queryText = remember {
-                    val rawQuery = navController.currentBackStackEntry?.arguments?.getString("query") ?: ""
-                    try {
-                        java.net.URLDecoder.decode(rawQuery, "UTF-8")
-                    } catch (e: Exception) {
-                        rawQuery
-                    }
-                }
+                val queryText = viewModel.query
                 
                 var textFieldValue by remember(queryText) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(queryText)) }
 
@@ -356,7 +448,7 @@ fun OnlineSearchResult(
                                     focusManager.clearFocus()
                                     if (textFieldValue.text.isNotEmpty() && textFieldValue.text != queryText) {
                                         navController.popBackStack()
-                                        navController.navigate("search/${java.net.URLEncoder.encode(textFieldValue.text, "UTF-8")}")
+                                        navController.navigate("search/${Uri.encode(textFieldValue.text.trim())}")
                                     }
                                 }
                             ),
@@ -518,7 +610,9 @@ fun OnlineSearchResult(
 fun PremiumTopResultCard(
     item: YTItem,
     pureBlack: Boolean,
+    onCardClick: () -> Unit,
     onPlayClick: () -> Unit,
+    onSecondaryClick: () -> Unit,
     onMenuClick: () -> Unit
 ) {
     val subtitleText = when (item) {
@@ -530,7 +624,7 @@ fun PremiumTopResultCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onCardClick),
         colors = CardDefaults.cardColors(
             containerColor = if (pureBlack) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceVariant
         ),
@@ -573,14 +667,24 @@ fun PremiumTopResultCard(
                 
                 Spacer(modifier = Modifier.width(16.dp))
                 
-                Row(
-                    modifier = Modifier.weight(1f).clickable { /* Save Logic */ }.padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                FilledTonalButton(
+                    onClick = onSecondaryClick,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(50),
                 ) {
-                    Icon(imageVector = Icons.Rounded.Add, contentDescription = "Save", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+                    val isAudioTarget = item is SongItem || item is ArtistItem
+                    Icon(
+                        painter = painterResource(if (isAudioTarget) R.drawable.radio else R.drawable.arrow_forward),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.save), fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        text = if (isAudioTarget) stringResource(R.string.start_radio) else stringResource(R.string.more_from_youtube).substringBefore(" "),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

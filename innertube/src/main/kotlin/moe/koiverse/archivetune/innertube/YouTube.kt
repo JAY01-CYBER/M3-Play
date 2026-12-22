@@ -283,17 +283,35 @@ object YouTube {
     }
 
     suspend fun searchSummary(query: String): Result<SearchSummaryPage> = runCatching {
-        val raw = innerTube.search(WEB_REMIX, query).bodyAsText()
+        // Match Metrolist: guest catalog search avoids signed-in omission of original studio recordings
+        val raw = runCatching {
+            innerTube.search(WEB_REMIX, query = query, setLogin = false).bodyAsText()
+        }.getOrElse {
+            innerTube.search(WEB_REMIX, query = query, setLogin = useLoginForBrowse).bodyAsText()
+        }
         HomeJsonParser.parseSearchSummary(raw)
     }
 
     suspend fun search(query: String, filter: SearchFilter): Result<SearchResult> = runCatching {
-        val raw = innerTube.search(WEB_REMIX, query, filter.value).bodyAsText()
+        val preferGuest = filter == SearchFilter.FILTER_SONG
+        val raw = if (preferGuest) {
+            runCatching {
+                innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = false).bodyAsText()
+            }.getOrElse {
+                innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = useLoginForBrowse).bodyAsText()
+            }
+        } else {
+            innerTube.search(WEB_REMIX, query = query, params = filter.value, setLogin = useLoginForBrowse).bodyAsText()
+        }
         HomeJsonParser.parseSearchResult(raw)
     }
 
     suspend fun searchContinuation(continuation: String): Result<SearchResult> = runCatching {
-        val raw = innerTube.search(WEB_REMIX, continuation = continuation).bodyAsText()
+        val raw = runCatching {
+            innerTube.search(WEB_REMIX, continuation = continuation, setLogin = false).bodyAsText()
+        }.getOrElse {
+            innerTube.search(WEB_REMIX, continuation = continuation, setLogin = useLoginForBrowse).bodyAsText()
+        }
         HomeJsonParser.parseSearchResult(raw)
     }
 

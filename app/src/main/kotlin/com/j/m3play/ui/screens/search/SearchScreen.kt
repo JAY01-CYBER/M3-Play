@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens.search
 
+import android.net.Uri
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -192,7 +194,7 @@ fun SearchScreen(
         { searchQuery ->
             if (searchQuery.isNotEmpty()) {
                 focusManager.clearFocus()
-                navController.navigate("search/${URLEncoder.encode(searchQuery, "UTF-8")}")
+                navController.navigate("search/${Uri.encode(searchQuery.trim())}")
                 if (!pauseSearchHistory) {
                     coroutineScope.launch(Dispatchers.IO) {
                         database.query { insert(SearchHistory(query = searchQuery)) }

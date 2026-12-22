@@ -15,6 +15,8 @@
 
 package com.j.m3play.innertube.pages
 
+import com.j.m3play.innertube.utils.parseTime
+
 import kotlinx.serialization.json.intOrNull
 
 import com.j.m3play.innertube.models.Album
@@ -261,7 +263,7 @@ object HomeJsonParser {
         if (wrapper.containsKey("flexColumns") || wrapper.containsKey("playlistItemData")) {
             parseResponsive(wrapper)?.let { return it }
         }
-        if (wrapper.containsKey("title") && wrapper.containsKey("thumbnailRenderer")) {
+        if (wrapper.containsKey("title") && (wrapper.containsKey("thumbnailRenderer") || wrapper.containsKey("thumbnail"))) {
             parseTwoRow(wrapper)?.let { return it }
         }
         return null
@@ -377,6 +379,34 @@ object HomeJsonParser {
         )
     }
 
+    private fun extractDurationFromRuns(runs: JsonArray): Int? {
+        for (i in runs.size - 1 downTo 0) {
+            val t = runs[i].asObj()?.get("text").asStr()?.trim().orEmpty()
+            val sec = t.parseTime()
+            if (sec != null && sec > 0) return sec
+        }
+        return null
+    }
+
+    private fun extractYearFromRuns(runs: JsonArray): Int? {
+        for (i in runs.size - 1 downTo 0) {
+            val t = runs[i].asObj()?.get("text").asStr()?.trim().orEmpty()
+            if (t.matches(Regex("""^(19|20)\d{2}$"""))) return t.toIntOrNull()
+        }
+        return null
+    }
+
+    private fun extractCountTextFromRuns(runs: JsonArray): String? {
+        for (i in runs.size - 1 downTo 0) {
+            val t = runs[i].asObj()?.get("text").asStr()?.trim().orEmpty()
+            val low = t.lowercase()
+            if (low.contains("song") || low.contains("track") || low.contains("episode") || low.contains("view") || low.contains("play")) {
+                return t
+            }
+        }
+        return null
+    }
+
     private fun parseResponsive(item: JsonObject): YTItem? {
         val flexColumns = item["flexColumns"].asArr().orEmpty()
         val col0Runs = flexColumns.getOrNull(0).asObj()
@@ -394,12 +424,17 @@ object HomeJsonParser {
             ?.get("text").asObj()
             ?.get("runs").asArr()
             ?: JsonArray(emptyList())
+        val fixedRuns = item["fixedColumns"].asArr()?.firstOrNull().asObj()
+            ?.get("musicResponsiveListItemFixedColumnRenderer").asObj()
+            ?.get("text").asObj()
+            ?.get("runs").asArr()
+            ?: JsonArray(emptyList())
 
         val title = col0Runs.firstOrNull().asObj()?.get("text").asStr()
             ?: item["title"].asObj().runText()
             ?: return null
         val thumbnail = item.extractThumbnail() ?: return null
-        val explicit = hasExplicitBadge(item["badges"].asArr())
+        val explicit = hasExplicitBadge(item["badges"].asArr() ?: item["subtitleBadges"].asArr())
 
         val watchObj = extractWatchEndpointObj(item)
             ?: col0Runs.firstOrNull().asObj()?.get("navigationEndpoint").asObj()?.get("watchEndpoint").asObj()
@@ -416,6 +451,9 @@ object HomeJsonParser {
                 } else null
             }
             val podcastAlbum = album ?: extractPodcastShowAlbum(item, listOf(col1Runs, col2Runs, col0Runs))
+            val duration = extractDurationFromRuns(fixedRuns)
+                ?: extractDurationFromRuns(col2Runs)
+                ?: extractDurationFromRuns(col1Runs)
             val watchEp = watchObj?.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId)
             val setVid = item["playlistItemData"].asObj()?.get("playlistSetVideoId").asStr()
                 ?: watchObj?.get("playlistSetVideoId").asStr()
@@ -428,7 +466,7 @@ object HomeJsonParser {
                 title = title,
                 artists = artists,
                 album = podcastAlbum,
-                duration = null,
+                duration = duration,
                 thumbnail = thumbnail,
                 explicit = explicit,
                 endpoint = watchEp,
@@ -459,23 +497,31 @@ object HomeJsonParser {
                 playlistId = overlayPlaylistEp?.playlistId ?: "",
                 title = title,
                 artists = extractArtistsFromRuns(col1Runs),
-                year = null,
+                year = extractYearFromRuns(col1Runs) ?: extractYearFromRuns(col2Runs),
                 thumbnail = thumbnail,
                 explicit = explicit,
             )
             else -> {
                 val cleanId = browseId.removePrefix("VL")
-                val subtitleText = col1Runs.mapNotNull { it.asObj()?.get("text").asStr() }.joinToString("").trim()
+                val authorArtists = extractArtistsFromRuns(col1Runs)
+                val countText = extractCountTextFromRuns(col1Runs) ?: extractCountTextFromRuns(col2Runs)
+                val fallbackAuthor = col1Runs.mapNotNull { it.asObj()?.get("text").asStr()?.trim() }
+                    .firstOrNull { t ->
+                        t.isNotEmpty() && t != "•" && t != "·" &&
+                            t.lowercase() !in setOf("playlist", "podcast", "community playlist", "featured playlist") &&
+                            t != countText
+                    }
+                val resolvedAuthor = authorArtists.firstOrNull() ?: fallbackAuthor?.let { Artist(name = it, id = null) }
                 PlaylistItem(
                     id = cleanId,
                     title = title,
-                    author = subtitleText.takeIf { it.isNotBlank() }?.let { Artist(name = it, id = null) },
-                    songCountText = null,
+                    author = resolvedAuthor,
+                    songCountText = countText,
                     thumbnail = thumbnail,
                     playEndpoint = overlayPlaylistEp ?: WatchEndpoint(playlistId = cleanId),
                     shuffleEndpoint = shuffleEp,
                     radioEndpoint = radioEp,
-                    isPodcast = pageType == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" || browseId.startsWith("MPSP"),
+                    isPodcast = pageType == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" || cleanId.startsWith("MPSP") || browseId.startsWith("MPSP"),
                 )
             }
         }
@@ -634,20 +680,51 @@ object HomeJsonParser {
         if (linked.isNotEmpty()) return linked
 
         val skipLabels = setOf(
-            "song", "video", "album", "single", "ep", "playlist",
-            "podcast", "episode", "artist", "audiobook", "explicit"
+            "song", "video", "album", "single", "ep", "playlist", "community playlist",
+            "featured playlist", "podcast", "episode", "artist", "audiobook", "explicit", "profile"
         )
-        val fallback = runs.firstNotNullOfOrNull { elem ->
-            val t = elem.asObj()?.get("text").asStr()?.trim().orEmpty()
-            if (t.isNotEmpty() &&
-                t != "•" && t != "·" && t != "-" && t != "," && t != "&" &&
-                t.lowercase() !in skipLabels &&
-                !t.matches(Regex("^\\d{1,2}:\\d{2}(:\\d{2})?$"))
-            ) {
-                Artist(name = t, id = null)
-            } else null
+        val sepTokens = setOf("•", "·", "-", "|")
+        val segments = mutableListOf<MutableList<JsonObject>>()
+        var currentSeg = mutableListOf<JsonObject>()
+        runs.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val text = obj["text"].asStr()?.trim().orEmpty()
+            if (text in sepTokens) {
+                if (currentSeg.isNotEmpty()) {
+                    segments.add(currentSeg)
+                    currentSeg = mutableListOf()
+                }
+            } else if (text.isNotEmpty()) {
+                currentSeg.add(obj)
+            }
         }
-        return listOfNotNull(fallback)
+        if (currentSeg.isNotEmpty()) segments.add(currentSeg)
+
+        fun isMetadataToken(t: String): Boolean {
+            val low = t.lowercase()
+            return low in skipLabels ||
+                t.matches(Regex("""^\d{1,2}:\d{2}(:\d{2})?$""")) ||
+                t.matches(Regex("""^(19|20)\d{2}$""")) ||
+                low.endsWith(" plays") || low.endsWith(" views") || low.endsWith(" songs") ||
+                low.endsWith(" episodes") || low.endsWith(" subscribers") || low.endsWith(" listeners") ||
+                low.contains("monthly audience")
+        }
+
+        for (seg in segments) {
+            if (seg.size == 1 && isMetadataToken(seg[0]["text"].asStr()?.trim().orEmpty())) continue
+            val hasAlbumLink = seg.any {
+                it["navigationEndpoint"].asObj()?.get("browseEndpoint").asObj()?.get("browseId").asStr()?.startsWith("MPREb_") == true
+            }
+            if (hasAlbumLink) continue
+            val names = seg.mapNotNull { o ->
+                val t = o["text"].asStr()?.trim().orEmpty()
+                if (t.isNotEmpty() && t != "," && t != "&" && !isMetadataToken(t)) {
+                    Artist(name = t, id = o["navigationEndpoint"].asObj()?.get("browseEndpoint").asObj()?.get("browseId").asStr())
+                } else null
+            }
+            if (names.isNotEmpty()) return names
+        }
+        return emptyList()
     }
 
     private fun hasExplicitBadge(badges: JsonArray?): Boolean =
@@ -715,7 +792,23 @@ object HomeJsonParser {
         val params = this["params"].asStr()
         val playlistSetVideoId = this["playlistSetVideoId"].asStr()
         if (videoId == null && playlistId == null) return null
-        return WatchEndpoint(videoId = videoId, playlistId = playlistId, params = params, playlistSetVideoId = playlistSetVideoId)
+        val musicVideoType = this["watchEndpointMusicSupportedConfigs"].asObj()
+            ?.get("watchEndpointMusicConfig").asObj()
+            ?.get("musicVideoType").asStr()
+        val musicConfigs = musicVideoType?.let {
+            WatchEndpoint.WatchEndpointMusicSupportedConfigs(
+                watchEndpointMusicConfig = WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig(
+                    musicVideoType = it,
+                ),
+            )
+        }
+        return WatchEndpoint(
+            videoId = videoId,
+            playlistId = playlistId,
+            params = params,
+            playlistSetVideoId = playlistSetVideoId,
+            watchEndpointMusicSupportedConfigs = musicConfigs,
+        )
     }
 
     private fun JsonObject?.runText(): String? {
@@ -738,6 +831,117 @@ object HomeJsonParser {
     private fun JsonElement?.asArr(): JsonArray? = this as? JsonArray
     private fun JsonElement?.asStr(): String? = (this as? JsonPrimitive)?.contentOrNull
 
+    private fun JsonObject.withoutCardTypeLabel(): JsonObject {
+        val runs = this["runs"].asArr() ?: return this
+        val sepIdx = runs.indexOfFirst {
+            val t = it.asObj()?.get("text").asStr().orEmpty()
+            t.contains('•') || t.contains('·')
+        }
+        val prefix = if (sepIdx < 0) runs else runs.take(sepIdx + 1)
+        if (prefix.any { it.asObj()?.get("navigationEndpoint") != null }) return this
+        if (sepIdx < 0) return buildJsonObject { put("runs", JsonArray(emptyList())) }
+        val boundary = runs[sepIdx].asObj() ?: return this
+        val boundaryText = boundary["text"].asStr().orEmpty()
+        val after = boundaryText.substringAfter('•', boundaryText.substringAfter('·', "")).trimStart()
+        val remaining = buildList {
+            if (after.isNotBlank()) {
+                add(buildJsonObject {
+                    boundary.forEach { (k, v) -> put(k, v) }
+                    put("text", JsonPrimitive(after))
+                })
+            }
+            addAll(runs.drop(sepIdx + 1))
+        }
+        return buildJsonObject { put("runs", JsonArray(remaining)) }
+    }
+
+    private fun parseCardShelfItem(card: JsonObject): YTItem? {
+        val titleObj = card["title"].asObj() ?: return null
+        val title = titleObj.runText() ?: return null
+        val thumbnail = card.extractThumbnail() ?: return null
+        val nav = card["onTap"].asObj()
+            ?: titleObj["runs"].asArr()?.firstOrNull().asObj()?.get("navigationEndpoint").asObj()
+        val buttonPlayEp = card["buttons"].asArr().orEmpty().firstNotNullOfOrNull { btn ->
+            btn.asObj()?.get("buttonRenderer").asObj()?.get("command").asObj()
+                ?: btn.asObj()?.get("buttonRenderer").asObj()?.get("navigationEndpoint").asObj()
+        }
+        val watchObj = nav?.get("watchEndpoint").asObj()
+            ?: buttonPlayEp?.get("watchEndpoint").asObj()
+        val browseObj = nav?.get("browseEndpoint").asObj()
+        val browseId = browseObj?.get("browseId").asStr()
+        val pageType = browseObj.pageType()
+
+        val rawSubtitle = card["subtitle"].asObj()
+        val cleanedSubtitle = if (watchObj != null || browseObj != null) rawSubtitle?.withoutCardTypeLabel() else rawSubtitle
+        val subRuns = cleanedSubtitle?.get("runs").asArr() ?: rawSubtitle?.get("runs").asArr() ?: JsonArray(emptyList())
+        val explicit = hasExplicitBadge(card["subtitleBadges"].asArr() ?: card["badges"].asArr())
+        val menuItems = card.menuItems()
+        val shuffleEp = findMenuWatchPlaylist(menuItems, "MUSIC_SHUFFLE")
+        val radioEp = findMenuWatchPlaylist(menuItems, "MIX")
+
+        if (watchObj != null) {
+            val videoId = watchObj["videoId"].asStr() ?: return null
+            val album = subRuns.firstNotNullOfOrNull { elem ->
+                val r = elem.asObj() ?: return@firstNotNullOfOrNull null
+                val bid = r["navigationEndpoint"].asObj()?.get("browseEndpoint").asObj()?.get("browseId").asStr()
+                if (bid != null && bid.startsWith("MPREb_")) Album(name = r["text"].asStr().orEmpty(), id = bid) else null
+            } ?: extractPodcastShowAlbum(card, listOf(subRuns))
+            val rawStr = card.toString()
+            val isEp = album?.id?.startsWith("MPSP") == true ||
+                rawStr.contains("PODCAST_EPISODE") ||
+                rawStr.contains("NON_MUSIC_AUDIO")
+            return SongItem(
+                id = videoId,
+                title = title,
+                artists = extractArtistsFromRuns(subRuns),
+                album = album,
+                duration = extractDurationFromRuns(subRuns),
+                thumbnail = thumbnail,
+                explicit = explicit,
+                endpoint = watchObj.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId),
+                isEpisode = isEp,
+            )
+        }
+
+        if (browseId != null) {
+            val buttonPlaylistEp = buttonPlayEp?.get("watchPlaylistEndpoint").asObj()?.toWatchEndpoint()
+            return when {
+                pageType == "MUSIC_PAGE_TYPE_ARTIST" || pageType == "MUSIC_PAGE_TYPE_USER_CHANNEL" || browseId.startsWith("UC") -> ArtistItem(
+                    id = browseId,
+                    title = title,
+                    thumbnail = thumbnail,
+                    shuffleEndpoint = shuffleEp ?: buttonPlaylistEp,
+                    radioEndpoint = radioEp,
+                )
+                pageType == "MUSIC_PAGE_TYPE_ALBUM" || pageType == "MUSIC_PAGE_TYPE_AUDIOBOOK" || browseId.startsWith("MPREb_") -> AlbumItem(
+                    browseId = browseId,
+                    playlistId = buttonPlaylistEp?.playlistId ?: findMenuWatchPlaylist(menuItems, "MUSIC_SHUFFLE")?.playlistId ?: "",
+                    title = title,
+                    artists = extractArtistsFromRuns(subRuns),
+                    year = extractYearFromRuns(subRuns),
+                    thumbnail = thumbnail,
+                    explicit = explicit,
+                )
+                else -> {
+                    val cleanId = browseId.removePrefix("VL")
+                    PlaylistItem(
+                        id = cleanId,
+                        title = title,
+                        author = extractArtistsFromRuns(subRuns).firstOrNull(),
+                        songCountText = extractCountTextFromRuns(subRuns),
+                        thumbnail = thumbnail,
+                        playEndpoint = buttonPlaylistEp ?: WatchEndpoint(playlistId = cleanId),
+                        shuffleEndpoint = shuffleEp,
+                        radioEndpoint = radioEp,
+                        isPodcast = pageType == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" || cleanId.startsWith("MPSP") || browseId.startsWith("MPSP"),
+                    )
+                }
+            }
+        }
+
+        return null
+    }
+
     fun parseSearchResult(rawJson: String): SearchResult {
         val root = json.parseToJsonElement(rawJson).asObj()
             ?: return SearchResult(emptyList(), null)
@@ -752,25 +956,36 @@ object HomeJsonParser {
             continuation = extractContinuation(contShelf, root)
         }
 
+        fun collectSearchObj(obj: JsonObject) {
+            val itemSection = obj["itemSectionRenderer"].asObj()
+            if (itemSection != null) {
+                itemSection["contents"].asArr()?.forEach { c -> c.asObj()?.let(::collectSearchObj) }
+                if (continuation == null) continuation = extractContinuation(itemSection, root)
+                return
+            }
+            val card = obj["musicCardShelfRenderer"].asObj()
+            if (card != null) {
+                parseCardShelfItem(card)?.let { items.add(it) }
+                card["contents"].asArr()?.forEach { c -> c.asObj()?.let(::parseItem)?.let { items.add(it) } }
+                return
+            }
+            val shelf = obj["musicShelfRenderer"].asObj()
+                ?: obj["musicCarouselShelfRenderer"].asObj()
+                ?: obj["gridRenderer"].asObj()
+            if (shelf != null) {
+                val rawItems = shelf["contents"].asArr() ?: shelf["items"].asArr()
+                rawItems?.forEach { c -> c.asObj()?.let(::parseItem)?.let { items.add(it) } }
+                if (continuation == null) continuation = extractContinuation(shelf, root)
+                return
+            }
+            parseItem(obj)?.let { items.add(it) }
+        }
+
         val sectionList = findSearchSectionList(root)
         if (sectionList != null) {
-            val sections = mutableListOf<HomePage.Section>()
             sectionList["contents"].asArr()?.forEach { elem ->
-                val obj = elem.asObj() ?: return@forEach
-                val shelf = obj["musicShelfRenderer"].asObj()
-                if (shelf != null) {
-                    shelf["contents"].asArr()?.forEach { c ->
-                        c.asObj()?.let(::parseItem)?.let { items.add(it) }
-                    }
-                    if (continuation == null) {
-                        continuation = extractContinuation(shelf, root)
-                    }
-                } else {
-                    processShelf(obj, sections)
-                    parseItem(obj)?.let { items.add(it) }
-                }
+                elem.asObj()?.let(::collectSearchObj)
             }
-            sections.forEach { sec -> items.addAll(sec.items) }
             if (continuation == null) {
                 continuation = extractContinuation(sectionList, root)
             }
@@ -789,7 +1004,22 @@ object HomeJsonParser {
         val sectionList = findSearchSectionList(root)
             ?: return SearchSummaryPage(emptyList())
 
-        val allSummaries = mutableListOf<SearchSummary>()
+        val topItems = mutableListOf<YTItem>()
+        val shelfSummaries = mutableListOf<Pair<String, List<YTItem>>>()
+        val categoryItems = LinkedHashMap<String, MutableList<YTItem>>()
+        val unlabeledItems = mutableListOf<YTItem>()
+
+        fun extractInlineTypeLabel(contentObj: JsonObject): String? {
+            return contentObj["musicResponsiveListItemRenderer"].asObj()
+                ?.get("flexColumns").asArr()
+                ?.getOrNull(1).asObj()
+                ?.get("musicResponsiveListItemFlexColumnRenderer").asObj()
+                ?.get("text").asObj()
+                ?.get("runs").asArr()
+                ?.firstOrNull().asObj()
+                ?.get("text").asStr()
+                ?.trim()
+        }
 
         fun collectFromObj(obj: JsonObject) {
             val itemSection = obj["itemSectionRenderer"].asObj()
@@ -802,22 +1032,16 @@ object HomeJsonParser {
 
             val card = obj["musicCardShelfRenderer"].asObj()
             if (card != null) {
-                val cardEndpoint = card["onTap"].asObj() ?: card["navigationEndpoint"].asObj()
-                val parentObj = buildJsonObject {
-                    card.forEach { (k, v) -> put(k, v) }
-                    if (cardEndpoint != null && !card.containsKey("navigationEndpoint")) {
-                        put("navigationEndpoint", cardEndpoint)
+                val cardItem = parseCardShelfItem(card)
+                if (cardItem != null) topItems.add(cardItem)
+                card["contents"].asArr()?.forEach { c ->
+                    val ytItem = c.asObj()?.let(::parseItem) ?: return@forEach
+                    val enriched = if (ytItem is SongItem && ytItem.artists.isEmpty() && cardItem is ArtistItem) {
+                        ytItem.copy(artists = listOf(Artist(name = cardItem.title, id = cardItem.id)))
+                    } else {
+                        ytItem
                     }
-                }
-                val parent = parseItem(parentObj)
-                val nested = card["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }
-                val items = (listOfNotNull(parent) + nested).distinctBy { it.id }
-                if (items.isNotEmpty()) {
-                    val title = card["header"].asObj()
-                        ?.get("musicCardShelfHeaderBasicRenderer").asObj()
-                        ?.get("title").asObj().runText()
-                        ?: "Top result"
-                    allSummaries.add(SearchSummary(title = title, items = items))
+                    topItems.add(enriched)
                 }
                 return
             }
@@ -833,16 +1057,34 @@ object HomeJsonParser {
                         ?: shelf["header"].asObj()?.get("musicCarouselShelfBasicHeaderRenderer").asObj()?.get("title").asObj().runText()
                         ?: shelf["header"].asObj()?.get("gridHeaderRenderer").asObj()?.get("title").asObj().runText()
                     if (!title.isNullOrBlank()) {
-                        allSummaries.add(SearchSummary(title = title, items = items))
+                        if (!title.equals("Profiles", ignoreCase = true)) {
+                            shelfSummaries.add(title to items)
+                        }
                     } else {
-                        allSummaries.addAll(groupSearchItems(items))
+                        unlabeledItems.addAll(items)
                     }
                 }
                 return
             }
 
-            parseItem(obj)?.let { item ->
-                allSummaries.addAll(groupSearchItems(listOf(item)))
+            val typeLabel = extractInlineTypeLabel(obj)
+            val ytItem = parseItem(obj)
+            if (ytItem != null && !typeLabel.equals("Profile", ignoreCase = true)) {
+                val mappedCategory = when (typeLabel?.lowercase()) {
+                    "song" -> "Songs"
+                    "video" -> "Videos"
+                    "album", "single", "ep" -> "Albums"
+                    "artist" -> "Artists"
+                    "playlist", "community playlist", "featured playlist" -> "Playlists"
+                    "podcast" -> "Podcasts"
+                    "episode" -> "Episodes"
+                    else -> null
+                }
+                if (mappedCategory != null) {
+                    categoryItems.getOrPut(mappedCategory) { mutableListOf() }.add(ytItem)
+                } else {
+                    unlabeledItems.add(ytItem)
+                }
             }
         }
 
@@ -850,14 +1092,31 @@ object HomeJsonParser {
             elem.asObj()?.let(::collectFromObj)
         }
 
-        val merged = allSummaries
-            .groupBy { it.title }
-            .map { (title, groups) ->
-                SearchSummary(
-                    title = title,
-                    items = groups.flatMap { it.items }.distinctBy { it.id },
-                )
-            }
+        val summaries = LinkedHashMap<String, MutableList<YTItem>>()
+        fun mergeSection(title: String, items: List<YTItem>) {
+            val cleaned = items.distinctBy { it.id }
+            if (cleaned.isEmpty()) return
+            val existing = summaries.getOrPut(title) { mutableListOf() }
+            val existingIds = existing.mapTo(mutableSetOf()) { it.id }
+            cleaned.forEach { if (existingIds.add(it.id)) existing.add(it) }
+        }
+
+        if (topItems.isNotEmpty()) {
+            mergeSection("Top result", topItems)
+        }
+        shelfSummaries.forEach { (title, items) ->
+            mergeSection(title, items)
+        }
+        if (unlabeledItems.isNotEmpty()) {
+            groupSearchItems(unlabeledItems).forEach { mergeSection(it.title, it.items) }
+        }
+        listOf("Songs", "Videos", "Albums", "Artists", "Playlists", "Podcasts", "Episodes").forEach { cat ->
+            categoryItems.remove(cat)?.let { mergeSection(cat, it) }
+        }
+        categoryItems.forEach { (cat, items) -> mergeSection(cat, items) }
+
+        val ordered = summaries.entries
+            .map { (title, list) -> SearchSummary(title = title, items = list) }
             .sortedBy { summary ->
                 when (summary.title) {
                     "Top result" -> 0
@@ -865,14 +1124,14 @@ object HomeJsonParser {
                     "Videos" -> 2
                     "Albums" -> 3
                     "Artists" -> 4
-                    "Playlists", "Community playlists", "Featured playlists" -> 5
+                    "Playlists", "Featured playlists", "Community playlists" -> 5
                     "Podcasts" -> 6
                     "Episodes" -> 7
                     else -> 9
                 }
             }
 
-        return SearchSummaryPage(summaries = merged)
+        return SearchSummaryPage(summaries = ordered)
     }
 
     private fun groupSearchItems(items: List<YTItem>): List<SearchSummary> =
