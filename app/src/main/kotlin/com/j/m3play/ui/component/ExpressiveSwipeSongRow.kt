@@ -53,6 +53,7 @@ import com.j.m3play.LocalDatabase
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.LocalSyncUtils
 import com.j.m3play.R
+import com.j.m3play.db.entities.Song
 import com.j.m3play.db.entities.SongEntity
 import com.j.m3play.extensions.toMediaItem
 import com.j.m3play.innertube.models.SongItem
