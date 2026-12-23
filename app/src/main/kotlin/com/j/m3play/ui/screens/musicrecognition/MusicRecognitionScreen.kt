@@ -299,7 +299,7 @@ fun MusicRecognitionScreen(
             title = success.result.title,
             artist = success.result.artist,
             album = success.result.album,
-            thumbnailUrl = success.result.artist,
+            thumbnailUrl = success.result.coverArtHqUrl,
         )
         matchedSong = null
         isResolvingSong = true
@@ -2056,19 +2056,22 @@ private fun RecognitionHistorySection(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (!entry.thumbnailUrl.isNullOrBlank()) {
+                            Icon(
+                                painter = painterResource(R.drawable.listening),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                            val validThumb = entry.thumbnailUrl?.takeIf {
+                                it.startsWith("http://", ignoreCase = true) ||
+                                    it.startsWith("https://", ignoreCase = true)
+                            }
+                            if (validThumb != null) {
                                 AsyncImage(
-                                    model = entry.thumbnailUrl,
+                                    model = validThumb,
                                     contentDescription = entry.title,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(R.drawable.listening),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }

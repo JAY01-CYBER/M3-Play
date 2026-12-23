@@ -37,13 +37,29 @@ object RecognitionHistoryStore {
     private fun dedupeKey(title: String, artist: String): String =
         "${title.trim().lowercase()}|${artist.trim().lowercase()}"
 
+    private fun validImageUrl(url: String?): String? =
+        url?.trim()?.takeIf {
+            it.startsWith("http://", ignoreCase = true) ||
+                it.startsWith("https://", ignoreCase = true)
+        }
+
+    private fun ytFallbackThumb(videoId: String?): String? =
+        videoId?.trim()?.takeIf { it.isNotBlank() }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+
     fun ensureLoaded(context: Context) {
         if (loaded) return
         synchronized(this) {
             if (loaded) return
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val raw = prefs.getString(KEY_ENTRIES, null)
-            _items.value = if (!raw.isNullOrBlank()) decode(raw) else emptyList()
+            val decoded = if (!raw.isNullOrBlank()) decode(raw) else emptyList()
+            _items.value = decoded
+            if (!raw.isNullOrBlank()) {
+                val healed = encode(decoded)
+                if (healed != raw) {
+                    prefs.edit().putString(KEY_ENTRIES, healed).apply()
+                }
+            }
             loaded = true
         }
     }
@@ -64,13 +80,18 @@ object RecognitionHistoryStore {
 
         val key = dedupeKey(cleanTitle, cleanArtist)
         val existing = _items.value.firstOrNull { dedupeKey(it.title, it.artist) == key }
+        val resolvedVideoId = videoId?.takeIf { it.isNotBlank() } ?: existing?.videoId
+        val resolvedThumb = validImageUrl(thumbnailUrl)
+            ?: validImageUrl(existing?.thumbnailUrl)
+            ?: ytFallbackThumb(resolvedVideoId)
+
         val entry = RecognizedTrackEntry(
             id = key,
             title = cleanTitle,
             artist = cleanArtist,
             album = album?.takeIf { it.isNotBlank() } ?: existing?.album,
-            thumbnailUrl = thumbnailUrl?.takeIf { it.isNotBlank() } ?: existing?.thumbnailUrl,
-            videoId = videoId?.takeIf { it.isNotBlank() } ?: existing?.videoId,
+            thumbnailUrl = resolvedThumb,
+            videoId = resolvedVideoId,
             duration = duration?.takeIf { it > 0 } ?: existing?.duration,
             recognizedAt = System.currentTimeMillis(),
         )
@@ -93,7 +114,9 @@ object RecognitionHistoryStore {
         val old = current[idx]
         val patched = old.copy(
             videoId = song.id,
-            thumbnailUrl = old.thumbnailUrl?.takeIf { it.isNotBlank() } ?: song.thumbnail.takeIf { it.isNotBlank() },
+            thumbnailUrl = validImageUrl(old.thumbnailUrl)
+                ?: validImageUrl(song.thumbnail)
+                ?: ytFallbackThumb(song.id),
             duration = song.duration?.takeIf { it > 0 } ?: old.duration,
         )
         val mutable = current.toMutableList()
@@ -125,7 +148,7 @@ object RecognitionHistoryStore {
             obj.put("title", e.title)
             obj.put("artist", e.artist)
             if (e.album != null) obj.put("album", e.album)
-            if (e.thumbnailUrl != null) obj.put("thumbnailUrl", e.thumbnailUrl)
+            validImageUrl(e.thumbnailUrl)?.let { obj.put("thumbnailUrl", it) }
             if (e.videoId != null) obj.put("videoId", e.videoId)
             if (e.duration != null) obj.put("duration", e.duration)
             obj.put("recognizedAt", e.recognizedAt)
@@ -143,14 +166,16 @@ object RecognitionHistoryStore {
                 val artist = obj.optString("artist")
                 if (title.isBlank()) continue
                 val id = obj.optString("id").ifBlank { dedupeKey(title, artist) }
+                val videoId = obj.optString("videoId").takeIf { it.isNotBlank() }
+                val thumb = validImageUrl(obj.optString("thumbnailUrl")) ?: ytFallbackThumb(videoId)
                 add(
                     RecognizedTrackEntry(
                         id = id,
                         title = title,
                         artist = artist,
                         album = obj.optString("album").takeIf { it.isNotBlank() },
-                        thumbnailUrl = obj.optString("thumbnailUrl").takeIf { it.isNotBlank() },
-                        videoId = obj.optString("videoId").takeIf { it.isNotBlank() },
+                        thumbnailUrl = thumb,
+                        videoId = videoId,
                         duration = obj.optInt("duration", -1).takeIf { it > 0 },
                         recognizedAt = obj.optLong("recognizedAt", System.currentTimeMillis()),
                     )
