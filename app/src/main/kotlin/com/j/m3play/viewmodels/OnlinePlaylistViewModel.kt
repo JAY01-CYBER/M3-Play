@@ -23,7 +23,7 @@ import com.j.m3play.db.MusicDatabase
 import com.j.m3play.innertube.YouTube
 import com.j.m3play.innertube.models.PlaylistItem
 import com.j.m3play.innertube.models.SongItem
-import com.j.m3play.innertube.utils.completed
+import java.util.Collections
 import com.j.m3play.utils.LocalPodcastStore
 import com.j.m3play.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -88,6 +88,8 @@ class OnlinePlaylistViewModel @Inject constructor(
     var continuation: String? = null
         private set
 
+    private val seenContinuations = Collections.synchronizedSet(mutableSetOf<String>())
+
     init {
         if (isSavedEpisodesList) {
             LocalPodcastStore.init(context)
@@ -141,23 +143,34 @@ class OnlinePlaylistViewModel @Inject constructor(
 
     fun loadMoreSongs() {
         if (_isLoadingMore.value) return
+        val token = continuation ?: return
+        if (!seenContinuations.add(token)) {
+            continuation = null
+            return
+        }
 
-        continuation?.let {
-            viewModelScope.launch(Dispatchers.IO) {
-                _isLoadingMore.value = true
-                YouTube.playlistContinuation(it)
-                    .onSuccess { playlistContinuationPage ->
-                        val currentSongs = playlistSongs.value.toMutableList()
-                        currentSongs.addAll(playlistContinuationPage.songs)
-                        playlistSongs.value = currentSongs.distinctBy { song -> song.id }
-                        continuation = playlistContinuationPage.continuation
-                        prefetchViewCounts(playlistContinuationPage.songs.map { song -> song.id })
-                        _isLoadingMore.value = false
-                    }.onFailure { throwable ->
-                        _isLoadingMore.value = false
-                        reportException(throwable)
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingMore.value = true
+            YouTube.playlistContinuation(token)
+                .onSuccess { playlistContinuationPage ->
+                    val existingIds = playlistSongs.value.asSequence().map { it.id }.toHashSet()
+                    val newSongs = playlistContinuationPage.songs.filter { it.id !in existingIds }
+                    if (newSongs.isNotEmpty()) {
+                        playlistSongs.value = playlistSongs.value + newSongs
+                        prefetchViewCounts(newSongs.map { song -> song.id })
                     }
-            }
+                    val nextToken = playlistContinuationPage.continuation
+                    continuation = if (nextToken.isNullOrBlank() || nextToken in seenContinuations) {
+                        null
+                    } else {
+                        nextToken
+                    }
+                    _isLoadingMore.value = false
+                }.onFailure { throwable ->
+                    seenContinuations.remove(token)
+                    _isLoadingMore.value = false
+                    reportException(throwable)
+                }
         }
     }
 
@@ -189,11 +202,8 @@ class OnlinePlaylistViewModel @Inject constructor(
                     return@launch
                 }
 
-                val result = if (isSavedEpisodesList || isNewEpisodesList) {
-                    YouTube.playlist(playlistId)
-                } else {
-                    YouTube.playlist(playlistId).completed()
-                }
+                seenContinuations.clear()
+                val result = YouTube.playlist(playlistId)
 
                 result
                     .onSuccess { playlistPage ->
