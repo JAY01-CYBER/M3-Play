@@ -638,6 +638,7 @@ fun Queue(
                                     )
                                 ) {
                                     processedDismiss = true
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     playerConnection.player.removeMediaItem(currentItem.firstPeriodIndex)
                                     dismissJob?.cancel()
                                     dismissJob = coroutineScope.launch {
@@ -790,7 +791,31 @@ fun Queue(
                             } else {
                                 SwipeToDismissBox(
                                     state = dismissBoxState,
-                                    backgroundContent = {},
+                                    backgroundContent = {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f))
+                                                .padding(horizontal = 20.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.delete),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Icon(
+                                                painter = painterResource(R.drawable.delete),
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    },
                                 ) {
                                     content()
                                 }

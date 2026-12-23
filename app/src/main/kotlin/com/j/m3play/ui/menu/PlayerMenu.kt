@@ -15,6 +15,15 @@
 
 package com.j.m3play.ui.menu
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+
 import androidx.compose.material3.OutlinedButton
 import com.j.m3play.ui.component.ExpressiveBottomSheet
 
@@ -1107,6 +1116,7 @@ private fun VolumeSliderL(
 @Composable
 fun TempoPitchDialog(onDismiss: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val tempoHaptic = LocalHapticFeedback.current
     val initialSpeed = remember { playerConnection.player.playbackParameters.speed }
     val initialPitch = remember { playerConnection.player.playbackParameters.pitch }
 
@@ -1167,11 +1177,18 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
 
-                    Text(
-                        text = "x${formatMultiplier(tempo)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.End,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = "x${formatMultiplier(tempo)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
                 }
 
                 Row(
@@ -1230,14 +1247,37 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                     val presets = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                     presets.forEach { preset ->
                         val selected = abs(tempo - preset) < 0.005f
-                        FilterChip(
-                            selected = selected,
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val pillScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.90f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                            label = "tempo_preset_$preset",
+                        )
+                        Surface(
                             onClick = {
+                                tempoHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 tempo = preset
                                 applyPlaybackParameters(tempo, pitch)
                             },
-                            label = { Text("x${formatMultiplier(preset)}") },
-                        )
+                            interactionSource = interaction,
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.scale(pillScale),
+                        ) {
+                            Text(
+                                text = "x${formatMultiplier(preset)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
 

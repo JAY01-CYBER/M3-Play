@@ -18,6 +18,18 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
 import com.j.m3play.ui.component.M3PlaySlider
 import com.j.m3play.ui.theme.frostedControl
 
@@ -337,69 +349,148 @@ fun SleepTimerDialog(
     onEndOfSong: () -> Unit,
     initialValue: Float = 30f
 ) {
+    val haptic = LocalHapticFeedback.current
     var sleepTimerValue by remember { mutableFloatStateOf(initialValue) }
-    
-    ActionPromptDialog(
-        titleBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+    val sleepTimer = com.j.m3play.LocalPlayerConnection.current?.service?.sleepTimer
+    var fadeOutEnabled by remember { mutableStateOf(sleepTimer?.fadeOutEnabled ?: false) }
+
+    ExpressiveBottomSheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.bedtime),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.sleep_timer),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                Text(
-                    text = stringResource(R.string.sleep_timer),
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-            }
-        },
-        onDismiss = onDismiss,
-        onConfirm = {
-            onConfirm(sleepTimerValue.roundToInt())
-        },
-        onCancel = onDismiss,
-        onReset = {
-            sleepTimerValue = 30f
-        },
-        content = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = pluralStringResource(
                         R.plurals.minute,
                         sleepTimerValue.roundToInt(),
-                        sleepTimerValue.roundToInt()
+                        sleepTimerValue.roundToInt(),
                     ),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
                 )
-
-                Spacer(Modifier.height(16.dp))
-
-                M3PlaySlider(
-                    value = sleepTimerValue,
-                    onValueChange = { sleepTimerValue = it },
-                    valueRange = 5f..120f,
-                    steps = (120 - 5) / 5 - 1,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                OutlinedButton(onClick = onEndOfSong) {
-                    Text(stringResource(R.string.end_of_song))
-                }
-
-                val sleepTimer = com.j.m3play.LocalPlayerConnection.current?.service?.sleepTimer
-                if (sleepTimer != null) {
-                    Spacer(Modifier.height(4.dp))
-                    androidx.compose.material3.FilterChip(
-                        selected = sleepTimer.fadeOutEnabled,
-                        onClick = { sleepTimer.setFadeOut(!sleepTimer.fadeOutEnabled) },
-                        label = { Text(stringResource(R.string.five_sec_smooth_fade_out)) },
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                val presets = listOf(15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h")
+                presets.forEach { (minutes, label) ->
+                    val selected = sleepTimerValue.roundToInt() == minutes
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val pillScale by animateFloatAsState(
+                        targetValue = if (pressed) 0.91f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "queue_sleep_preset_$minutes",
                     )
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sleepTimerValue = minutes.toFloat()
+                        },
+                        interactionSource = interaction,
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.scale(pillScale),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            M3PlaySlider(
+                value = sleepTimerValue,
+                onValueChange = { next ->
+                    if (next.roundToInt() != sleepTimerValue.roundToInt()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    sleepTimerValue = next
+                },
+                valueRange = 5f..120f,
+                steps = (120 - 5) / 5 - 1,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onEndOfSong()
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.end_of_song))
+            }
+            if (sleepTimer != null) {
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.FilterChip(
+                    selected = fadeOutEnabled,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        fadeOutEnabled = !fadeOutEnabled
+                        sleepTimer.setFadeOut(fadeOutEnabled)
+                    },
+                    label = { Text(stringResource(R.string.five_sec_smooth_fade_out)) },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfirm(sleepTimerValue.roundToInt())
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(android.R.string.ok))
                 }
             }
         }
-    )
+    }
 }
 
 /**

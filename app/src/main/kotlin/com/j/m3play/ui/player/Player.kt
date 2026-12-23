@@ -18,6 +18,14 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedButton
@@ -586,6 +594,7 @@ fun BottomSheetPlayer(
     var sleepTimerValue by remember { mutableFloatStateOf(30f) }
     
     if (showSleepTimerDialog) {
+        val sleepHaptic = LocalHapticFeedback.current
         var fadeOutEnabled by remember {
             mutableStateOf(playerConnection.service.sleepTimer.fadeOutEnabled)
         }
@@ -611,24 +620,77 @@ fun BottomSheetPlayer(
                     fontWeight = FontWeight.Bold,
                 )
 
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
 
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.minute,
-                        sleepTimerValue.roundToInt(),
-                        sleepTimerValue.roundToInt(),
-                    ),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.minute,
+                            sleepTimerValue.roundToInt(),
+                            sleepTimerValue.roundToInt(),
+                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
+                    )
+                }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                ) {
+                    val presets = listOf(15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h")
+                    presets.forEach { (minutes, label) ->
+                        val selected = sleepTimerValue.roundToInt() == minutes
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val pillScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.91f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                            label = "player_sleep_preset_$minutes",
+                        )
+                        Surface(
+                            onClick = {
+                                sleepHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                sleepTimerValue = minutes.toFloat()
+                            },
+                            interactionSource = interaction,
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.scale(pillScale),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
 
                 M3PlaySlider(
                     value = sleepTimerValue,
-                    onValueChange = { sleepTimerValue = it },
+                    onValueChange = { next ->
+                        if (next.roundToInt() != sleepTimerValue.roundToInt()) {
+                            sleepHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        sleepTimerValue = next
+                    },
                     valueRange = 5f..120f,
                     steps = (120 - 5) / 5 - 1,
                     modifier = Modifier.fillMaxWidth(),
@@ -638,6 +700,7 @@ fun BottomSheetPlayer(
 
                 FilledTonalButton(
                     onClick = {
+                        sleepHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         showSleepTimerDialog = false
                         playerConnection.service.sleepTimer.start(-1)
                     },
@@ -652,6 +715,7 @@ fun BottomSheetPlayer(
                 androidx.compose.material3.FilterChip(
                     selected = fadeOutEnabled,
                     onClick = {
+                        sleepHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         fadeOutEnabled = !fadeOutEnabled
                         playerConnection.service.sleepTimer.setFadeOut(fadeOutEnabled)
                     },
@@ -675,6 +739,7 @@ fun BottomSheetPlayer(
                     }
                     Button(
                         onClick = {
+                            sleepHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showSleepTimerDialog = false
                             playerConnection.service.sleepTimer.start(sleepTimerValue.roundToInt())
                         },
