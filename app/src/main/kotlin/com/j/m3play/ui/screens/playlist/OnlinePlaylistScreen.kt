@@ -5,6 +5,8 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import com.j.m3play.ui.component.SelectionFloatingToolbar
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -542,6 +544,39 @@ fun OnlinePlaylistScreen(
                     }
                 }
             }
+
+            val selectedOnlineSongs = wrappedSongs.filter { it.isSelected }.map { it.item.second }
+            SelectionFloatingToolbar(
+                visible = selection,
+                selectedCount = selectedOnlineSongs.size,
+                allSelected = wrappedSongs.isNotEmpty() && selectedOnlineSongs.size == wrappedSongs.size,
+                onPlayNext = {
+                    playerConnection.playNext(selectedOnlineSongs.map { it.toMediaItem() })
+                    Toast.makeText(context, R.string.play_next, Toast.LENGTH_SHORT).show()
+                    selection = false
+                },
+                onAddToQueue = {
+                    playerConnection.addToQueue(selectedOnlineSongs.map { it.toMediaItem() })
+                    Toast.makeText(context, R.string.add_to_queue, Toast.LENGTH_SHORT).show()
+                    selection = false
+                },
+                onToggleSelectAll = {
+                    val selectAll = selectedOnlineSongs.size != wrappedSongs.size
+                    wrappedSongs.forEach { it.isSelected = selectAll }
+                },
+                onMoreClick = {
+                    menuState.show {
+                        SelectionMediaMetadataMenu(
+                            songSelection = selectedOnlineSongs.map { it.toMediaMetadata() },
+                            onDismiss = menuState::dismiss,
+                            clearAction = { selection = false },
+                            currentItems = emptyList(),
+                        )
+                    }
+                },
+                onClose = { selection = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
 
             DraggableScrollbar(
                 modifier = Modifier.padding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime).asPaddingValues()).align(Alignment.CenterEnd),

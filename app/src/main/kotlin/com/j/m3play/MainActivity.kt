@@ -15,6 +15,9 @@
 
 package com.j.m3play
 
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+
 import com.j.m3play.constants.SelectedAppIconKey
 import com.j.m3play.constants.SyncThemeWithAppIconKey
 
@@ -1650,9 +1653,12 @@ class MainActivity : ComponentActivity() {
                                         if (initialRoute in topLevelScreens && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeIn(tween(260, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 2 else -it / 2 })
+                                            fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 5 else -it / 5 })
                                         } else {
-                                            fadeIn(tween(280, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { it / 2 }
+                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 5 } +
+                                                scaleIn(animationSpec = tween(320, easing = FastOutSlowInEasing), initialScale = 0.96f)
                                         }
                                     },
                                     exitTransition = {
@@ -1661,9 +1667,12 @@ class MainActivity : ComponentActivity() {
                                         if (initialRoute in topLevelScreens && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 3 else it / 3 })
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 6 else it / 6 })
                                         } else {
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { -it / 2 }
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 6 } +
+                                                scaleOut(animationSpec = tween(320, easing = FastOutSlowInEasing), targetScale = 0.96f)
                                         }
                                     },
                                     popEnterTransition = {
@@ -1672,9 +1681,12 @@ class MainActivity : ComponentActivity() {
                                         if ((initialRoute in topLevelScreens || initialRoute?.startsWith("search/") == true) && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeIn(tween(260, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 2 else -it / 2 })
+                                            fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 5 else -it / 5 })
                                         } else {
-                                            fadeIn(tween(280, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { -it / 2 }
+                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 6 } +
+                                                scaleIn(animationSpec = tween(320, easing = FastOutSlowInEasing), initialScale = 0.96f)
                                         }
                                     },
                                     popExitTransition = {
@@ -1683,9 +1695,12 @@ class MainActivity : ComponentActivity() {
                                         if ((initialRoute in topLevelScreens || initialRoute?.startsWith("search/") == true) && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 3 else it / 3 })
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 6 else it / 6 })
                                         } else {
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { it / 2 }
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 5 } +
+                                                scaleOut(animationSpec = tween(320, easing = FastOutSlowInEasing), targetScale = 0.96f)
                                         }
                                     },
                                     modifier = Modifier.then(

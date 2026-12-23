@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens.search
 
+import com.j.m3play.ui.component.ExpressiveLoadingIndicator
+
 import androidx.compose.ui.text.TextRange
 
 import android.net.Uri
@@ -116,12 +118,14 @@ import java.net.URLEncoder
 // Helper Composable for Lottie Loading (Accessible globally in this file and others)
 @Composable
 fun LottieLoadingAnimation(modifier: Modifier = Modifier) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.loading))
-    LottieAnimation(
-        composition = composition,
-        iterations = LottieConstants.IterateForever,
-        modifier = modifier.size(100.dp)
-    )
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        ExpressiveLoadingIndicator(size = 52.dp)
+    }
 }
 
 val dynamicQuotesList = listOf(

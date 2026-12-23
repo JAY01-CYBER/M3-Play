@@ -8,6 +8,12 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
@@ -51,4 +57,22 @@ fun ExpressivePullToRefreshBox(
         },
         content = content,
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveLoadingIndicator(
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier,
+    ) {
+        ContainedLoadingIndicator(
+            modifier = Modifier.size(size),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
 }

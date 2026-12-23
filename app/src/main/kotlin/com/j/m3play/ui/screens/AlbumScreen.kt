@@ -8,6 +8,9 @@
 
 package com.j.m3play.ui.screens
 
+import android.widget.Toast
+import com.j.m3play.ui.component.SelectionFloatingToolbar
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -622,6 +625,38 @@ fun AlbumScreen(
                     }
                 }
             }
+
+            val selectedAlbumSongs = wrappedSongs.filter { it.isSelected }.map { it.item }
+            SelectionFloatingToolbar(
+                visible = selection,
+                selectedCount = selectedAlbumSongs.size,
+                allSelected = wrappedSongs.isNotEmpty() && selectedAlbumSongs.size == wrappedSongs.size,
+                onPlayNext = {
+                    playerConnection.playNext(selectedAlbumSongs.map { it.toMediaItem() })
+                    Toast.makeText(context, R.string.play_next, Toast.LENGTH_SHORT).show()
+                    selection = false
+                },
+                onAddToQueue = {
+                    playerConnection.addToQueue(selectedAlbumSongs.map { it.toMediaItem() })
+                    Toast.makeText(context, R.string.add_to_queue, Toast.LENGTH_SHORT).show()
+                    selection = false
+                },
+                onToggleSelectAll = {
+                    val selectAll = selectedAlbumSongs.size != wrappedSongs.size
+                    wrappedSongs.forEach { it.isSelected = selectAll }
+                },
+                onMoreClick = {
+                    menuState.show {
+                        SelectionSongMenu(
+                            songSelection = selectedAlbumSongs,
+                            onDismiss = menuState::dismiss,
+                            clearAction = { selection = false },
+                        )
+                    }
+                },
+                onClose = { selection = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
 
             AnimatedVisibility(
                 visible = showTopBarTitle,

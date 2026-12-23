@@ -5,6 +5,9 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import android.widget.Toast
+import com.j.m3play.ui.component.SelectionFloatingToolbar
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -831,6 +834,38 @@ fun LocalPlaylistScreen(
                     }
                 }
             }
+
+            val selectedLocalSongs = wrappedSongs.filter { it.isSelected }.map { it.item.song }
+            SelectionFloatingToolbar(
+                visible = selection,
+                selectedCount = selectedLocalSongs.size,
+                allSelected = wrappedSongs.isNotEmpty() && selectedLocalSongs.size == wrappedSongs.size,
+                onPlayNext = {
+                    playerConnection.playNext(selectedLocalSongs.map { it.toMediaItem() })
+                    Toast.makeText(context, R.string.play_next, Toast.LENGTH_SHORT).show()
+                    selection = false
+                },
+                onAddToQueue = {
+                    playerConnection.addToQueue(selectedLocalSongs.map { it.toMediaItem() })
+                    Toast.makeText(context, R.string.add_to_queue, Toast.LENGTH_SHORT).show()
+                    selection = false
+                },
+                onToggleSelectAll = {
+                    val selectAll = selectedLocalSongs.size != wrappedSongs.size
+                    wrappedSongs.forEach { it.isSelected = selectAll }
+                },
+                onMoreClick = {
+                    menuState.show {
+                        SelectionSongMenu(
+                            songSelection = selectedLocalSongs,
+                            onDismiss = menuState::dismiss,
+                            clearAction = { selection = false },
+                        )
+                    }
+                },
+                onClose = { selection = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
 
             DraggableScrollbar(
                 modifier = Modifier
