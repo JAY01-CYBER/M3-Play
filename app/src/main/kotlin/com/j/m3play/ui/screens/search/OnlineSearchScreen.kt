@@ -8,6 +8,10 @@
 
 package com.j.m3play.ui.screens.search
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Brush
+import com.j.m3play.ui.screens.musicrecognition.MusicRecognitionRoute
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -218,6 +222,16 @@ fun OnlineSearchScreen(
             .background(Color.Transparent)
     ) {
         if (isQueryEmpty) {
+            item(key = "identify_song_quick_pill") {
+                IdentifySongQuickPill(
+                    pureBlack = pureBlack,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDismiss()
+                        navController.navigate(MusicRecognitionRoute)
+                    },
+                )
+            }
             if (viewState.recentItems.isNotEmpty()) {
                 item(key = "from_recent_searches_header") {
                     Row(
@@ -627,6 +641,113 @@ fun SuggestionItem(
                 modifier = Modifier.size(22.dp),
                 tint = mutedColor,
             )
+        }
+    }
+}
+
+@Composable
+private fun IdentifySongQuickPill(
+    pureBlack: Boolean,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "identify_song_pill_scale",
+    )
+
+    val gradient = if (pureBlack) {
+        listOf(
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+            Color(0xFF14161D),
+        )
+    } else {
+        listOf(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = if (pureBlack) 0.28f else 0.18f),
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .scale(scale)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.horizontalGradient(gradient))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.listening),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.identify_song),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.identify_song_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (pureBlack) 0.22f else 0.55f),
+                modifier = Modifier.size(32.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.arrow_forward),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
     }
 }

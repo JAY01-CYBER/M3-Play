@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens.search
 
+import androidx.compose.ui.text.TextRange
+
 import android.net.Uri
 
 import androidx.compose.animation.AnimatedVisibility
@@ -204,6 +206,12 @@ fun SearchScreen(
         }
     }
 
+    val launchVoiceSearch = rememberVoiceSearchLauncher { spoken ->
+        query = TextFieldValue(spoken, TextRange(spoken.length))
+        searchActive = false
+        onSearch(spoken)
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
@@ -356,12 +364,12 @@ fun SearchScreen(
                                         tint = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
-                            } else if (!searchActive) {
-                                IconButton(onClick = { searchActive = true }) {
+                            } else {
+                                IconButton(onClick = { launchVoiceSearch() }) {
                                     Icon(
                                         painter = painterResource(R.drawable.mic),
                                         contentDescription = "Voice Search",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }

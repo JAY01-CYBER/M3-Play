@@ -165,6 +165,22 @@ fun OnlineSearchResult(
     }
     var isEditingQuery by remember { mutableStateOf(false) }
 
+    val launchVoiceSearch = rememberVoiceSearchLauncher { spoken ->
+        textFieldValue = TextFieldValue(spoken, TextRange(spoken.length))
+        isEditingQuery = false
+        focusManager.clearFocus()
+        keyboardController?.hide()
+        if (!pauseSearchHistory) {
+            coroutineScope.launch(Dispatchers.IO) {
+                database.query { insert(SearchHistory(query = spoken)) }
+            }
+        }
+        if (spoken != queryText) {
+            navController.popBackStack()
+            navController.navigate("search/${Uri.encode(spoken)}")
+        }
+    }
+
     fun submitNewSearch(newQuery: String) {
         val cleaned = newQuery.trim()
         if (cleaned.isEmpty()) return
@@ -674,6 +690,19 @@ fun OnlineSearchResult(
                                         isEditingQuery = true
                                         searchFocusRequester.requestFocus()
                                         keyboardController?.show()
+                                    },
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.mic),
+                                contentDescription = "Voice Search",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        launchVoiceSearch()
                                     },
                             )
                         }

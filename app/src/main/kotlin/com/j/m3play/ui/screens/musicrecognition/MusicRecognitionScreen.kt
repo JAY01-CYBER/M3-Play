@@ -20,6 +20,17 @@
 
 package com.j.m3play.ui.screens.musicrecognition
 
+import com.j.m3play.innertube.models.Artist
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+import com.j.m3play.utils.RecognitionHistoryStore
+import com.j.m3play.utils.RecognizedTrackEntry
+import com.j.m3play.utils.RecentSearchItemsStore
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.draw.scale
+
 import androidx.compose.runtime.collectAsState
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.extensions.togglePlayPause
@@ -214,6 +225,67 @@ fun MusicRecognitionScreen(
     var isResolvingSong by remember { mutableStateOf(false) }
     var autoPlayOnResolve by remember { mutableStateOf(false) }
 
+    LaunchedEffect(Unit) {
+        RecognitionHistoryStore.ensureLoaded(context)
+    }
+    val historyItems by RecognitionHistoryStore.items.collectAsState()
+    var resolvingHistoryId by remember { mutableStateOf<String?>(null) }
+    var showClearHistorySheet by remember { mutableStateOf(false) }
+
+    fun playHistoryEntry(entry: RecognizedTrackEntry) {
+        val conn = playerConnection
+        val query = "${entry.title} ${entry.artist}".trim()
+        if (conn == null) {
+            navController.navigate("search/${Uri.encode(query)}")
+            return
+        }
+        val cachedVid = entry.videoId
+        if (!cachedVid.isNullOrBlank()) {
+            if (currentMediaId == cachedVid) {
+                conn.player.togglePlayPause()
+            } else {
+                val song = SongItem(
+                    id = cachedVid,
+                    title = entry.title,
+                    artists = listOf(Artist(name = entry.artist, id = null)),
+                    album = null,
+                    duration = entry.duration,
+                    thumbnail = entry.thumbnailUrl.orEmpty(),
+                    explicit = false,
+                    endpoint = WatchEndpoint(videoId = cachedVid),
+                )
+                RecentSearchItemsStore.add(context, song)
+                conn.playQueue(
+                    YouTubeQueue(
+                        WatchEndpoint(videoId = cachedVid),
+                        song.toMediaMetadata(),
+                    ),
+                )
+            }
+            return
+        }
+        if (resolvingHistoryId == entry.id) return
+        scope.launch {
+            resolvingHistoryId = entry.id
+            val found = withContext(Dispatchers.IO) {
+                resolveYouTubeSong(query, entry.title, entry.artist)
+            }
+            resolvingHistoryId = null
+            if (found != null) {
+                RecognitionHistoryStore.attachMatchedSong(context, entry.title, entry.artist, found)
+                RecentSearchItemsStore.add(context, found)
+                conn.playQueue(
+                    YouTubeQueue(
+                        found.endpoint ?: WatchEndpoint(videoId = found.id),
+                        found.toMediaMetadata(),
+                    ),
+                )
+            } else {
+                navController.navigate("search/${Uri.encode(query)}")
+            }
+        }
+    }
+
     LaunchedEffect(state) {
         val success = state as? MusicRecognitionState.Success
         if (success == null) {
@@ -222,11 +294,21 @@ fun MusicRecognitionScreen(
             autoPlayOnResolve = false
             return@LaunchedEffect
         }
+        RecognitionHistoryStore.record(
+            context = context,
+            title = success.result.title,
+            artist = success.result.artist,
+            album = success.result.album,
+            thumbnailUrl = success.result.artist,
+        )
         matchedSong = null
         isResolvingSong = true
         val query = "${success.result.title} ${success.result.artist}".trim()
         val found = withContext(Dispatchers.IO) {
             resolveYouTubeSong(query, success.result.title, success.result.artist)
+        }
+        if (found != null) {
+            RecognitionHistoryStore.attachMatchedSong(context, success.result.title, success.result.artist, found)
         }
         matchedSong = found
         isResolvingSong = false
@@ -350,6 +432,51 @@ fun MusicRecognitionScreen(
 
     val topBarHazeState = rememberHazeState()
     val playerBottomInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+
+    if (showClearHistorySheet) {
+        ExpressiveBottomSheet(
+            onDismiss = { showClearHistorySheet = false },
+        ) {
+            Text(
+                text = stringResource(R.string.clear_recognition_history_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.clear_recognition_history_confirm),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { showClearHistorySheet = false },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.cancel_button))
+                }
+                Button(
+                    onClick = {
+                        RecognitionHistoryStore.clear(context)
+                        showClearHistorySheet = false
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.clear_all))
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -565,6 +692,31 @@ fun MusicRecognitionScreen(
                     if (result != null) {
                         ResultCard(result = result)
                     }
+                }
+
+                AnimatedVisibility(
+                    visible = historyItems.isNotEmpty() && !isBusy,
+                    enter = fadeIn(tween(240)),
+                    exit = fadeOut(tween(150)),
+                ) {
+                    RecognitionHistorySection(
+                        items = historyItems,
+                        currentMediaId = currentMediaId,
+                        isPlayerPlaying = isPlayerPlaying,
+                        resolvingId = resolvingHistoryId,
+                        onPlay = { entry ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playHistoryEntry(entry)
+                        },
+                        onRemove = { entry ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            RecognitionHistoryStore.remove(context, entry.id)
+                        },
+                        onClearAll = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showClearHistorySheet = true
+                        },
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(playerBottomInset + 24.dp))
@@ -1074,7 +1226,7 @@ private fun ExpressiveRecognitionVisualizer(
                         } else {
                             Icon(
                                 painter = painterResource(if (isRecognizedPlaying) R.drawable.pause else R.drawable.play),
-                                contentDescription = stringResource(if (isRecognizedPlaying) R.string.play else R.string.play),
+                                contentDescription = stringResource(if (isRecognizedPlaying) R.string.pause else R.string.play),
                                 tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(28.dp),
                             )
@@ -1389,7 +1541,7 @@ private fun SuccessActions(
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = stringResource(if (isPlayingSong) R.string.play else R.string.play),
+                text = stringResource(if (isPlayingSong) R.string.pause else R.string.play),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -1801,3 +1953,199 @@ private data class ChipData(
     val iconRes: Int,
     val label: String,
 )
+
+private fun formatRelativeRecognitionTime(timestampMs: Long): String {
+    val diffSec = ((System.currentTimeMillis() - timestampMs) / 1000L).coerceAtLeast(0L)
+    return when {
+        diffSec < 60 -> "Just now"
+        diffSec < 3600 -> "${diffSec / 60}m ago"
+        diffSec < 86400 -> "${diffSec / 3600}h ago"
+        diffSec < 172800 -> "Yesterday"
+        else -> "${diffSec / 86400}d ago"
+    }
+}
+
+@Composable
+private fun RecognitionHistorySection(
+    items: List<RecognizedTrackEntry>,
+    currentMediaId: String?,
+    isPlayerPlaying: Boolean,
+    resolvingId: String?,
+    onPlay: (RecognizedTrackEntry) -> Unit,
+    onRemove: (RecognizedTrackEntry) -> Unit,
+    onClearAll: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(18.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.recent_identifications),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                onClick = onClearAll,
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ) {
+                Text(
+                    text = stringResource(R.string.clear_all),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                items.forEachIndexed { idx, entry ->
+                    val isCurrent = !entry.videoId.isNullOrBlank() && currentMediaId == entry.videoId
+                    val isEntryPlaying = isCurrent && isPlayerPlaying
+                    val isLoading = resolvingId == entry.id
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val rowScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.985f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "rec_history_scale",
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .scale(rowScale)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null,
+                                onClick = { onPlay(entry) },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (!entry.thumbnailUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = entry.thumbnailUrl,
+                                    contentDescription = entry.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.listening),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val sub = listOfNotNull(
+                                entry.artist.takeIf { it.isNotBlank() },
+                                formatRelativeRecognitionTime(entry.recognizedAt),
+                            ).joinToString(" • ")
+                            Text(
+                                text = sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Spacer(Modifier.width(6.dp))
+
+                        FilledTonalIconButton(
+                            onClick = { onPlay(entry) },
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = if (isCurrent) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = if (isCurrent) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(if (isEntryPlaying) R.drawable.pause else R.drawable.play),
+                                    contentDescription = stringResource(if (isEntryPlaying) R.string.pause else R.string.play),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = { onRemove(entry) },
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = stringResource(R.string.remove),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+
+                    if (idx < items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
