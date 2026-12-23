@@ -5,6 +5,15 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.scale
+import com.j.m3play.ui.component.ExpressiveSwipeSongRow
+
 import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -400,7 +409,8 @@ fun OnlinePlaylistScreen(
                             }
                         }
 
-                        items(items = wrappedSongs, key = { it.item.second.id }) { song ->
+                        val totalTracks = wrappedSongs.size
+                        itemsIndexed(items = wrappedSongs, key = { _, it -> it.item.second.id }) { index, song ->
                             val track = song.item.second
                             val onTrackClick: () -> Unit = {
                                 if (!selection) {
@@ -444,29 +454,64 @@ fun OnlinePlaylistScreen(
                                     modifier = Modifier.animateItem(),
                                 )
                             } else {
-                                YouTubeListItem(
-                                    item = track,
-                                    viewCountText = viewCounts[track.id]?.let { formatCompactCount(it.toLong()) },
-                                    isActive = mediaMetadata?.id == track.id,
-                                    isPlaying = isPlaying,
-                                    isSelected = song.isSelected && selection,
-                                    trailingContent = {
-                                        IconButton(
-                                            onClick = {
-                                                menuState.show {
-                                                    YouTubeSongMenu(song = track, navController = navController, onDismiss = menuState::dismiss)
-                                                }
-                                            },
-                                            onLongClick = {}
-                                        ) { Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor) }
-                                    },
+                                val rowShape = when {
+                                    totalTracks <= 1 -> RoundedCornerShape(24.dp)
+                                    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                                    index == totalTracks - 1 -> RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                                    else -> RoundedCornerShape(0.dp)
+                                }
+                                Column(
                                     modifier = Modifier
-                                        .combinedClickable(
-                                            enabled = !hideExplicit || !track.explicit,
-                                            onClick = onTrackClick,
-                                            onLongClick = onTrackLongClick,
-                                        ).animateItem(),
-                                )
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp)
+                                        .clip(rowShape)
+                                        .background(smartTextColor.copy(alpha = 0.08f))
+                                        .animateItem(),
+                                ) {
+                                    val rowItem: @Composable () -> Unit = {
+                                        YouTubeListItem(
+                                            item = track,
+                                            viewCountText = viewCounts[track.id]?.let { formatCompactCount(it.toLong()) },
+                                            isActive = mediaMetadata?.id == track.id,
+                                            isPlaying = isPlaying,
+                                            isSelected = song.isSelected && selection,
+                                            isSwipeable = false,
+                                            trailingContent = {
+                                                IconButton(
+                                                    onClick = {
+                                                        menuState.show {
+                                                            YouTubeSongMenu(song = track, navController = navController, onDismiss = menuState::dismiss)
+                                                        }
+                                                    },
+                                                    onLongClick = {}
+                                                ) { Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor) }
+                                            },
+                                            modifier = Modifier
+                                                .combinedClickable(
+                                                    enabled = !hideExplicit || !track.explicit,
+                                                    onClick = onTrackClick,
+                                                    onLongClick = onTrackLongClick,
+                                                ),
+                                        )
+                                    }
+                                    if (!selection) {
+                                        ExpressiveSwipeSongRow(
+                                            song = track,
+                                            dragSurfaceColor = animatedExtractedColor,
+                                        ) {
+                                            rowItem()
+                                        }
+                                    } else {
+                                        rowItem()
+                                    }
+                                    if (index < totalTracks - 1) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            thickness = 0.5.dp,
+                                            color = smartTextColor.copy(alpha = 0.14f),
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -805,56 +850,85 @@ private fun OnlinePlaylistGlossyHeader(
 
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(16.dp)) 
+            val shuffleInteraction = remember { MutableInteractionSource() }
+            val shufflePressed by shuffleInteraction.collectIsPressedAsState()
+            val shuffleScale by animateFloatAsState(
+                targetValue = if (shufflePressed) 0.90f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "online_pl_shuffle_scale",
+            )
+            val playInteraction = remember { MutableInteractionSource() }
+            val playPressed by playInteraction.collectIsPressedAsState()
+            val playScale by animateFloatAsState(
+                targetValue = if (playPressed) 0.93f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "online_pl_play_scale",
+            )
+            val moreInteraction = remember { MutableInteractionSource() }
+            val morePressed by moreInteraction.collectIsPressedAsState()
+            val moreScale by animateFloatAsState(
+                targetValue = if (morePressed) 0.90f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "online_pl_more_scale",
+            )
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                // LIQUID GLASS SHUFFLE BUTTON
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
+                        .scale(shuffleScale)
                         .liquidGlass(hazeState, CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
-                        playlist.shuffleEndpoint?.let { playerConnection.playQueue(YouTubeQueue(it)) }
-                    },
+                        .clickable(interactionSource = shuffleInteraction, indication = null, role = Role.Button) {
+                            playlist.shuffleEndpoint?.let { playerConnection.playQueue(YouTubeQueue(it)) }
+                        },
                     contentAlignment = Alignment.Center
-                ) { Icon(painterResource(R.drawable.shuffle), null, tint = smartIconColor, modifier = Modifier.size(20.dp)) }
+                ) { Icon(painterResource(R.drawable.shuffle), null, tint = smartIconColor, modifier = Modifier.size(22.dp)) }
 
                 Box(
-                    modifier = Modifier.height(48.dp).widthIn(min = 110.dp).clip(RoundedCornerShape(50)).background(smartTextColor).clickable {
-                        val playList = if (isPodcastOrEpisodes && reverseEpisodeOrder) songs.asReversed() else songs
-                        if (isPodcastOrEpisodes) {
-                            playList.firstOrNull()?.let { firstEp ->
-                                playerConnection.playQueue(YouTubeQueue(firstEp.endpoint ?: WatchEndpoint(videoId = firstEp.id), firstEp.toMediaMetadata()))
-                            }
-                        } else {
-                            playlist.playEndpoint?.let { playerConnection.playQueue(YouTubeQueue(it)) } ?: run {
-                                playList.firstOrNull()?.let { firstSong -> playerConnection.playQueue(YouTubeQueue(firstSong.endpoint ?: WatchEndpoint(videoId = firstSong.id), firstSong.toMediaMetadata())) }
+                    modifier = Modifier
+                        .height(54.dp)
+                        .widthIn(min = 136.dp)
+                        .scale(playScale)
+                        .clip(CircleShape)
+                        .background(smartTextColor)
+                        .clickable(interactionSource = playInteraction, indication = null, role = Role.Button) {
+                            val playList = if (isPodcastOrEpisodes && reverseEpisodeOrder) songs.asReversed() else songs
+                            if (isPodcastOrEpisodes) {
+                                playList.firstOrNull()?.let { firstEp ->
+                                    playerConnection.playQueue(YouTubeQueue(firstEp.endpoint ?: WatchEndpoint(videoId = firstEp.id), firstEp.toMediaMetadata()))
+                                }
+                            } else {
+                                playlist.playEndpoint?.let { playerConnection.playQueue(YouTubeQueue(it)) } ?: run {
+                                    playList.firstOrNull()?.let { firstSong -> playerConnection.playQueue(YouTubeQueue(firstSong.endpoint ?: WatchEndpoint(videoId = firstSong.id), firstSong.toMediaMetadata())) }
+                                }
                             }
                         }
-                    }.padding(horizontal = 24.dp),
+                        .padding(horizontal = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         val isThisPlaying = isPlaying && mediaMetadata?.album?.id == playlist.id
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
-                        Icon(painterResource(if (isThisPlaying) R.drawable.pause else R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(if (isThisPlaying) R.drawable.pause else R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (isThisPlaying) "Pause" else "Play", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(if (isThisPlaying) "Pause" else "Play", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
-                // LIQUID GLASS MORE BUTTON
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
+                        .scale(moreScale)
                         .liquidGlass(hazeState, CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
-                        menuState.show {
-                            YouTubePlaylistMenu(
-                                playlist = playlist, songs = songs, coroutineScope = coroutineScope, onDismiss = menuState::dismiss, snackbarHostState = SnackbarHostState()
-                            )
-                        }
-                    },
+                        .clickable(interactionSource = moreInteraction, indication = null, role = Role.Button) {
+                            menuState.show {
+                                YouTubePlaylistMenu(
+                                    playlist = playlist, songs = songs, coroutineScope = coroutineScope, onDismiss = menuState::dismiss, snackbarHostState = SnackbarHostState()
+                                )
+                            }
+                        },
                     contentAlignment = Alignment.Center
-                ) { Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(20.dp)) }
+                ) { Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(22.dp)) }
             }
 
             Spacer(Modifier.height(20.dp)) 
@@ -863,18 +937,24 @@ private fun OnlinePlaylistGlossyHeader(
             val trackCountText = playlist.songCountText ?: "${songs.size} tracks"
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = if (durationText.isNotEmpty()) "$trackCountText • $durationText" else trackCountText,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = smartTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = smartTextColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.16f)),
+                ) {
+                    Text(
+                        text = if (durationText.isNotEmpty()) "$trackCountText • $durationText" else trackCountText,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = smartTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                    )
+                }
             }
             if (isPodcastOrEpisodes) {
                 Spacer(Modifier.height(12.dp))

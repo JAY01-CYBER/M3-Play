@@ -5,6 +5,14 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.scale
+import com.j.m3play.ui.component.ExpressiveSwipeLocalSongRow
+
 import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -562,10 +570,18 @@ fun LocalPlaylistScreen(
                 }
 
                 if (!selection) {
+                    val activeSongs = if (isSearching) filteredSongs else mutableSongs
+                    val totalLocalSongs = activeSongs.size
                     itemsIndexed(
-                        items = if (isSearching) filteredSongs else mutableSongs,
+                        items = activeSongs,
                         key = { _, song -> song.map.id },
                     ) { index, song ->
+                        val rowShape = when {
+                            totalLocalSongs <= 1 -> RoundedCornerShape(24.dp)
+                            index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                            index == totalLocalSongs - 1 -> RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
                         ReorderableItem(
                             state = reorderableState,
                             key = song.map.id,
@@ -610,6 +626,7 @@ fun LocalPlaylistScreen(
                                     isActive = song.song.id == mediaMetadata?.id,
                                     isPlaying = isPlaying,
                                     showInLibraryIcon = true,
+                                    isSwipeable = false,
                                     trailingContent = {
                                         IconButton(
                                             onClick = {
@@ -658,8 +675,57 @@ fun LocalPlaylistScreen(
                                         )
                                 )
                             }
-                            if (locked || selection || swipeToSongEnabled) { content() } else {
-                                SwipeToDismissBox(state = dismissBoxState, backgroundContent = {}) { content() }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp)
+                                    .clip(rowShape)
+                                    .background(smartTextColor.copy(alpha = 0.08f))
+                            ) {
+                                if (locked || !editable || swipeToSongEnabled) {
+                                    ExpressiveSwipeLocalSongRow(
+                                        song = song.song,
+                                        dragSurfaceColor = animatedExtractedColor,
+                                    ) {
+                                        content()
+                                    }
+                                } else {
+                                    SwipeToDismissBox(
+                                        state = dismissBoxState,
+                                        backgroundContent = {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                    .clip(RoundedCornerShape(18.dp))
+                                                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.9f))
+                                                    .padding(horizontal = 20.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.delete),
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                                Icon(
+                                                    painter = painterResource(R.drawable.delete),
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
+                                        },
+                                    ) { content() }
+                                }
+                                if (index < totalLocalSongs - 1) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 16.dp),
+                                        thickness = 0.5.dp,
+                                        color = smartTextColor.copy(alpha = 0.14f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -994,50 +1060,79 @@ private fun LocalPlaylistGlossyHeader(
 
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             Spacer(Modifier.height(16.dp)) 
+            val shuffleInteraction = remember { MutableInteractionSource() }
+            val shufflePressed by shuffleInteraction.collectIsPressedAsState()
+            val shuffleScale by animateFloatAsState(
+                targetValue = if (shufflePressed) 0.90f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "local_pl_shuffle_scale",
+            )
+            val playInteraction = remember { MutableInteractionSource() }
+            val playPressed by playInteraction.collectIsPressedAsState()
+            val playScale by animateFloatAsState(
+                targetValue = if (playPressed) 0.93f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "local_pl_play_scale",
+            )
+            val moreInteraction = remember { MutableInteractionSource() }
+            val morePressed by moreInteraction.collectIsPressedAsState()
+            val moreScale by animateFloatAsState(
+                targetValue = if (morePressed) 0.90f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "local_pl_more_scale",
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // LIQUID GLASS BUTTON
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
+                        .scale(shuffleScale)
                         .liquidGlass(hazeState, CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                        .clickable(interactionSource = shuffleInteraction, indication = null, role = Role.Button) {
                             playerConnection.playQueue(ListQueue(title = playlist.playlist.name, items = songs.shuffled().map { it.song.toMediaItem() }))
                         },
                     contentAlignment = Alignment.Center
-                ) { Icon(painterResource(R.drawable.shuffle), null, tint = smartIconColor, modifier = Modifier.size(20.dp)) }
+                ) { Icon(painterResource(R.drawable.shuffle), null, tint = smartIconColor, modifier = Modifier.size(22.dp)) }
 
                 Box(
-                    modifier = Modifier.height(48.dp).widthIn(min = 110.dp).clip(RoundedCornerShape(50)).background(smartTextColor).clickable {
-                        playerConnection.playQueue(ListQueue(title = playlist.playlist.name, items = songs.map { it.song.toMediaItem() }))
-                    }.padding(horizontal = 24.dp),
+                    modifier = Modifier
+                        .height(54.dp)
+                        .widthIn(min = 136.dp)
+                        .scale(playScale)
+                        .clip(CircleShape)
+                        .background(smartTextColor)
+                        .clickable(interactionSource = playInteraction, indication = null, role = Role.Button) {
+                            playerConnection.playQueue(ListQueue(title = playlist.playlist.name, items = songs.map { it.song.toMediaItem() }))
+                        }
+                        .padding(horizontal = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
-                        Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.play), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(stringResource(R.string.play), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
                 var showMenu by remember { mutableStateOf(false) }
 
-                // LIQUID GLASS BUTTON
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
+                        .scale(moreScale)
                         .liquidGlass(hazeState, CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                        .clickable(interactionSource = moreInteraction, indication = null, role = Role.Button) {
                             showMenu = true
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(20.dp))
-                    
+                    Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(22.dp))
+
                     DropdownMenu(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false }
