@@ -17,11 +17,7 @@ if (localPropertiesFile.exists()) {
 
 android {
     namespace = "com.j.m3play"
-    compileSdk {
-        version = release(37) {
-            minorApiLevel = 2
-        }
-    }
+    compileSdk = 37
 
 
     defaultConfig {
