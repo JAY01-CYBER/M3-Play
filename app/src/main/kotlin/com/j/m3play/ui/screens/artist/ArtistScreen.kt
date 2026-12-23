@@ -5,6 +5,11 @@
 
 package com.j.m3play.ui.screens.artist
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.scale
+import com.j.m3play.ui.component.ExpressiveSwipeSongRow
+
 import com.j.m3play.ui.screens.ExpressiveYouTubeCarousel
 
 import android.content.ClipData
@@ -266,84 +271,166 @@ fun ArtistScreen(
                 item(key = "top_songs_header") {
                     val songsSection = artistPage?.sections?.firstOrNull { it.items.firstOrNull() is SongItem }
                     val moreEndpoint = songsSection?.moreEndpoint
-                    
+                    val canOpenMore = showLocal || moreEndpoint != null
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 12.dp)
-                            .clickable(enabled = showLocal || moreEndpoint != null) { 
-                                if (showLocal) {
-                                    navController.navigate("artist/${viewModel.artistId}/songs") 
-                                } else if (moreEndpoint != null) {
-                                    navController.navigate("artist/${viewModel.artistId}/items?browseId=${moreEndpoint.browseId}&params=${moreEndpoint.params}")
-                                }
-                            },
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(20.dp)
+                                .clip(CircleShape)
+                                .background(smartTextColor)
+                        )
+                        Spacer(Modifier.width(10.dp))
                         Text(
-                            text = stringResource(R.string.songs) + " >",
+                            text = stringResource(R.string.songs),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = smartTextColor
+                            color = smartTextColor,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (canOpenMore) {
+                            Surface(
+                                onClick = {
+                                    if (showLocal) {
+                                        navController.navigate("artist/${viewModel.artistId}/songs")
+                                    } else if (moreEndpoint != null) {
+                                        navController.navigate("artist/${viewModel.artistId}/items?browseId=${moreEndpoint.browseId}&params=${moreEndpoint.params}")
+                                    }
+                                },
+                                shape = CircleShape,
+                                color = smartTextColor.copy(alpha = 0.14f),
+                                contentColor = smartTextColor,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.see_all),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        painter = painterResource(R.drawable.arrow_forward),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
                 if (showLocal) {
-                    val filteredLibrarySongs = if (hideExplicit) librarySongs.filter { !it.song.explicit } else librarySongs
-                    itemsIndexed(items = filteredLibrarySongs.take(5), key = { _, song -> song.id }) { index, song ->
+                    val filteredLibrarySongs = (if (hideExplicit) librarySongs.filter { !it.song.explicit } else librarySongs).take(5)
+                    val totalLocal = filteredLibrarySongs.size
+                    itemsIndexed(items = filteredLibrarySongs, key = { _, song -> song.id }) { index, song ->
                         val itemInteractionSource = remember { MutableInteractionSource() }
-                        SongListItem(
-                            song = song, showInLibraryIcon = true, isActive = song.id == mediaMetadata?.id, isPlaying = isPlaying,
-                            trailingContent = { androidx.compose.material3.IconButton(onClick = { menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) }}) { Icon(painterResource(R.drawable.more_vert), contentDescription = null, tint = smartIconColor) } },
+                        val rowShape = when {
+                            totalLocal <= 1 -> RoundedCornerShape(24.dp)
+                            index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                            index == totalLocal - 1 -> RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .combinedClickable(
-                                    indication = LocalIndication.current,
-                                    interactionSource = itemInteractionSource,
-                                    onClick = { 
-                                        if (song.id == mediaMetadata?.id) {
-                                            playerConnection.player.togglePlayPause() 
-                                        } else {
-                                            playerConnection.playQueue(ListQueue(title = artistName, items = librarySongs.map { it.toMediaItem() }, startIndex = index)) 
-                                        }
-                                    },
-                                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) } }
+                                .padding(horizontal = 12.dp)
+                                .clip(rowShape)
+                                .background(smartTextColor.copy(alpha = 0.08f))
+                        ) {
+                            SongListItem(
+                                song = song, showInLibraryIcon = true, isActive = song.id == mediaMetadata?.id, isPlaying = isPlaying,
+                                trailingContent = { androidx.compose.material3.IconButton(onClick = { menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) }}) { Icon(painterResource(R.drawable.more_vert), contentDescription = null, tint = smartIconColor) } },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        indication = LocalIndication.current,
+                                        interactionSource = itemInteractionSource,
+                                        onClick = {
+                                            if (song.id == mediaMetadata?.id) {
+                                                playerConnection.player.togglePlayPause()
+                                            } else {
+                                                playerConnection.playQueue(ListQueue(title = artistName, items = librarySongs.map { it.toMediaItem() }, startIndex = index))
+                                            }
+                                        },
+                                        onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { SongMenu(originalSong = song, navController = navController, onDismiss = menuState::dismiss) } }
+                                    )
+                            )
+                            if (index < totalLocal - 1) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = smartTextColor.copy(alpha = 0.14f),
                                 )
-                        )
+                            }
+                        }
                     }
                 } else {
-                    // YTM Top Songs
                     val songsSection = artistPage?.sections?.firstOrNull { it.items.firstOrNull() is SongItem }
                     val topSongs = songsSection?.items?.filterIsInstance<SongItem>()?.distinctBy { it.id }?.take(5) ?: emptyList()
-                    
+                    val totalTop = topSongs.size
+
                     itemsIndexed(items = topSongs, key = { _, item -> item.id }) { index, song ->
                         val itemInteractionSource = remember { MutableInteractionSource() }
-                        YouTubeListItem(
-                            item = song, isActive = mediaMetadata?.id == song.id, isPlaying = isPlaying,
-                            trailingContent = { androidx.compose.material3.IconButton(onClick = { menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) } }) { Icon(painterResource(R.drawable.more_vert), contentDescription = null, tint = smartIconColor) } },
+                        val rowShape = when {
+                            totalTop <= 1 -> RoundedCornerShape(24.dp)
+                            index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                            index == totalTop - 1 -> RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .combinedClickable(
-                                    indication = LocalIndication.current,
-                                    interactionSource = itemInteractionSource,
-                                    onClick = { 
-                                        if (song.id == mediaMetadata?.id) {
-                                            playerConnection.player.togglePlayPause() 
-                                        } else {
-                                            playerConnection.playQueue(
-                                                ListQueue(
-                                                    title = artistName,
-                                                    items = topSongs.map { it.toMediaItem() },
-                                                    startIndex = index
-                                                )
-                                            )
-                                        }
-                                    },
-                                    onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) } }
+                                .padding(horizontal = 12.dp)
+                                .clip(rowShape)
+                                .background(smartTextColor.copy(alpha = 0.08f))
+                        ) {
+                            ExpressiveSwipeSongRow(
+                                song = song,
+                                dragSurfaceColor = animatedExtractedColor,
+                            ) {
+                                YouTubeListItem(
+                                    item = song, isActive = mediaMetadata?.id == song.id, isPlaying = isPlaying,
+                                    isSwipeable = false,
+                                    trailingContent = { androidx.compose.material3.IconButton(onClick = { menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) } }) { Icon(painterResource(R.drawable.more_vert), contentDescription = null, tint = smartIconColor) } },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            indication = LocalIndication.current,
+                                            interactionSource = itemInteractionSource,
+                                            onClick = {
+                                                if (song.id == mediaMetadata?.id) {
+                                                    playerConnection.player.togglePlayPause()
+                                                } else {
+                                                    playerConnection.playQueue(
+                                                        ListQueue(
+                                                            title = artistName,
+                                                            items = topSongs.map { it.toMediaItem() },
+                                                            startIndex = index
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { YouTubeSongMenu(song = song, navController = navController, onDismiss = menuState::dismiss) } }
+                                        )
                                 )
-                        )
+                            }
+                            if (index < totalTop - 1) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = smartTextColor.copy(alpha = 0.14f),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -355,18 +442,50 @@ fun ArtistScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { section.moreEndpoint?.let { navController.navigate("artist/${viewModel.artistId}/items?browseId=${it.browseId}&params=${it.params}") } }
-                                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(horizontal = 20.dp, vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(4.dp)
+                                            .height(20.dp)
+                                            .clip(CircleShape)
+                                            .background(smartTextColor)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
                                     Text(
-                                        text = section.title, 
-                                        style = MaterialTheme.typography.titleLarge, 
-                                        fontWeight = FontWeight.Bold, 
+                                        text = section.title,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
                                         color = smartTextColor,
                                         modifier = Modifier.weight(1f).basicMarquee()
                                     )
+                                    section.moreEndpoint?.let { ep ->
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            onClick = { navController.navigate("artist/${viewModel.artistId}/items?browseId=${ep.browseId}&params=${ep.params}") },
+                                            shape = CircleShape,
+                                            color = smartTextColor.copy(alpha = 0.14f),
+                                            contentColor = smartTextColor,
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.see_all),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Icon(
+                                                    painter = painterResource(R.drawable.arrow_forward),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             item {
@@ -562,40 +681,72 @@ private fun ArtistGlossyHeader(
                 
                 // Button Row (Radio -> Play -> Star)
                 Row(
-                    modifier = Modifier.fillMaxWidth(), 
-                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), 
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val radioInteractionSource = remember { MutableInteractionSource() }
-                    // Info/Radio Button (Liquid Glass Haze Blur)
+                    val radioPressed by radioInteractionSource.collectIsPressedAsState()
+                    val radioScale by animateFloatAsState(
+                        targetValue = if (radioPressed) 0.90f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "artist_radio_scale",
+                    )
+                    val playInteractionSource = remember { MutableInteractionSource() }
+                    val playPressed by playInteractionSource.collectIsPressedAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (playPressed) 0.91f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "artist_play_scale",
+                    )
+                    val subscribeInteractionSource = remember { MutableInteractionSource() }
+                    val subscribePressed by subscribeInteractionSource.collectIsPressedAsState()
+                    val subscribeScale by animateFloatAsState(
+                        targetValue = if (subscribePressed) 0.88f else if (isSubscribed) 1.04f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "artist_sub_scale",
+                    )
+
                     Box(
                         modifier = Modifier
                             .size(56.dp)
+                            .scale(radioScale)
                             .liquidGlass(hazeState, CircleShape)
-                            .clickable(interactionSource = radioInteractionSource, indication = LocalIndication.current, role = Role.Button, onClick = onRadioClick),
+                            .clickable(interactionSource = radioInteractionSource, indication = null, role = Role.Button, onClick = onRadioClick),
                         contentAlignment = Alignment.Center
                     ) { Icon(painterResource(R.drawable.radio), null, tint = smartIconColor, modifier = Modifier.size(24.dp)) }
 
-                    // Play Button (Large Solid Circle)
                     Box(
-                        modifier = Modifier.size(76.dp).clip(CircleShape).background(smartTextColor)
-                            .clickable(onClick = onPlayClick),
+                        modifier = Modifier
+                            .size(76.dp)
+                            .scale(playScale)
+                            .clip(CircleShape)
+                            .background(smartTextColor)
+                            .clickable(interactionSource = playInteractionSource, indication = null, role = Role.Button, onClick = onPlayClick),
                         contentAlignment = Alignment.Center
                     ) {
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
                         Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(36.dp))
                     }
 
-                    val subscribeInteractionSource = remember { MutableInteractionSource() }
-                    // Subscribe/Like Button (Liquid Glass Haze Blur)
                     Box(
                         modifier = Modifier
                             .size(56.dp)
+                            .scale(subscribeScale)
                             .liquidGlass(hazeState, CircleShape)
-                            .clickable(interactionSource = subscribeInteractionSource, indication = LocalIndication.current, role = Role.Button, onClick = onSubscribeClick),
+                            .then(
+                                if (isSubscribed) Modifier.background(MaterialTheme.colorScheme.error.copy(alpha = 0.22f), CircleShape)
+                                else Modifier
+                            )
+                            .clickable(interactionSource = subscribeInteractionSource, indication = null, role = Role.Button, onClick = onSubscribeClick),
                         contentAlignment = Alignment.Center
-                    ) { 
-                        Icon(painterResource(if (isSubscribed) R.drawable.favorite else R.drawable.favorite_border), null, tint = if (isSubscribed) MaterialTheme.colorScheme.error else smartIconColor, modifier = Modifier.size(24.dp)) 
+                    ) {
+                        Icon(
+                            painterResource(if (isSubscribed) R.drawable.favorite else R.drawable.favorite_border),
+                            null,
+                            tint = if (isSubscribed) MaterialTheme.colorScheme.error else smartIconColor,
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 }
             }

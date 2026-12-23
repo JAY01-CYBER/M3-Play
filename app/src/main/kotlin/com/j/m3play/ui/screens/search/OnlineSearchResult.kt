@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.screens.search
 
+import com.j.m3play.ui.component.ExpressiveSwipeSongRow
+
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -242,30 +244,46 @@ fun OnlineSearchResult(
     }
 
     val ytItemContent: @Composable LazyItemScope.(YTItem) -> Unit = { item: YTItem ->
-        YouTubeListItem(
-            item = item,
-            isActive = when (item) {
-                is SongItem -> mediaMetadata?.id == item.id
-                is AlbumItem -> mediaMetadata?.album?.id == item.id
-                else -> false
-            },
-            isPlaying = isPlaying,
-            trailingContent = {
-                IconButton(onClick = { showItemMenu(item) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.more_vert),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
-            },
-            modifier = Modifier
-                .combinedClickable(
-                    onClick = { openItem(item) },
-                    onLongClick = { showItemMenu(item) },
-                )
-                .animateItem(),
-        )
+        val rowBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
+        val rowContent: @Composable () -> Unit = {
+            YouTubeListItem(
+                item = item,
+                isActive = when (item) {
+                    is SongItem -> mediaMetadata?.id == item.id
+                    is AlbumItem -> mediaMetadata?.album?.id == item.id
+                    else -> false
+                },
+                isPlaying = isPlaying,
+                isSwipeable = false,
+                trailingContent = {
+                    IconButton(onClick = { showItemMenu(item) }) {
+                        Icon(
+                            painter = painterResource(R.drawable.more_vert),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .combinedClickable(
+                        onClick = { openItem(item) },
+                        onLongClick = { showItemMenu(item) },
+                    ),
+            )
+        }
+        if (item is SongItem) {
+            ExpressiveSwipeSongRow(
+                song = item,
+                dragSurfaceColor = rowBg,
+                modifier = Modifier.animateItem(),
+            ) {
+                rowContent()
+            }
+        } else {
+            Box(modifier = Modifier.animateItem()) {
+                rowContent()
+            }
+        }
     }
 
     val topBarHazeState = rememberHazeState()
@@ -416,28 +434,38 @@ fun OnlineSearchResult(
                                     ) {
                                         Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                             related.forEachIndexed { idx, relItem ->
-                                                YouTubeListItem(
-                                                    item = relItem,
-                                                    isActive = when (relItem) {
-                                                        is SongItem -> mediaMetadata?.id == relItem.id
-                                                        is AlbumItem -> mediaMetadata?.album?.id == relItem.id
-                                                        else -> false
-                                                    },
-                                                    isPlaying = isPlaying,
-                                                    trailingContent = {
-                                                        IconButton(onClick = { showItemMenu(relItem) }) {
-                                                            Icon(
-                                                                painter = painterResource(R.drawable.more_vert),
-                                                                contentDescription = null,
-                                                                tint = MaterialTheme.colorScheme.onBackground,
-                                                            )
-                                                        }
-                                                    },
-                                                    modifier = Modifier.combinedClickable(
-                                                        onClick = { openItem(relItem) },
-                                                        onLongClick = { showItemMenu(relItem) },
-                                                    ),
-                                                )
+                                                val relRow: @Composable () -> Unit = {
+                                                    YouTubeListItem(
+                                                        item = relItem,
+                                                        isActive = when (relItem) {
+                                                            is SongItem -> mediaMetadata?.id == relItem.id
+                                                            is AlbumItem -> mediaMetadata?.album?.id == relItem.id
+                                                            else -> false
+                                                        },
+                                                        isPlaying = isPlaying,
+                                                        isSwipeable = false,
+                                                        trailingContent = {
+                                                            IconButton(onClick = { showItemMenu(relItem) }) {
+                                                                Icon(
+                                                                    painter = painterResource(R.drawable.more_vert),
+                                                                    contentDescription = null,
+                                                                    tint = MaterialTheme.colorScheme.onBackground,
+                                                                )
+                                                            }
+                                                        },
+                                                        modifier = Modifier.combinedClickable(
+                                                            onClick = { openItem(relItem) },
+                                                            onLongClick = { showItemMenu(relItem) },
+                                                        ),
+                                                    )
+                                                }
+                                                if (relItem is SongItem) {
+                                                    ExpressiveSwipeSongRow(song = relItem, dragSurfaceColor = sectionCardColor) {
+                                                        relRow()
+                                                    }
+                                                } else {
+                                                    relRow()
+                                                }
                                                 if (idx < related.lastIndex) {
                                                     HorizontalDivider(
                                                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -475,28 +503,38 @@ fun OnlineSearchResult(
                                 ) {
                                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                                         summary.items.forEachIndexed { itemIdx, item ->
-                                            YouTubeListItem(
-                                                item = item,
-                                                isActive = when (item) {
-                                                    is SongItem -> mediaMetadata?.id == item.id
-                                                    is AlbumItem -> mediaMetadata?.album?.id == item.id
-                                                    else -> false
-                                                },
-                                                isPlaying = isPlaying,
-                                                trailingContent = {
-                                                    IconButton(onClick = { showItemMenu(item) }) {
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.more_vert),
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.onBackground,
-                                                        )
-                                                    }
-                                                },
-                                                modifier = Modifier.combinedClickable(
-                                                    onClick = { openItem(item) },
-                                                    onLongClick = { showItemMenu(item) },
-                                                ),
-                                            )
+                                            val secRow: @Composable () -> Unit = {
+                                                YouTubeListItem(
+                                                    item = item,
+                                                    isActive = when (item) {
+                                                        is SongItem -> mediaMetadata?.id == item.id
+                                                        is AlbumItem -> mediaMetadata?.album?.id == item.id
+                                                        else -> false
+                                                    },
+                                                    isPlaying = isPlaying,
+                                                    isSwipeable = false,
+                                                    trailingContent = {
+                                                        IconButton(onClick = { showItemMenu(item) }) {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.more_vert),
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.onBackground,
+                                                            )
+                                                        }
+                                                    },
+                                                    modifier = Modifier.combinedClickable(
+                                                        onClick = { openItem(item) },
+                                                        onLongClick = { showItemMenu(item) },
+                                                    ),
+                                                )
+                                            }
+                                            if (item is SongItem) {
+                                                ExpressiveSwipeSongRow(song = item, dragSurfaceColor = sectionCardColor) {
+                                                    secRow()
+                                                }
+                                            } else {
+                                                secRow()
+                                            }
                                             if (itemIdx < summary.items.lastIndex) {
                                                 HorizontalDivider(
                                                     modifier = Modifier.padding(horizontal = 16.dp),

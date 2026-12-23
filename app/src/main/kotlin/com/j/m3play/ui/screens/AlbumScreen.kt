@@ -8,6 +8,13 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.scale
+
 import androidx.compose.foundation.BorderStroke
 import com.j.m3play.ui.screens.ExpressiveYouTubeCarousel
 import com.j.m3play.ui.utils.resize
@@ -355,79 +362,121 @@ fun AlbumScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(4.dp)
+                                    .height(20.dp)
+                                    .clip(CircleShape)
+                                    .background(smartTextColor)
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Text(
                                 text = stringResource(R.string.songs),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = smartTextColor
+                                color = smartTextColor,
+                                modifier = Modifier.weight(1f)
                             )
+                            Surface(
+                                shape = CircleShape,
+                                color = smartTextColor.copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = "${wrappedSongs.size}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = smartTextColor,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
 
+                    val totalAlbumSongs = wrappedSongs.size
                     itemsIndexed(
                         items = wrappedSongs,
                         key = { _, song -> song.item.id },
                     ) { index, songWrapper ->
-                        SongListItem(
-                            song = songWrapper.item,
-                            albumIndex = index + 1,
-                            isActive = songWrapper.item.id == mediaMetadata?.id,
-                            isPlaying = isPlaying,
-                            showInLibraryIcon = true,
-                            trailingContent = {
-                                androidx.compose.material3.IconButton(
-                                    onClick = {
-                                        menuState.show {
-                                            SongMenu(
-                                                originalSong = songWrapper.item,
-                                                navController = navController,
-                                                onDismiss = menuState::dismiss,
-                                            )
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.more_vert),
-                                        contentDescription = null,
-                                        tint = smartIconColor
-                                    )
-                                }
-                            },
-                            isSelected = songWrapper.isSelected && selection,
+                        val rowShape = when {
+                            totalAlbumSongs <= 1 -> RoundedCornerShape(24.dp)
+                            index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                            index == totalAlbumSongs - 1 -> RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
+                            else -> RoundedCornerShape(0.dp)
+                        }
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {
-                                        if (!selection) {
-                                            if (songWrapper.item.id == mediaMetadata?.id) {
-                                                playerConnection.player.togglePlayPause()
-                                            } else {
-                                                playerConnection.service.getAutomix(playlistId)
-                                                localAlbumWithSongs?.let { album ->
-                                                    playerConnection.playQueue(
-                                                        LocalAlbumRadio(album, startIndex = index),
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            songWrapper.isSelected = !songWrapper.isSelected
-                                        }
-                                    },
-                                    onLongClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        if (!selection) {
-                                            selection = true
-                                        }
-                                        wrappedSongs.forEach { it.isSelected = false }
-                                        songWrapper.isSelected = true
-                                    },
-                                )
+                                .padding(horizontal = 12.dp)
+                                .clip(rowShape)
+                                .background(smartTextColor.copy(alpha = 0.08f))
                                 .animateItem(),
-                        )
+                        ) {
+                            SongListItem(
+                                song = songWrapper.item,
+                                albumIndex = index + 1,
+                                isActive = songWrapper.item.id == mediaMetadata?.id,
+                                isPlaying = isPlaying,
+                                showInLibraryIcon = true,
+                                trailingContent = {
+                                    androidx.compose.material3.IconButton(
+                                        onClick = {
+                                            menuState.show {
+                                                SongMenu(
+                                                    originalSong = songWrapper.item,
+                                                    navController = navController,
+                                                    onDismiss = menuState::dismiss,
+                                                )
+                                            }
+                                        },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.more_vert),
+                                            contentDescription = null,
+                                            tint = smartIconColor
+                                        )
+                                    }
+                                },
+                                isSelected = songWrapper.isSelected && selection,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (!selection) {
+                                                if (songWrapper.item.id == mediaMetadata?.id) {
+                                                    playerConnection.player.togglePlayPause()
+                                                } else {
+                                                    playerConnection.service.getAutomix(playlistId)
+                                                    localAlbumWithSongs?.let { album ->
+                                                        playerConnection.playQueue(
+                                                            LocalAlbumRadio(album, startIndex = index),
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                songWrapper.isSelected = !songWrapper.isSelected
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (!selection) {
+                                                selection = true
+                                            }
+                                            wrappedSongs.forEach { it.isSelected = false }
+                                            songWrapper.isSelected = true
+                                        },
+                                    ),
+                            )
+                            if (index < totalAlbumSongs - 1) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = smartTextColor.copy(alpha = 0.14f),
+                                )
+                            }
+                        }
                     }
 
                     if (otherVersions.isNotEmpty()) {
@@ -825,40 +874,66 @@ private fun AlbumGlossyHeader(
             }
         }
 
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-            Spacer(Modifier.height(16.dp)) 
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            val shuffleInteraction = remember { MutableInteractionSource() }
+            val shufflePressed by shuffleInteraction.collectIsPressedAsState()
+            val shuffleScale by animateFloatAsState(
+                targetValue = if (shufflePressed) 0.90f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "album_shuffle_scale",
+            )
+            val playInteraction = remember { MutableInteractionSource() }
+            val playPressed by playInteraction.collectIsPressedAsState()
+            val playScale by animateFloatAsState(
+                targetValue = if (playPressed) 0.93f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "album_play_scale",
+            )
+            val moreInteraction = remember { MutableInteractionSource() }
+            val morePressed by moreInteraction.collectIsPressedAsState()
+            val moreScale by animateFloatAsState(
+                targetValue = if (morePressed) 0.90f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "album_more_scale",
+            )
+
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier.size(48.dp).liquidGlass(hazeState, CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                    modifier = Modifier.size(52.dp).scale(shuffleScale).liquidGlass(hazeState, CircleShape)
+                        .clickable(interactionSource = shuffleInteraction, indication = null, role = Role.Button) {
                             playerConnection.playQueue(LocalAlbumRadio(albumWithSongs.copy(songs = albumWithSongs.songs.shuffled())))
                         },
                     contentAlignment = Alignment.Center
-                ) { Icon(painterResource(R.drawable.shuffle), null, tint = smartIconColor, modifier = Modifier.size(20.dp)) }
+                ) { Icon(painterResource(R.drawable.shuffle), null, tint = smartIconColor, modifier = Modifier.size(22.dp)) }
 
                 Box(
-                    modifier = Modifier.height(48.dp).widthIn(min = 110.dp).clip(RoundedCornerShape(50)).background(smartTextColor).clickable {
-                        playerConnection.playQueue(LocalAlbumRadio(albumWithSongs))
-                    }.padding(horizontal = 24.dp),
+                    modifier = Modifier.height(54.dp).widthIn(min = 136.dp).scale(playScale).clip(CircleShape).background(smartTextColor)
+                        .clickable(interactionSource = playInteraction, indication = null, role = Role.Button) {
+                            playerConnection.playQueue(LocalAlbumRadio(albumWithSongs))
+                        }.padding(horizontal = 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         val invertedColor = if (smartTextColor == Color.White) Color.Black else Color.White
-                        Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.play), null, tint = invertedColor, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.play), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = invertedColor)
+                        Text(stringResource(R.string.play), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = invertedColor)
                     }
                 }
 
                 var showMenu by remember { mutableStateOf(false) }
 
                 Box(
-                    modifier = Modifier.size(48.dp).liquidGlass(hazeState, CircleShape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) { showMenu = true },
+                    modifier = Modifier.size(52.dp).scale(moreScale).liquidGlass(hazeState, CircleShape)
+                        .clickable(interactionSource = moreInteraction, indication = null, role = Role.Button) { showMenu = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(20.dp))
-                    
+                    Icon(painterResource(R.drawable.more_vert), null, tint = smartIconColor, modifier = Modifier.size(22.dp))
+
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.add_to_queue)) },
@@ -883,13 +958,25 @@ private fun AlbumGlossyHeader(
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(18.dp))
             val nSongs = pluralStringResource(R.plurals.n_song, wrappedSongsSize, wrappedSongsSize)
             val totalDuration = albumWithSongs.songs.sumOf { it.song.duration }
             val durationText = if (totalDuration > 0) makeTimeString(totalDuration * 1000L) else ""
 
-            Text(text = if (durationText.isNotEmpty()) "$nSongs • $durationText" else nSongs, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = smartTextColor)
-            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = CircleShape,
+                color = smartTextColor.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.16f)),
+            ) {
+                Text(
+                    text = if (durationText.isNotEmpty()) "$nSongs • $durationText" else nSongs,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = smartTextColor,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                )
+            }
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
