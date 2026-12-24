@@ -361,7 +361,16 @@ object HomeJsonParser {
         val setVideoId = watchObj?.get("playlistSetVideoId").asStr()
             ?: playlistItemData?.get("playlistSetVideoId").asStr()
         val rawStr = item.toString()
-        val isEpisode = !rawStr.contains("MUSIC_VIDEO_TYPE_ATV")
+        val isExplicitMusicVideo =
+            rawStr.contains("MUSIC_VIDEO_TYPE_ATV") ||
+                rawStr.contains("MUSIC_VIDEO_TYPE_OMV") ||
+                rawStr.contains("MUSIC_VIDEO_TYPE_UGC") ||
+                rawStr.contains("MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC")
+        val isEpisode =
+            rawStr.contains("MUSIC_VIDEO_TYPE_PODCAST_EPISODE") ||
+                rawStr.contains("MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE") ||
+                rawStr.contains("MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE") ||
+                (!isExplicitMusicVideo && (podcastAlbum != null || progressObj != null))
 
         return SongItem(
             id = videoId,
@@ -1895,16 +1904,32 @@ object HomeJsonParser {
         val root = json.parseToJsonElement(rawJson).asObj()
             ?: return BrowseResult(null, emptyList())
         val headerObj = root["header"].asObj()
-        val pageTitle = headerObj?.get("musicHeaderRenderer").asObj()?.get("title").asObj().runText()
+        var pageTitle = headerObj?.get("musicHeaderRenderer").asObj()?.get("title").asObj().runText()
             ?: headerObj?.get("musicVisualHeaderRenderer").asObj()?.get("title").asObj().runText()
             ?: headerObj?.get("musicDetailHeaderRenderer").asObj()?.get("title").asObj().runText()
             ?: headerObj?.get("musicResponsiveHeaderRenderer").asObj()?.get("title").asObj().runText()
 
-        val sectionList = findSectionList(root)
+        val sectionLists = mutableListOf<JsonObject>()
+        findSectionList(root)?.let { sectionLists.add(it) }
+        val twoCol = root["contents"].asObj()?.get("twoColumnBrowseResultsRenderer").asObj()
+        twoCol?.get("secondaryContents").asObj()
+            ?.get("sectionListRenderer").asObj()
+            ?.let { sec -> if (sectionLists.none { it === sec }) sectionLists.add(sec) }
+
         val sections = mutableListOf<BrowseResult.Item>()
 
-        sectionList?.get("contents").asArr()?.forEach { elem ->
-            val obj = elem.asObj() ?: return@forEach
+        fun extractFromNode(obj: JsonObject) {
+            if (pageTitle.isNullOrBlank()) {
+                val respHeader = obj["musicResponsiveHeaderRenderer"].asObj()
+                    ?: obj["musicDetailHeaderRenderer"].asObj()
+                    ?: obj["musicEditablePlaylistDetailHeaderRenderer"].asObj()
+                        ?.get("header").asObj()
+                        ?.get("musicResponsiveHeaderRenderer").asObj()
+                respHeader?.get("title").asObj().runText()?.takeIf { it.isNotBlank() }?.let {
+                    pageTitle = it
+                }
+            }
+
             val grid = obj["gridRenderer"].asObj()
             if (grid != null) {
                 val title = grid["header"].asObj()?.get("gridHeaderRenderer").asObj()?.get("title").asObj().runText()
@@ -1925,6 +1950,28 @@ object HomeJsonParser {
                 val title = shelf["title"].asObj().runText()
                 val items = shelf["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }
                 if (items.isNotEmpty()) sections.add(BrowseResult.Item(title = title, items = items))
+            }
+            val cardShelf = obj["musicCardShelfRenderer"].asObj()
+            if (cardShelf != null) {
+                val title = cardShelf["header"].asObj()
+                    ?.get("musicCardShelfHeaderBasicRenderer").asObj()
+                    ?.get("title").asObj()
+                    .runText()
+                parseCardShelfItem(cardShelf)?.let { cardItem ->
+                    sections.add(BrowseResult.Item(title = title, items = listOf(cardItem)))
+                }
+            }
+            val itemSection = obj["itemSectionRenderer"].asObj()
+            if (itemSection != null) {
+                itemSection["contents"].asArr()?.forEach { child ->
+                    child.asObj()?.let(::extractFromNode)
+                }
+            }
+        }
+
+        sectionLists.forEach { sl ->
+            sl["contents"].asArr()?.forEach { elem ->
+                elem.asObj()?.let(::extractFromNode)
             }
         }
 

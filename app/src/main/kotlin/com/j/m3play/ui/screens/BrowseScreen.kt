@@ -18,6 +18,13 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.extensions.togglePlayPause
+import com.j.m3play.innertube.models.SongItem
+import com.j.m3play.innertube.models.WatchEndpoint
+import com.j.m3play.models.toMediaMetadata
+import com.j.m3play.playback.queues.YouTubeQueue
+import com.j.m3play.ui.menu.YouTubeSongMenu
+
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
@@ -102,12 +109,21 @@ import dev.chrisbanes.haze.rememberHazeState
                          .combinedClickable(
                              onClick = {
                                  when (item) {
+                                     is SongItem -> {
+                                         if (item.id == mediaMetadata?.id) {
+                                             playerConnection.player.togglePlayPause()
+                                         } else {
+                                             playerConnection.playQueue(
+                                                 YouTubeQueue(
+                                                     item.endpoint ?: WatchEndpoint(videoId = item.id),
+                                                     item.toMediaMetadata(),
+                                                 )
+                                             )
+                                         }
+                                     }
                                      is AlbumItem -> navController.navigate("album/${item.id}")
                                      is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
                                      is ArtistItem -> navController.navigate("artist/${item.id}")
-                                     else -> {
-                                         // Do nothing
-                                     }
                                  }
                              },
                              onLongClick = {
@@ -135,8 +151,12 @@ import dev.chrisbanes.haze.rememberHazeState
                                              )
                                          }
  
-                                         else -> {
-                                             // Do nothing
+                                         is SongItem -> {
+                                             YouTubeSongMenu(
+                                                 song = item,
+                                                 navController = navController,
+                                                 onDismiss = menuState::dismiss
+                                             )
                                          }
                                      }
                                  }

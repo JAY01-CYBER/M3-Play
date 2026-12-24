@@ -1268,15 +1268,23 @@ fun HomePageSectionTitle(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(text = section.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
-        val browseId = section.endpoint?.browseId?.takeIf { it.isNotBlank() }
+        val endpoint = section.endpoint
+        val browseId = endpoint?.browseId?.takeIf { it.isNotBlank() }
         if (browseId != null) {
             Surface(
                 shape = RoundedCornerShape(50),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                 color = Color.Transparent,
                 modifier = Modifier.clickable {
-                    if (browseId == "FEmusic_moods_and_genres") navController.navigate("mood_and_genres")
-                    else navController.navigate("browse/$browseId")
+                    val params = endpoint.params?.takeIf { it.isNotBlank() }
+                    when {
+                        browseId == "FEmusic_moods_and_genres" -> navController.navigate("mood_and_genres")
+                        browseId.startsWith("VL") -> navController.navigate("online_playlist/${browseId.removePrefix("VL")}")
+                        browseId.startsWith("MPRE") -> navController.navigate("album/$browseId")
+                        browseId.startsWith("UC") -> navController.navigate("artist/$browseId")
+                        params != null -> navController.navigate("youtube_browse/$browseId?params=$params")
+                        else -> navController.navigate("browse/$browseId")
+                    }
                 }
             ) {
                 Text(text = stringResource(R.string.play_all), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))

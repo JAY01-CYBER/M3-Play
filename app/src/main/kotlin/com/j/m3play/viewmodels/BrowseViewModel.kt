@@ -49,13 +49,7 @@ class BrowseViewModel @Inject constructor(
                     val allItems = result.items.flatMap { it.items }
                     items.value = allItems
                     
-                    if (allItems.isEmpty()) {
-                        // Agar parsing successful rahi par list khali mili
-                        title.value = "Data Empty: Layout mismatch"
-                    } else {
-                        // Success par normal title set karega
-                        title.value = result.title ?: "No Title"
-                    }
+                    title.value = result.title?.takeIf { it.isNotBlank() } ?: ""
                 }.onFailure { error ->
                     reportException(error)
                     // Yahan par actual exception app screen par dikhega
