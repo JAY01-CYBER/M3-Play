@@ -15,6 +15,8 @@
 
 package com.j.m3play.innertube.pages
 
+import kotlinx.serialization.json.longOrNull
+
 import com.j.m3play.innertube.models.SearchSuggestions
 
 import com.j.m3play.innertube.utils.parseTime
@@ -1659,6 +1661,386 @@ object HomeJsonParser {
             ),
             sections = sections,
             description = description,
+        )
+    }
+
+
+    private fun parseMoodNavigationButton(btn: JsonObject): MoodAndGenres.Item? {
+        val title = btn["buttonText"].asObj().runText() ?: return null
+        val stripeColor = (btn["solid"].asObj()?.get("leftStripeColor") as? JsonPrimitive)?.longOrNull ?: return null
+        val endpoint = btn["clickCommand"].asObj()?.get("browseEndpoint").asObj()?.toBrowseEndpoint() ?: return null
+        return MoodAndGenres.Item(
+            title = title,
+            stripeColor = stripeColor,
+            endpoint = endpoint,
+        )
+    }
+
+    fun parseLibraryContinuation(rawJson: String): LibraryContinuationPage {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return LibraryContinuationPage(emptyList(), null)
+        val items = mutableListOf<YTItem>()
+        var continuation: String? = null
+
+        val contContents = root["continuationContents"].asObj()
+        val gridCont = contContents?.get("gridContinuation").asObj()
+        if (gridCont != null) {
+            gridCont["items"].asArr()?.forEach { elem ->
+                elem.asObj()?.let(::parseItem)?.let(items::add)
+            }
+            continuation = extractContinuation(gridCont, root)
+        }
+
+        val shelfCont = contContents?.get("musicShelfContinuation").asObj()
+        if (shelfCont != null) {
+            shelfCont["contents"].asArr()?.forEach { elem ->
+                elem.asObj()?.let(::parseItem)?.let(items::add)
+            }
+            if (continuation == null) continuation = extractContinuation(shelfCont, root)
+        }
+
+        if (items.isEmpty()) {
+            val fallback = parseLibrary(rawJson)
+            return LibraryContinuationPage(
+                items = fallback.items,
+                continuation = if (fallback.items.isEmpty()) null else fallback.continuation,
+            )
+        }
+
+        val deduped = items.distinctBy { it.id }
+        return LibraryContinuationPage(
+            items = deduped,
+            continuation = if (deduped.isEmpty()) null else continuation,
+        )
+    }
+
+    fun parseExplorePage(rawJson: String): ExplorePage {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return ExplorePage(emptyList(), emptyList())
+        val sectionList = findSectionList(root)
+        val newReleases = mutableListOf<AlbumItem>()
+        val fallbackAlbums = mutableListOf<AlbumItem>()
+        val moods = mutableListOf<MoodAndGenres.Item>()
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val carousel = obj["musicCarouselShelfRenderer"].asObj()
+            if (carousel != null) {
+                val moreBrowseId = carousel["header"].asObj()
+                    ?.get("musicCarouselShelfBasicHeaderRenderer").asObj()
+                    ?.get("moreContentButton").asObj()
+                    ?.get("buttonRenderer").asObj()
+                    ?.get("navigationEndpoint").asObj()
+                    ?.get("browseEndpoint").asObj()
+                    ?.get("browseId").asStr()
+
+                carousel["contents"].asArr()?.forEach { c ->
+                    val cObj = c.asObj() ?: return@forEach
+                    val navBtn = cObj["musicNavigationButtonRenderer"].asObj()
+                    if (navBtn != null) {
+                        parseMoodNavigationButton(navBtn)?.let(moods::add)
+                    } else {
+                        val parsed = parseItem(cObj)
+                        if (parsed is AlbumItem) {
+                            if (moreBrowseId == "FEmusic_new_releases_albums") {
+                                newReleases.add(parsed)
+                            } else {
+                                fallbackAlbums.add(parsed)
+                            }
+                        }
+                    }
+                }
+            }
+            val grid = obj["gridRenderer"].asObj()
+            if (grid != null) {
+                grid["items"].asArr()?.forEach { g ->
+                    val gObj = g.asObj() ?: return@forEach
+                    gObj["musicNavigationButtonRenderer"].asObj()?.let(::parseMoodNavigationButton)?.let(moods::add)
+                    val parsed = parseItem(gObj)
+                    if (parsed is AlbumItem) fallbackAlbums.add(parsed)
+                }
+            }
+        }
+
+        return ExplorePage(
+            newReleaseAlbums = (newReleases.ifEmpty { fallbackAlbums }).distinctBy { it.browseId },
+            moodAndGenres = moods,
+        )
+    }
+
+    fun parseNewReleaseAlbums(rawJson: String): List<AlbumItem> {
+        val root = json.parseToJsonElement(rawJson).asObj() ?: return emptyList()
+        val sectionList = findSectionList(root)
+        val albums = mutableListOf<AlbumItem>()
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            obj["gridRenderer"].asObj()?.get("items").asArr()?.forEach { item ->
+                val parsed = item.asObj()?.let(::parseItem)
+                if (parsed is AlbumItem) albums.add(parsed)
+            }
+            obj["musicCarouselShelfRenderer"].asObj()?.get("contents").asArr()?.forEach { item ->
+                val parsed = item.asObj()?.let(::parseItem)
+                if (parsed is AlbumItem) albums.add(parsed)
+            }
+            obj["musicShelfRenderer"].asObj()?.get("contents").asArr()?.forEach { item ->
+                val parsed = item.asObj()?.let(::parseItem)
+                if (parsed is AlbumItem) albums.add(parsed)
+            }
+        }
+
+        return albums.distinctBy { it.browseId }
+    }
+
+    fun parseMoodAndGenres(rawJson: String): List<MoodAndGenres> {
+        val root = json.parseToJsonElement(rawJson).asObj() ?: return emptyList()
+        val sectionList = findSectionList(root)
+        val groups = mutableListOf<MoodAndGenres>()
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val grid = obj["gridRenderer"].asObj()
+            if (grid != null) {
+                val title = grid["header"].asObj()
+                    ?.get("gridHeaderRenderer").asObj()
+                    ?.get("title").asObj()
+                    .runText()
+                val items = grid["items"].asArr().orEmpty().mapNotNull {
+                    it.asObj()?.get("musicNavigationButtonRenderer").asObj()?.let(::parseMoodNavigationButton)
+                }
+                if (title != null && items.isNotEmpty()) {
+                    groups.add(MoodAndGenres(title = title, items = items))
+                }
+            }
+            val carousel = obj["musicCarouselShelfRenderer"].asObj()
+            if (carousel != null) {
+                val title = carousel["header"].asObj()
+                    ?.get("musicCarouselShelfBasicHeaderRenderer").asObj()
+                    ?.get("title").asObj()
+                    .runText()
+                val items = carousel["contents"].asArr().orEmpty().mapNotNull {
+                    it.asObj()?.get("musicNavigationButtonRenderer").asObj()?.let(::parseMoodNavigationButton)
+                }
+                if (title != null && items.isNotEmpty()) {
+                    groups.add(MoodAndGenres(title = title, items = items))
+                }
+            }
+        }
+
+        return groups
+    }
+
+    fun parseBrowseResult(rawJson: String): BrowseResult {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return BrowseResult(null, emptyList())
+        val headerObj = root["header"].asObj()
+        val pageTitle = headerObj?.get("musicHeaderRenderer").asObj()?.get("title").asObj().runText()
+            ?: headerObj?.get("musicVisualHeaderRenderer").asObj()?.get("title").asObj().runText()
+            ?: headerObj?.get("musicDetailHeaderRenderer").asObj()?.get("title").asObj().runText()
+            ?: headerObj?.get("musicResponsiveHeaderRenderer").asObj()?.get("title").asObj().runText()
+
+        val sectionList = findSectionList(root)
+        val sections = mutableListOf<BrowseResult.Item>()
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val grid = obj["gridRenderer"].asObj()
+            if (grid != null) {
+                val title = grid["header"].asObj()?.get("gridHeaderRenderer").asObj()?.get("title").asObj().runText()
+                val items = grid["items"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }
+                if (items.isNotEmpty()) sections.add(BrowseResult.Item(title = title, items = items))
+            }
+            val carousel = obj["musicCarouselShelfRenderer"].asObj()
+            if (carousel != null) {
+                val title = carousel["header"].asObj()
+                    ?.get("musicCarouselShelfBasicHeaderRenderer").asObj()
+                    ?.get("title").asObj()
+                    .runText()
+                val items = carousel["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }
+                if (items.isNotEmpty()) sections.add(BrowseResult.Item(title = title, items = items))
+            }
+            val shelf = obj["musicShelfRenderer"].asObj() ?: obj["musicPlaylistShelfRenderer"].asObj()
+            if (shelf != null) {
+                val title = shelf["title"].asObj().runText()
+                val items = shelf["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::parseItem) }
+                if (items.isNotEmpty()) sections.add(BrowseResult.Item(title = title, items = items))
+            }
+        }
+
+        return BrowseResult(title = pageTitle, items = sections)
+    }
+
+    fun parseChartsPage(rawJson: String): ChartsPage {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return ChartsPage(emptyList(), null)
+        val sectionList = findSectionList(root)
+        val sections = mutableListOf<ChartsPage.ChartSection>()
+
+        fun classifyChart(title: String): ChartsPage.ChartType = when {
+            title.contains("Trending", ignoreCase = true) -> ChartsPage.ChartType.TRENDING
+            title.contains("Top", ignoreCase = true) -> ChartsPage.ChartType.TOP
+            else -> ChartsPage.ChartType.GENRE
+        }
+
+        fun enrichChartItem(wrapper: JsonObject): YTItem? {
+            val parsed = parseItem(wrapper) ?: return null
+            if (parsed !is SongItem) return parsed
+            val responsive = wrapper["musicResponsiveListItemRenderer"].asObj() ?: return parsed
+            val thirdRuns = responsive["flexColumns"].asArr()
+                ?.getOrNull(2).asObj()
+                ?.get("musicResponsiveListItemFlexColumnRenderer").asObj()
+                ?.get("text").asObj()
+                ?.get("runs").asArr()
+            val indexText = responsive["customIndexColumn"].asObj()
+                ?.get("musicCustomIndexColumnRenderer").asObj()
+                ?.get("text").asObj()
+                .runText()
+            val pos = thirdRuns?.getOrNull(0).asObj()?.get("text").asStr()?.toIntOrNull()
+                ?: indexText?.toIntOrNull()
+            val change = thirdRuns?.getOrNull(1).asObj()?.get("text").asStr()
+            return if (pos != null || change != null) {
+                parsed.copy(chartPosition = pos, chartChange = change)
+            } else {
+                parsed
+            }
+        }
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val obj = elem.asObj() ?: return@forEach
+            val carousel = obj["musicCarouselShelfRenderer"].asObj()
+            if (carousel != null) {
+                val title = carousel["header"].asObj()
+                    ?.get("musicCarouselShelfBasicHeaderRenderer").asObj()
+                    ?.get("title").asObj()
+                    .runText()
+                if (title != null) {
+                    val items = carousel["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::enrichChartItem) }
+                    if (items.isNotEmpty()) {
+                        sections.add(
+                            ChartsPage.ChartSection(
+                                title = title,
+                                items = items,
+                                chartType = classifyChart(title),
+                            )
+                        )
+                    }
+                }
+            }
+            val grid = obj["gridRenderer"].asObj()
+            if (grid != null) {
+                val title = grid["header"].asObj()?.get("gridHeaderRenderer").asObj()?.get("title").asObj().runText()
+                if (title != null) {
+                    val items = grid["items"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::enrichChartItem) }
+                    if (items.isNotEmpty()) {
+                        sections.add(
+                            ChartsPage.ChartSection(
+                                title = title,
+                                items = items,
+                                chartType = ChartsPage.ChartType.NEW_RELEASES,
+                            )
+                        )
+                    }
+                }
+            }
+            val shelf = obj["musicShelfRenderer"].asObj()
+            if (shelf != null) {
+                val title = shelf["title"].asObj().runText()
+                if (title != null) {
+                    val items = shelf["contents"].asArr().orEmpty().mapNotNull { it.asObj()?.let(::enrichChartItem) }
+                    if (items.isNotEmpty()) {
+                        sections.add(
+                            ChartsPage.ChartSection(
+                                title = title,
+                                items = items,
+                                chartType = classifyChart(title),
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        return ChartsPage(
+            sections = sections,
+            continuation = extractContinuation(sectionList, root),
+        )
+    }
+
+    fun parseMusicHistory(rawJson: String): HistoryPage {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return HistoryPage(emptyList())
+        val sectionList = findSectionList(root)
+        val sections = mutableListOf<HistoryPage.HistorySection>()
+
+        sectionList?.get("contents").asArr()?.forEach { elem ->
+            val shelf = elem.asObj()?.get("musicShelfRenderer").asObj() ?: return@forEach
+            val title = shelf["title"].asObj().runText() ?: return@forEach
+            val songs = shelf["contents"].asArr().orEmpty().mapNotNull { c ->
+                c.asObj()?.let(::parseItem) as? SongItem
+            }
+            if (songs.isNotEmpty()) {
+                sections.add(HistoryPage.HistorySection(title = title, songs = songs))
+            }
+        }
+
+        return HistoryPage(sections = sections)
+    }
+
+    fun parseRelatedPage(rawJson: String): RelatedPage {
+        val root = json.parseToJsonElement(rawJson).asObj()
+            ?: return RelatedPage(emptyList(), emptyList(), emptyList(), emptyList())
+        val sectionList = findSectionList(root)
+        val atvSongs = mutableListOf<SongItem>()
+        val allSongs = mutableListOf<SongItem>()
+        val albums = mutableListOf<AlbumItem>()
+        val artists = mutableListOf<ArtistItem>()
+        val playlists = mutableListOf<PlaylistItem>()
+
+        fun processWrapper(cObj: JsonObject) {
+            when (val item = parseItem(cObj)) {
+                is SongItem -> {
+                    allSongs.add(item)
+                    val responsive = cObj["musicResponsiveListItemRenderer"].asObj()
+                    val videoType = responsive?.overlayPlayEndpoint()
+                        ?.get("watchEndpoint").asObj()
+                        ?.get("watchEndpointMusicSupportedConfigs").asObj()
+                        ?.get("watchEndpointMusicConfig").asObj()
+                        ?.get("musicVideoType").asStr()
+                        ?: responsive?.get("navigationEndpoint").asObj()
+                            ?.get("watchEndpoint").asObj()
+                            ?.get("watchEndpointMusicSupportedConfigs").asObj()
+                            ?.get("watchEndpointMusicConfig").asObj()
+                            ?.get("musicVideoType").asStr()
+                    if (videoType == null || videoType == "MUSIC_VIDEO_TYPE_ATV") {
+                        atvSongs.add(item)
+                    }
+                }
+                is AlbumItem -> albums.add(item)
+                is ArtistItem -> artists.add(item)
+                is PlaylistItem -> playlists.add(item)
+                null -> {}
+            }
+        }
+
+        sectionList?.get("contents").asArr()?.forEach { secElem ->
+            val secObj = secElem.asObj() ?: return@forEach
+            secObj["musicCarouselShelfRenderer"].asObj()?.get("contents").asArr()?.forEach { c ->
+                c.asObj()?.let(::processWrapper)
+            }
+            secObj["musicShelfRenderer"].asObj()?.get("contents").asArr()?.forEach { c ->
+                c.asObj()?.let(::processWrapper)
+            }
+            secObj["gridRenderer"].asObj()?.get("items").asArr()?.forEach { c ->
+                c.asObj()?.let(::processWrapper)
+            }
+        }
+
+        val finalSongs = atvSongs.ifEmpty { allSongs }.distinctBy { it.id }
+        return RelatedPage(
+            songs = finalSongs,
+            albums = albums.distinctBy { it.browseId },
+            artists = artists.distinctBy { it.id },
+            playlists = playlists.distinctBy { it.id },
         )
     }
 

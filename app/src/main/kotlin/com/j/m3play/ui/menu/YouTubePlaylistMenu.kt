@@ -137,7 +137,7 @@ fun YouTubePlaylistMenu(
         onGetSong = { targetPlaylist ->
             val allSongs = songs
                 .ifEmpty {
-                    YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                    fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                 }.map {
                     it.toMediaMetadata()
                 }
@@ -188,7 +188,7 @@ fun YouTubePlaylistMenu(
                                     insert(playlistEntity)
                                     coroutineScope.launch(Dispatchers.IO) {
                                         songs.ifEmpty {
-                                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                            fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                         }.map { it.toMediaMetadata() }
                                             .onEach(::insert)
                                             .mapIndexed { index, song ->
@@ -291,7 +291,7 @@ fun YouTubePlaylistMenu(
         onGetSong = {
             val allSongs = songs
                 .ifEmpty {
-                    YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                    fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                 }.map {
                     it.toMediaMetadata()
                 }
@@ -483,7 +483,7 @@ fun YouTubePlaylistMenu(
                                 songs
                                     .ifEmpty {
                                         withContext(Dispatchers.IO) {
-                                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                            fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                         }
                                     }.let { list ->
                                         playerConnection.playNext(list.map { it.toMediaItem() })
@@ -512,7 +512,7 @@ fun YouTubePlaylistMenu(
                                 songs
                                     .ifEmpty {
                                         withContext(Dispatchers.IO) {
-                                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                            fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                         }
                                     }.let { list ->
                                         playerConnection.addToQueue(list.map { it.toMediaItem() })
@@ -609,7 +609,7 @@ fun YouTubePlaylistMenu(
                                         try {
                                             val currentDbPlaylist = dbPlaylist
                                             if (currentDbPlaylist?.playlist == null) {
-                                                val playlistPage = YouTube.playlist(playlist.id).completed().getOrNull()
+                                                val playlistPage = fetchPlaylistForMenu(playlist.id)
                                                 val fetchedSongs = playlistPage?.songs.orEmpty().map { it.toMediaMetadata() }
 
                                                 if (fetchedSongs.isEmpty() && newValue) {
@@ -755,7 +755,7 @@ fun YouTubePlaylistMenu(
                                     songs
                                         .ifEmpty {
                                             withContext(Dispatchers.IO) {
-                                                YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                                fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                             }
                                         }.forEach { song ->
                                             val downloadRequest =
@@ -831,5 +831,15 @@ fun YouTubePlaylistMenu(
                 }
             }
         }
+    }
+}
+
+private suspend fun fetchPlaylistForMenu(playlistId: String): com.j.m3play.innertube.pages.PlaylistPage? {
+    val cleanId = playlistId.removePrefix("VL")
+    val isDynamicMix = cleanId.startsWith("RD") && !cleanId.startsWith("RDCLAK")
+    return if (isDynamicMix) {
+        YouTube.playlist(playlistId).getOrNull()
+    } else {
+        YouTube.playlist(playlistId).completed().getOrNull()
     }
 }
