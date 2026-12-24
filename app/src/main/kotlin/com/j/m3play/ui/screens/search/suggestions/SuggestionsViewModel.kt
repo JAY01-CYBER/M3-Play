@@ -15,6 +15,7 @@ import androidx.navigation.NavController
 import com.j.m3play.innertube.YouTube
 import com.j.m3play.innertube.models.AlbumItem
 import com.j.m3play.innertube.models.ArtistItem
+import com.j.m3play.innertube.models.PlaylistItem
 import com.j.m3play.innertube.models.SongItem
 import com.j.m3play.innertube.models.WatchEndpoint
 import com.j.m3play.models.toMediaMetadata
@@ -53,6 +54,33 @@ class SuggestionsViewModel @Inject constructor() : ViewModel() {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val relativeTimeRegex = Regex(
+        "\\b\\d+\\s*(?:s|m|h|d|w|mo|y|sec|min|hr|hour|day|week|month|year)s?\\s+ago\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun isMusicSection(title: String): Boolean {
+        val low = title.lowercase()
+        return !low.contains("podcast") &&
+            !low.contains("episode") &&
+            !low.contains("audiobook") &&
+            !low.contains("news") &&
+            !low.contains("show")
+    }
+
+    private fun isRealMusicSong(song: SongItem): Boolean {
+        if (song.isEpisode) return false
+        if (!song.episodeSubtitle.isNullOrBlank()) return false
+        if (song.playbackProgressPercent != null) return false
+        if (song.album?.id?.startsWith("MPSP") == true) return false
+        val dur = song.duration
+        if (dur != null && (dur < 25 || dur > 1200)) return false
+        val artistText = song.artists.joinToString(" ") { it.name }
+        if (relativeTimeRegex.containsMatchIn(artistText)) return false
+        if (song.durationText?.contains("hr", ignoreCase = true) == true) return false
+        return true
+    }
+
     fun refresh(force: Boolean = false) {
         if (_isLoading.value && !force) return
         if (hasLoadedOnce && !force && !_suggestionTracks.value.isNullOrEmpty()) return
@@ -76,39 +104,88 @@ class SuggestionsViewModel @Inject constructor() : ViewModel() {
                     val newReleaseAlbums = newReleasesDeferred.await()
                     val exploreSections = exploreDeferred.await()
 
-                    // 1. Collect Top Songs from YouTube Music Charts + Explore fallback
+                    val musicChartSections = chartsPage?.sections
+                        .orEmpty()
+                        .filter { isMusicSection(it.title) }
+                    val musicExploreSections = exploreSections.filter { isMusicSection(it.title) }
+
+                    // 1. Collect Top Music Songs (strictly excluding podcasts & episodes)
                     val songPool = LinkedHashMap<String, SongItem>()
-                    chartsPage?.sections
-                        ?.sortedByDescending { section ->
+                    musicChartSections
+                        .sortedByDescending { section ->
                             when {
                                 section.title.contains("Top", ignoreCase = true) &&
-                                    section.title.contains("song", ignoreCase = true) -> 3
-                                section.title.contains("Trending", ignoreCase = true) -> 2
+                                    section.title.contains("song", ignoreCase = true) -> 4
+                                section.title.contains("Trending", ignoreCase = true) -> 3
+                                section.title.contains("video", ignoreCase = true) -> 2
                                 else -> 1
                             }
                         }
-                        ?.forEach { section ->
-                            section.items.filterIsInstance<SongItem>().forEach { song ->
-                                songPool.putIfAbsent(song.id, song)
-                            }
+                        .forEach { section ->
+                            section.items
+                                .filterIsInstance<SongItem>()
+                                .filter(::isRealMusicSong)
+                                .forEach { song -> songPool.putIfAbsent(song.id, song) }
                         }
 
+                    // If Charts returned official "Top 100 Songs" / "Top Songs" playlists, expand the top one
                     if (songPool.size < 20) {
-                        exploreSections.forEach { section ->
-                            section.items.filterIsInstance<SongItem>().forEach { song ->
-                                songPool.putIfAbsent(song.id, song)
+                        val chartPlaylist = musicChartSections
+                            .flatMap { it.items.filterIsInstance<PlaylistItem>() }
+                            .filter { !it.isPodcast }
+                            .sortedByDescending { pl ->
+                                val t = pl.title.lowercase()
+                                when {
+                                    t.contains("top 100 songs") -> 4
+                                    t.contains("top songs") -> 3
+                                    t.contains("trending") -> 2
+                                    t.contains("top") -> 1
+                                    else -> 0
+                                }
                             }
+                            .firstOrNull()
+
+                        if (chartPlaylist != null) {
+                            YouTube.playlist(chartPlaylist.id).getOrNull()?.songs
+                                .orEmpty()
+                                .filter(::isRealMusicSong)
+                                .forEach { song -> songPool.putIfAbsent(song.id, song) }
+                        }
+                    }
+
+                    // Fallback to non-podcast Explore music shelves
+                    if (songPool.size < 20) {
+                        musicExploreSections.forEach { section ->
+                            section.items
+                                .filterIsInstance<SongItem>()
+                                .filter(::isRealMusicSong)
+                                .forEach { song -> songPool.putIfAbsent(song.id, song) }
+                        }
+                    }
+
+                    // Last-resort official YouTube Music Top 100 Songs playlist search
+                    if (songPool.size < 15) {
+                        val topPlaylist = YouTube.search("Top 100 Songs", YouTube.SearchFilter.FILTER_FEATURED_PLAYLIST)
+                            .getOrNull()
+                            ?.items
+                            ?.filterIsInstance<PlaylistItem>()
+                            ?.firstOrNull { !it.isPodcast }
+                        if (topPlaylist != null) {
+                            YouTube.playlist(topPlaylist.id).getOrNull()?.songs
+                                .orEmpty()
+                                .filter(::isRealMusicSong)
+                                .forEach { song -> songPool.putIfAbsent(song.id, song) }
                         }
                     }
 
                     val tracks = songPool.values.take(30).mapIndexed { index, song ->
                         val artistLabel = song.artists
                             .map { it.name.trim() }
-                            .filter { it.isNotBlank() }
+                            .filter { it.isNotBlank() && !relativeTimeRegex.containsMatchIn(it) }
                             .joinToString(", ")
-                            .ifBlank { "YouTube Music" }
+                            .ifBlank { song.album?.name?.takeIf { it.isNotBlank() } ?: "YouTube Music" }
                         SuggestionTrack(
-                            rank = song.chartPosition ?: (index + 1),
+                            rank = index + 1,
                             title = song.title,
                             artist = artistLabel,
                             thumbnailUrl = song.thumbnail.takeIf { it.isNotBlank() },
@@ -122,17 +199,17 @@ class SuggestionsViewModel @Inject constructor() : ViewModel() {
                         _suggestionTracks.value = tracks
                     }
 
-                    // 2. Collect Trending Albums from YouTube Music New Releases + Charts + Explore
+                    // 2. Collect Trending Albums from YouTube Music New Releases + Music Charts + Explore
                     val albumPool = LinkedHashMap<String, AlbumItem>()
                     newReleaseAlbums.forEach { album ->
                         albumPool.putIfAbsent(album.browseId, album)
                     }
-                    chartsPage?.sections?.forEach { section ->
+                    musicChartSections.forEach { section ->
                         section.items.filterIsInstance<AlbumItem>().forEach { album ->
                             albumPool.putIfAbsent(album.browseId, album)
                         }
                     }
-                    exploreSections.forEach { section ->
+                    musicExploreSections.forEach { section ->
                         section.items.filterIsInstance<AlbumItem>().forEach { album ->
                             albumPool.putIfAbsent(album.browseId, album)
                         }
@@ -165,14 +242,14 @@ class SuggestionsViewModel @Inject constructor() : ViewModel() {
                         _suggestionAlbums.value = albums
                     }
 
-                    // 3. Collect Trending Artists (real YouTube Music ArtistItems first, then resolve portraits if needed)
+                    // 3. Collect Trending Artists (real YouTube Music ArtistItems first, then resolve portraits)
                     val artistPool = LinkedHashMap<String, ArtistItem>()
-                    chartsPage?.sections?.forEach { section ->
+                    musicChartSections.forEach { section ->
                         section.items.filterIsInstance<ArtistItem>().forEach { artist ->
                             artistPool.putIfAbsent(artist.id, artist)
                         }
                     }
-                    exploreSections.forEach { section ->
+                    musicExploreSections.forEach { section ->
                         section.items.filterIsInstance<ArtistItem>().forEach { artist ->
                             artistPool.putIfAbsent(artist.id, artist)
                         }
@@ -221,7 +298,7 @@ class SuggestionsViewModel @Inject constructor() : ViewModel() {
         songs.forEach { song ->
             song.artists.forEach { artist ->
                 val cleanName = artist.name.trim()
-                if (cleanName.isBlank()) return@forEach
+                if (cleanName.isBlank() || relativeTimeRegex.containsMatchIn(cleanName)) return@forEach
                 val key = artist.id?.takeIf { it.isNotBlank() } ?: cleanName.lowercase()
                 val existing = seeds[key]
                 if (existing == null) {
@@ -243,19 +320,15 @@ class SuggestionsViewModel @Inject constructor() : ViewModel() {
         rankedSeeds.mapIndexed { index, seed ->
             async {
                 val resolved = semaphore.withPermit {
-                    YouTube.search(seed.name, YouTube.SearchFilter.FILTER_ARTIST)
+                    val results = YouTube.search(seed.name, YouTube.SearchFilter.FILTER_ARTIST)
                         .getOrNull()
                         ?.items
                         ?.filterIsInstance<ArtistItem>()
-                        ?.firstOrNull { item ->
-                            (seed.id != null && item.id == seed.id) ||
-                                item.title.equals(seed.name, ignoreCase = true)
-                        }
-                        ?: YouTube.search(seed.name, YouTube.SearchFilter.FILTER_ARTIST)
-                            .getOrNull()
-                            ?.items
-                            ?.filterIsInstance<ArtistItem>()
-                            ?.firstOrNull()
+                        .orEmpty()
+                    results.firstOrNull { item ->
+                        (seed.id != null && item.id == seed.id) ||
+                            item.title.equals(seed.name, ignoreCase = true)
+                    } ?: results.firstOrNull()
                 }
                 SuggestionArtist(
                     rank = index + 1,

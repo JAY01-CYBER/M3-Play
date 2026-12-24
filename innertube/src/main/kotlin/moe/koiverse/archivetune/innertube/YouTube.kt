@@ -655,10 +655,20 @@ object YouTube {
         val raw = innerTube.browse(
             client = WEB_REMIX,
             browseId = "FEmusic_charts",
-            params = "ggMGCgQIgAQ%3D",
+            params = null,
             continuation = continuation,
         ).bodyAsText()
-        HomeJsonParser.parseChartsPage(raw)
+        val parsed = HomeJsonParser.parseChartsPage(raw)
+        if (parsed.sections.isNotEmpty() || continuation != null) {
+            parsed
+        } else {
+            val fallbackRaw = innerTube.browse(
+                client = WEB_REMIX,
+                browseId = "FEmusic_charts",
+                params = "ggMGCgQIgAQ=",
+            ).bodyAsText()
+            HomeJsonParser.parseChartsPage(fallbackRaw)
+        }
     }
 
     private fun determineChartType(title: String): ChartsPage.ChartType {

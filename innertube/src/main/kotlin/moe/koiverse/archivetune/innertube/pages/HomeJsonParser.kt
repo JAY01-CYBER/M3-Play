@@ -361,10 +361,7 @@ object HomeJsonParser {
         val setVideoId = watchObj?.get("playlistSetVideoId").asStr()
             ?: playlistItemData?.get("playlistSetVideoId").asStr()
         val rawStr = item.toString()
-        val isEpisode = progressObj != null ||
-            podcastAlbum != null ||
-            rawStr.contains("PODCAST") ||
-            rawStr.contains("NON_MUSIC_AUDIO")
+        val isEpisode = !rawStr.contains("MUSIC_VIDEO_TYPE_ATV")
 
         return SongItem(
             id = videoId,
@@ -437,7 +434,7 @@ object HomeJsonParser {
         val title = col0Runs.firstOrNull().asObj()?.get("text").asStr()
             ?: item["title"].asObj().runText()
             ?: return null
-        val thumbnail = item.extractThumbnail() ?: return null
+        val rawThumbnail = item.extractThumbnail()
         val explicit = hasExplicitBadge(item["badges"].asArr() ?: item["subtitleBadges"].asArr())
 
         val watchObj = extractWatchEndpointObj(item)
@@ -462,22 +459,28 @@ object HomeJsonParser {
             val setVid = item["playlistItemData"].asObj()?.get("playlistSetVideoId").asStr()
                 ?: watchObj?.get("playlistSetVideoId").asStr()
             val rawStr = item.toString()
+            val col1Text = col1Runs.mapNotNull { it.asObj()?.get("text").asStr()?.trim() }.joinToString(" ")
+            val looksLikeRelativeTime = Regex("\\b\\d+\\s*(?:s|m|h|d|w|mo|y|sec|min|hr|day|week|month)s?\\s+ago\\b", RegexOption.IGNORE_CASE)
+                .containsMatchIn(col1Text)
             val epFlag = podcastAlbum?.id?.startsWith("MPSP") == true ||
                 rawStr.contains("PODCAST_EPISODE") ||
-                rawStr.contains("NON_MUSIC_AUDIO")
+                rawStr.contains("NON_MUSIC_AUDIO") ||
+                (looksLikeRelativeTime && !rawStr.contains("MUSIC_VIDEO_TYPE_ATV"))
             return SongItem(
                 id = videoId,
                 title = title,
                 artists = artists,
                 album = podcastAlbum,
                 duration = duration,
-                thumbnail = thumbnail,
+                thumbnail = rawThumbnail.orEmpty(),
                 explicit = explicit,
                 endpoint = watchEp,
                 setVideoId = setVid,
                 isEpisode = epFlag,
             )
         }
+
+        val thumbnail = rawThumbnail ?: return null
 
         val browseObj = item["navigationEndpoint"].asObj()?.get("browseEndpoint").asObj()
             ?: col0Runs.firstOrNull().asObj()?.get("navigationEndpoint").asObj()?.get("browseEndpoint").asObj()
@@ -1580,9 +1583,32 @@ object HomeJsonParser {
             }
         }
 
+        if (songs.isEmpty() && primarySectionList != null && primarySectionList != secondarySectionList) {
+            primarySectionList["contents"].asArr()?.forEach { elem ->
+                val obj = elem.asObj() ?: return@forEach
+                val shelf = obj["musicShelfRenderer"].asObj() ?: obj["musicPlaylistShelfRenderer"].asObj()
+                shelf?.get("contents").asArr()?.forEach { c ->
+                    val parsed = c.asObj()?.let(::parseItem)
+                    if (parsed is SongItem) {
+                        songs.add(
+                            parsed.copy(
+                                artists = parsed.artists.ifEmpty { albumArtists },
+                                album = parsed.album ?: Album(name = albumTitle, id = browseId),
+                                thumbnail = parsed.thumbnail.ifBlank { albumThumbnail },
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val dedupedSongs = songs.distinctBy { it.id }
+        val resolvedPlaylistId = albumItem.playlistId.ifBlank {
+            dedupedSongs.firstOrNull()?.endpoint?.playlistId.orEmpty()
+        }
         return AlbumPage(
-            album = albumItem,
-            songs = songs.distinctBy { it.id },
+            album = albumItem.copy(playlistId = resolvedPlaylistId),
+            songs = dedupedSongs,
             otherVersions = otherVersions.distinctBy { it.id },
         )
     }
