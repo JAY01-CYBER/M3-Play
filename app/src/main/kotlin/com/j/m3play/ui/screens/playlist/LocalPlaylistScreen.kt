@@ -5,6 +5,10 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.j.m3play.utils.PlaylistExporter
+
 import android.widget.Toast
 import com.j.m3play.ui.component.SelectionFloatingToolbar
 
@@ -1155,6 +1159,38 @@ private fun LocalPlaylistGlossyHeader(
                 }
 
                 var showMenu by remember { mutableStateOf(false) }
+                val exportM3uLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+                ) { uri ->
+                    if (uri != null) {
+                        coroutineScope.launch {
+                            val tracks = PlaylistExporter.fromLocalSongs(songs)
+                            PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toM3u(tracks))
+                                .onSuccess {
+                                    Toast.makeText(context, "Exported ${tracks.size} songs (.m3u)", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure {
+                                    Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    }
+                }
+                val exportCsvLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("text/csv")
+                ) { uri ->
+                    if (uri != null) {
+                        coroutineScope.launch {
+                            val tracks = PlaylistExporter.fromLocalSongs(songs)
+                            PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toCsv(tracks))
+                                .onSuccess {
+                                    Toast.makeText(context, "Exported ${tracks.size} songs (.csv)", Toast.LENGTH_SHORT).show()
+                                }
+                                .onFailure {
+                                    Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -1211,6 +1247,22 @@ private fun LocalPlaylistGlossyHeader(
                                 }
                             },
                             leadingIcon = { Icon(painterResource(if (editable) R.drawable.delete else R.drawable.download), null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Export (.m3u)") },
+                            onClick = {
+                                showMenu = false
+                                exportM3uLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.playlist.name, "m3u"))
+                            },
+                            leadingIcon = { Icon(painterResource(R.drawable.share), null) }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Export (.csv)") },
+                            onClick = {
+                                showMenu = false
+                                exportCsvLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.playlist.name, "csv"))
+                            },
+                            leadingIcon = { Icon(painterResource(R.drawable.share), null) }
                         )
                     }
                 }
