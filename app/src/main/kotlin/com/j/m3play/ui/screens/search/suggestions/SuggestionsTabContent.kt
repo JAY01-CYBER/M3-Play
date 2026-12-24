@@ -8,6 +8,7 @@
 
 package com.j.m3play.ui.screens.search.suggestions
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -20,6 +21,8 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +39,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,15 +63,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -75,11 +94,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.size.Size
+import coil3.toBitmap
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
 import com.j.m3play.ui.screens.search.LottieLoadingAnimation
 import com.j.m3play.ui.theme.frostedControl
+import com.j.m3play.ui.utils.resize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 @Composable
 fun SuggestionsTabContent(
@@ -438,7 +470,6 @@ private fun ChartTrackRowCard(
             )
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        // Rank Pill
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = rankBg,
@@ -459,7 +490,6 @@ private fun ChartTrackRowCard(
 
         Spacer(Modifier.width(10.dp))
 
-        // Artwork
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -469,7 +499,7 @@ private fun ChartTrackRowCard(
         ) {
             if (!track.thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
-                    model = track.thumbnailUrl,
+                    model = track.thumbnailUrl.resize(256, 256),
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -486,7 +516,6 @@ private fun ChartTrackRowCard(
 
         Spacer(Modifier.width(12.dp))
 
-        // Title + Artist
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -532,7 +561,6 @@ private fun ChartTrackRowCard(
 
         Spacer(Modifier.width(10.dp))
 
-        // Crisp Tonal Play Button
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
@@ -557,6 +585,63 @@ fun TopArtistsSection(
 ) {
     if (artists.isEmpty()) return
 
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val snapFlingBehavior = rememberSnapFlingBehavior(
+        lazyListState = listState,
+        snapPosition = SnapPosition.Start,
+    )
+    val fallbackGlowColor = MaterialTheme.colorScheme.primary
+    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+
+    // Cache extracted artwork palette colors per thumbnail URL
+    val paletteCache = remember { mutableStateMapOf<String, Color>() }
+
+    // Spotlight index: leading card (shifts smoothly to last card when scrolled to the end)
+    val focusedIndex by remember(listState, artists.size) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) return@derivedStateOf 0
+            if (!listState.canScrollForward && visible.last().index == artists.lastIndex) {
+                return@derivedStateOf artists.lastIndex
+            }
+            val firstSize = visible.first().size.coerceAtLeast(1)
+            val targetCenter = info.viewportStartOffset + info.beforeContentPadding + (firstSize * 0.5f)
+            visible.minByOrNull { item ->
+                abs((item.offset + item.size * 0.5f) - targetCenter)
+            }?.index ?: 0
+        }
+    }
+
+    // Pre-warm palette extraction for initial visible artists + live extract focused artist
+    val focusedThumb = artists.getOrNull(focusedIndex)?.thumbnailUrl?.resize(160, 160)
+    LaunchedEffect(artists) {
+        artists.take(4).forEach { artist ->
+            val url = artist.thumbnailUrl?.resize(160, 160) ?: return@forEach
+            if (!paletteCache.containsKey(url)) {
+                extractPaletteGlowColor(context, url)?.let { color ->
+                    paletteCache[url] = color
+                }
+            }
+        }
+    }
+    LaunchedEffect(focusedThumb) {
+        val url = focusedThumb ?: return@LaunchedEffect
+        if (!paletteCache.containsKey(url)) {
+            extractPaletteGlowColor(context, url)?.let { color ->
+                paletteCache[url] = color
+            }
+        }
+    }
+
+    val targetGlowColor = focusedThumb?.let { paletteCache[it] } ?: fallbackGlowColor
+    val animatedGlowColor by animateColorAsState(
+        targetValue = targetGlowColor,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "artist_ambient_glow_color",
+    )
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -565,11 +650,12 @@ fun TopArtistsSection(
         SuggestionsSectionHeader(
             title = stringResource(R.string.trending_artists),
             subtitle = "Most played artists on YouTube Music",
-            accentColor = MaterialTheme.colorScheme.secondary,
+            accentColor = animatedGlowColor,
             trailing = {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                    color = animatedGlowColor.copy(alpha = if (isLightTheme) 0.16f else 0.22f),
+                    border = BorderStroke(1.dp, animatedGlowColor.copy(alpha = 0.32f)),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -579,56 +665,136 @@ fun TopArtistsSection(
                         Icon(
                             imageVector = Icons.Rounded.TrendingUp,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
                             text = "Top ${artists.size}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
             },
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(6.dp))
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+        // Ambient glow halo behind the focused spotlight card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    val info = listState.layoutInfo
+                    val focusedItem = info.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
+                    val glowX = if (focusedItem != null) {
+                        (focusedItem.offset + focusedItem.size * 0.5f).coerceIn(size.width * 0.16f, size.width * 0.84f)
+                    } else {
+                        size.width * 0.22f
+                    }
+                    val glowY = size.height * 0.48f
+                    val glowRadius = size.height * 0.92f
+                    val peakAlpha = if (isLightTheme) 0.22f else 0.36f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0.0f to animatedGlowColor.copy(alpha = peakAlpha),
+                                0.48f to animatedGlowColor.copy(alpha = peakAlpha * 0.42f),
+                                1.0f to Color.Transparent,
+                            ),
+                            center = Offset(glowX, glowY),
+                            radius = glowRadius,
+                        ),
+                        radius = glowRadius,
+                        center = Offset(glowX, glowY),
+                    )
+                },
         ) {
-            items(artists, key = { "${it.rank}_${it.artistId ?: it.name}" }) { artist ->
-                ArtistShowcaseCard(
-                    artist = artist,
-                    onClick = { onArtistClick(artist) },
-                )
+            LazyRow(
+                state = listState,
+                flingBehavior = snapFlingBehavior,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                itemsIndexed(
+                    items = artists,
+                    key = { _, artist -> "${artist.rank}_${artist.artistId ?: artist.name}" },
+                ) { index, artist ->
+                    val isFocused = index == focusedIndex
+                    val cardGlow = artist.thumbnailUrl?.resize(160, 160)?.let { paletteCache[it] } ?: animatedGlowColor
+                    ArtistShowcaseCard(
+                        artist = artist,
+                        isFocused = isFocused,
+                        glowColor = cardGlow,
+                        isLightTheme = isLightTheme,
+                        onClick = { onArtistClick(artist) },
+                    )
+                }
             }
         }
     }
 }
 
+private suspend fun extractPaletteGlowColor(
+    context: android.content.Context,
+    imageUrl: String,
+): Color? = runCatching {
+    val request = ImageRequest.Builder(context)
+        .data(imageUrl)
+        .size(Size(96, 96))
+        .allowHardware(false)
+        .build()
+    val result = context.imageLoader.execute(request)
+    val bitmap = result.image?.toBitmap() ?: return null
+    val palette = withContext(Dispatchers.Default) {
+        Palette.from(bitmap).maximumColorCount(12).generate()
+    }
+    val rgb = palette.vibrantSwatch?.rgb
+        ?: palette.lightVibrantSwatch?.rgb
+        ?: palette.dominantSwatch?.rgb
+        ?: palette.mutedSwatch?.rgb
+        ?: return null
+    Color(rgb)
+}.getOrNull()
+
 @Composable
 private fun ArtistShowcaseCard(
     artist: SuggestionArtist,
+    isFocused: Boolean,
+    glowColor: Color,
+    isLightTheme: Boolean,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
+    val focusProgress by animateFloatAsState(
+        targetValue = if (isFocused) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "artist_focus_progress",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
-        label = "artistCardScale",
+        label = "artist_press_scale",
     )
 
-    val ringBrush = when (artist.rank) {
-        1 -> Brush.linearGradient(listOf(Color(0xFFFFD54F), Color(0xFFFF8F00)))
-        2 -> Brush.linearGradient(listOf(Color(0xFFECEFF1), Color(0xFF90A4AE)))
-        3 -> Brush.linearGradient(listOf(Color(0xFFFFCCBC), Color(0xFFD84315)))
+    val ringBrush = when {
+        isFocused -> Brush.linearGradient(
+            listOf(
+                glowColor,
+                lerp(glowColor, Color.White, 0.35f),
+            )
+        )
+        artist.rank == 1 -> Brush.linearGradient(listOf(Color(0xFFFFD54F), Color(0xFFFF8F00)))
+        artist.rank == 2 -> Brush.linearGradient(listOf(Color(0xFFECEFF1), Color(0xFF90A4AE)))
+        artist.rank == 3 -> Brush.linearGradient(listOf(Color(0xFFFFCCBC), Color(0xFFD84315)))
         else -> Brush.linearGradient(
             listOf(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
@@ -637,20 +803,35 @@ private fun ArtistShowcaseCard(
         )
     }
 
-    val cardShape = RoundedCornerShape(24.dp)
+    val baseSurface = MaterialTheme.colorScheme.surfaceContainerLow
+    val cardContainerColor = lerp(
+        baseSurface.copy(alpha = 0.88f),
+        lerp(baseSurface, glowColor, if (isLightTheme) 0.14f else 0.20f),
+        focusProgress,
+    )
+    val cardBorderColor = lerp(
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+        glowColor.copy(alpha = 0.72f),
+        focusProgress,
+    )
+
+    val cardShape = RoundedCornerShape(26.dp)
 
     Surface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+        color = cardContainerColor,
         border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+            width = (1f + 0.6f * focusProgress).dp,
+            color = cardBorderColor,
         ),
+        shadowElevation = (2f + 10f * focusProgress).dp,
         modifier = Modifier
-            .width(122.dp)
+            .width(132.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val combinedScale = (0.95f + 0.08f * focusProgress) * pressScale
+                scaleX = combinedScale
+                scaleY = combinedScale
+                translationY = -4.dp.toPx() * focusProgress
             }
             .clip(cardShape)
             .clickable(
@@ -661,22 +842,43 @@ private fun ArtistShowcaseCard(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
         ) {
-            Box(contentAlignment = Alignment.BottomCenter) {
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = Modifier.drawBehind {
+                    if (focusProgress > 0.01f) {
+                        val haloRadius = size.minDimension * 0.72f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    glowColor.copy(alpha = (if (isLightTheme) 0.30f else 0.45f) * focusProgress),
+                                    Color.Transparent,
+                                ),
+                                radius = haloRadius,
+                            ),
+                            radius = haloRadius,
+                        )
+                    }
+                },
+            ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(92.dp)
+                        .size(96.dp)
                         .clip(CircleShape)
-                        .border(width = if (artist.rank <= 3) 2.2.dp else 1.2.dp, brush = ringBrush, shape = CircleShape)
+                        .border(
+                            width = if (isFocused || artist.rank <= 3) 2.4.dp else 1.2.dp,
+                            brush = ringBrush,
+                            shape = CircleShape,
+                        )
                         .padding(3.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 ) {
                     if (!artist.thumbnailUrl.isNullOrBlank()) {
                         AsyncImage(
-                            model = artist.thumbnailUrl,
+                            model = artist.thumbnailUrl.resize(360, 360),
                             contentDescription = artist.name,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -691,13 +893,20 @@ private fun ArtistShowcaseCard(
                     }
                 }
 
+                val badgeBg = when {
+                    isFocused -> glowColor
+                    artist.rank <= 3 -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.secondaryContainer
+                }
+                val badgeFg = when {
+                    isFocused -> if (glowColor.luminance() > 0.5f) Color.Black else Color.White
+                    artist.rank <= 3 -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                }
+
                 Surface(
                     shape = CircleShape,
-                    color = if (artist.rank <= 3) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    },
+                    color = badgeBg,
                     shadowElevation = 4.dp,
                     modifier = Modifier.offset(y = 6.dp),
                 ) {
@@ -707,17 +916,13 @@ private fun ArtistShowcaseCard(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 10.sp,
                         ),
-                        color = if (artist.rank <= 3) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        color = badgeFg,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
                     )
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(13.dp))
 
             Text(
                 text = artist.name,
@@ -745,10 +950,58 @@ fun TrendingAlbumsSection(
 ) {
     if (albums.isEmpty()) return
 
+    val listState = rememberLazyListState()
+    val snapFlingBehavior = rememberSnapFlingBehavior(
+        lazyListState = listState,
+        snapPosition = SnapPosition.Start,
+    )
+    val scope = rememberCoroutineScope()
+
+    // Kinetic 3D tilt angle driven by real-time scroll velocity + bouncy spring return
+    var rawTiltDegrees by remember { mutableFloatStateOf(0f) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
+
+    val animatedTiltState = animateFloatAsState(
+        targetValue = rawTiltDegrees,
+        animationSpec = spring(
+            dampingRatio = if (rawTiltDegrees == 0f) Spring.DampingRatioMediumBouncy else Spring.DampingRatioNoBouncy,
+            stiffness = if (rawTiltDegrees == 0f) Spring.StiffnessMediumLow else Spring.StiffnessMedium,
+        ),
+        label = "album_kinetic_3d_tilt",
+    )
+
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress) {
+            settleJob?.cancel()
+            rawTiltDegrees = 0f
+        }
+    }
+
+    val kineticScrollConnection = remember(scope) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (abs(consumed.x) > 0.5f) {
+                    val velocityTilt = (consumed.x * 0.26f).coerceIn(-15f, 15f)
+                    rawTiltDegrees = (rawTiltDegrees * 0.55f + velocityTilt * 0.45f).coerceIn(-15f, 15f)
+                    settleJob?.cancel()
+                    settleJob = scope.launch {
+                        delay(80L)
+                        rawTiltDegrees = 0f
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 26.dp),
+            .padding(top = 24.dp),
     ) {
         SuggestionsSectionHeader(
             title = stringResource(R.string.trending_albums),
@@ -756,18 +1009,32 @@ fun TrendingAlbumsSection(
             accentColor = MaterialTheme.colorScheme.tertiary,
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(6.dp))
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .nestedScroll(kineticScrollConnection),
         ) {
-            items(albums, key = { "${it.rank}_${it.browseId}" }) { album ->
-                AlbumShowcaseCard(
-                    album = album,
-                    onClick = { onAlbumClick(album) },
-                )
+            LazyRow(
+                state = listState,
+                flingBehavior = snapFlingBehavior,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                itemsIndexed(
+                    items = albums,
+                    key = { _, album -> "${album.rank}_${album.browseId}" },
+                ) { index, album ->
+                    AlbumShowcaseCard(
+                        album = album,
+                        index = index,
+                        listState = listState,
+                        tiltProvider = { animatedTiltState.value },
+                        onClick = { onAlbumClick(album) },
+                    )
+                }
             }
         }
     }
@@ -776,12 +1043,15 @@ fun TrendingAlbumsSection(
 @Composable
 private fun AlbumShowcaseCard(
     album: SuggestionAlbum,
+    index: Int,
+    listState: LazyListState,
+    tiltProvider: () -> Float,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
@@ -793,16 +1063,32 @@ private fun AlbumShowcaseCard(
 
     Surface(
         shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
         ),
+        shadowElevation = 4.dp,
         modifier = Modifier
-            .width(150.dp)
+            .width(156.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                cameraDistance = 14f * density
+                val kineticTilt = tiltProvider()
+                val info = listState.layoutInfo
+                val itemInfo = info.visibleItemsInfo.firstOrNull { it.index == index }
+                val positionalTilt = if (itemInfo != null && info.viewportSize.width > 0) {
+                    val viewportCenter = info.viewportSize.width * 0.5f
+                    val itemCenter = itemInfo.offset + itemInfo.size * 0.5f
+                    val norm = ((itemCenter - viewportCenter) / viewportCenter).coerceIn(-1f, 1f)
+                    -norm * 4.5f
+                } else {
+                    0f
+                }
+                val totalTilt = (kineticTilt + positionalTilt).coerceIn(-18f, 18f)
+                rotationY = totalTilt
+                val depthScale = (1f - (abs(totalTilt) * 0.0042f)) * pressScale
+                scaleX = depthScale
+                scaleY = depthScale
             }
             .clip(cardShape)
             .clickable(
@@ -815,16 +1101,23 @@ private fun AlbumShowcaseCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(134.dp)
+                    .height(140.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             ) {
                 if (!album.thumbnailUrl.isNullOrBlank()) {
                     AsyncImage(
-                        model = album.thumbnailUrl,
+                        model = album.thumbnailUrl.resize(544, 544),
                         contentDescription = album.title,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val tilt = tiltProvider()
+                                scaleX = 1.08f
+                                scaleY = 1.08f
+                                translationX = (-tilt * 0.65f).coerceIn(-10f, 10f)
+                            },
                     )
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -836,6 +1129,26 @@ private fun AlbumShowcaseCard(
                         )
                     }
                 }
+
+                // Dynamic kinetic specular highlight sweeping across the cover during 3D tilt
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val tilt = tiltProvider()
+                            alpha = (abs(tilt) / 14f).coerceIn(0f, 1f) * 0.32f
+                            translationX = tilt * 4.5f
+                        }
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.65f),
+                                    Color.Transparent,
+                                )
+                            )
+                        ),
+                )
 
                 // Subtle bottom scrim for crisp badge contrast
                 Box(
