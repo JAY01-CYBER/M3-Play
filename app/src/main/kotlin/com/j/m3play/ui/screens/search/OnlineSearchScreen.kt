@@ -8,6 +8,15 @@
 
 package com.j.m3play.ui.screens.search
 
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import com.j.m3play.ui.utils.CarouselItemCornerRadius
+import com.j.m3play.ui.utils.carouselCaption
+import com.j.m3play.ui.utils.scrollMorphCarouselShape
+
 import com.j.m3play.ui.utils.resize
 
 import androidx.compose.foundation.BorderStroke
@@ -267,31 +276,14 @@ fun OnlineSearchScreen(
                 }
 
                 item(key = "from_recent_searches_carousel") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 20.dp),
-                    ) {
-                        items(
-                            items = viewState.recentItems.distinctBy { it.id },
-                            key = { "recent_card_${it.id}" },
-                        ) { item ->
-                            val isActive = when (item) {
-                                is SongItem -> mediaMetadata?.id == item.id
-                                is AlbumItem -> mediaMetadata?.album?.id == item.id
-                                else -> false
-                            }
-                            RecentSearchItemCard(
-                                item = item,
-                                isActive = isActive,
-                                isPlaying = isPlaying,
-                                onClick = { openItem(item) },
-                                onLongClick = { showItemMenu(item) },
-                            )
-                        }
-                    }
+                    RecentSearchesMorphCarousel(
+                        items = viewState.recentItems.distinctBy { it.id },
+                        activeSongId = mediaMetadata?.id,
+                        activeAlbumId = mediaMetadata?.album?.id,
+                        isPlaying = isPlaying,
+                        onItemClick = { openItem(it) },
+                        onItemLongClick = { showItemMenu(it) },
+                    )
                 }
             }
 
@@ -414,112 +406,166 @@ fun OnlineSearchScreen(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun RecentSearchItemCard(
-    item: YTItem,
-    isActive: Boolean,
+private fun RecentSearchesMorphCarousel(
+    items: List<YTItem>,
+    activeSongId: String?,
+    activeAlbumId: String?,
     isPlaying: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onItemClick: (YTItem) -> Unit,
+    onItemLongClick: (YTItem) -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "recent_search_card_scale",
-    )
+    if (items.isEmpty()) return
+    val state = rememberCarouselState { items.size }
+    val flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state)
 
-    val subtitle = remember(item) {
-        when (item) {
-            is SongItem -> {
-                val artistsText = item.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() }
-                val durText = formatDurationShort(item.duration)
-                listOfNotNull(artistsText, durText).joinToString(" • ")
-            }
-            is AlbumItem -> {
-                val artistsText = item.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() }
-                listOfNotNull(artistsText, item.year?.toString()).joinToString(" • ")
-            }
-            is ArtistItem -> "Artist"
-            is PlaylistItem -> listOfNotNull(item.author?.name, item.songCountText).joinToString(" • ")
-        }
-    }
-
-    val artShape = if (item is ArtistItem) CircleShape else RoundedCornerShape(16.dp)
-
-    Column(
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = RecentSearchCardThumbnailSize,
+        itemSpacing = 10.dp,
+        flingBehavior = flingBehavior,
+        contentPadding = PaddingValues(0.dp),
         modifier = Modifier
-            .width(RecentSearchCardThumbnailSize)
-            .scale(scale)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-                onLongClick = onLongClick,
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 20.dp)
+            .clip(RoundedCornerShape(CarouselItemCornerRadius)),
+    ) { index ->
+        val item = items[index]
+        val isActive = when (item) {
+            is SongItem -> activeSongId == item.id
+            is AlbumItem -> activeAlbumId == item.id
+            else -> false
+        }
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val pressScale by animateFloatAsState(
+            targetValue = if (isPressed) 0.95f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
             ),
-    ) {
-        Box(
+            label = "recent_search_morph_scale",
+        )
+
+        val subtitle = remember(item) {
+            when (item) {
+                is SongItem -> {
+                    val artistsText = item.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() }
+                    val durText = formatDurationShort(item.duration)
+                    listOfNotNull(artistsText, durText).joinToString(" • ")
+                }
+                is AlbumItem -> {
+                    val artistsText = item.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() }
+                    listOfNotNull(artistsText, item.year?.toString()).joinToString(" • ")
+                }
+                is ArtistItem -> "Artist"
+                is PlaylistItem -> listOfNotNull(item.author?.name, item.songCountText).joinToString(" • ")
+            }
+        }
+
+        val morphShape = scrollMorphCarouselShape(
+            info = carouselItemDrawInfo,
+            isArtist = item is ArtistItem,
+            isActive = isActive,
+        )
+
+        Column(
+            horizontalAlignment = if (item is ArtistItem) Alignment.CenterHorizontally else Alignment.Start,
             modifier = Modifier
-                .size(RecentSearchCardThumbnailSize)
-                .clip(artShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .fillMaxWidth()
+                .scale(pressScale)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = { onItemClick(item) },
+                    onLongClick = { onItemLongClick(item) },
+                ),
         ) {
-            AsyncImage(
-                model = item.thumbnail?.resize(544, 544),
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            if (isActive) {
-                Box(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .maskClip(morphShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                AsyncImage(
+                    model = item.thumbnail?.resize(544, 544),
+                    contentDescription = item.title,
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.35f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(44.dp),
+                        .graphicsLayer {
+                            val info = carouselItemDrawInfo
+                            val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                            val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                            val zoom = 1.18f - (0.10f * expand)
+                            val maskCenter = (info.maskRect.left + info.maskRect.right) * 0.5f
+                            val boxCenter = size.width * 0.5f
+                            val maxShift = ((zoom - 1f) * size.width * 0.45f).coerceAtLeast(0f)
+                            scaleX = zoom
+                            scaleY = zoom
+                            translationX = ((maskCenter - boxCenter) * 0.35f).coerceIn(-maxShift, maxShift)
+                        },
+                )
+                if (isActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.35f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
 
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+            Column(
+                horizontalAlignment = if (item is ArtistItem) Alignment.CenterHorizontally else Alignment.Start,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .carouselCaption(carouselItemDrawInfo),
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    textAlign = if (item is ArtistItem) TextAlign.Center else TextAlign.Start,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-        if (subtitle.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+                if (subtitle.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = if (item is ArtistItem) TextAlign.Center else TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }

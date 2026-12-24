@@ -230,3 +230,45 @@ private fun computeCarouselCaptionLayout(
     val alpha = if (itemWidth > 0) ((visibleWidth.toFloat() / itemWidth - 0.5f) * 2f).coerceIn(0f, 1f) else 0f
     return CarouselCaptionLayout(left, maxOf(visibleWidth, minimumWidth), alpha)
 }
+
+@Composable
+fun scrollMorphCarouselShape(
+    info: CarouselItemDrawInfo,
+    isArtist: Boolean,
+    isActive: Boolean,
+): Shape {
+    val startPolygon = remember(isArtist) {
+        if (isArtist) MaterialShapes.Cookie9Sided else MaterialShapes.Clover8Leaf
+    }
+    val endPolygon = remember(isArtist, isActive) {
+        when {
+            isActive -> MaterialShapes.Cookie9Sided
+            isArtist -> RoundedPolygon.rectangle(rounding = CornerRounding(1f)).normalized()
+            else -> RoundedPolygon.rectangle(rounding = CornerRounding(0.24f)).normalized()
+        }
+    }
+    val morph = remember(startPolygon, endPolygon) {
+        Morph(startPolygon, endPolygon)
+    }
+    return remember(info, morph) {
+        object : Shape {
+            override fun createOutline(
+                size: Size,
+                layoutDirection: LayoutDirection,
+                density: Density,
+            ): Outline {
+                if (size.width <= 0f || size.height <= 0f) {
+                    return Outline.Rectangle(Rect(Offset.Zero, size))
+                }
+                val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                val smoothProgress = expand * expand * (3f - 2f * expand)
+                val path = morph.toPath(smoothProgress)
+                    .apply { transform(Matrix().apply { scale(size.width, size.height) }) }
+                    .settled()
+                return Outline.Generic(path)
+            }
+        }
+    }
+}
+
