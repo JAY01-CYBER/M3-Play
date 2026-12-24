@@ -103,6 +103,15 @@ fun PlaylistMenu(
     songList: List<Song>? = emptyList(),
 ) {
     val context = LocalContext.current
+    val database = LocalDatabase.current
+    val downloadUtil = LocalDownloadUtil.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
+    val isInSpeedDial by database.speedDialDao.isPinned(playlist.id).collectAsState(initial = false)
+    var songs by remember {
+        mutableStateOf(emptyList<Song>())
+    }
+
     val exportScope = rememberCoroutineScope()
     val pmExportM3uLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("audio/x-mpegurl")
@@ -141,14 +150,6 @@ fun PlaylistMenu(
         } else {
             onDismiss()
         }
-    }
-    val database = LocalDatabase.current
-    val downloadUtil = LocalDownloadUtil.current
-    val playerConnection = LocalPlayerConnection.current ?: return
-    val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
-    val isInSpeedDial by database.speedDialDao.isPinned(playlist.id).collectAsState(initial = false)
-    var songs by remember {
-        mutableStateOf(emptyList<Song>())
     }
 
     LaunchedEffect(Unit) {
