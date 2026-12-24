@@ -15,6 +15,11 @@
 
 package com.j.m3play.ui.menu
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.j.m3play.utils.PlaylistExporter
+
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
@@ -117,6 +122,47 @@ fun YouTubePlaylistMenu(
     snackbarHostState: androidx.compose.material3.SnackbarHostState? = null,
 ) {
     val context = LocalContext.current
+    val exportScope = rememberCoroutineScope()
+    val ytExportM3uLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val resolvedSongs = if (songs.isNotEmpty()) songs else fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
+                val tracks = PlaylistExporter.fromOnlineSongs(resolvedSongs)
+                if (tracks.isEmpty()) {
+                    Toast.makeText(context, "No songs to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toM3u(tracks))
+                        .onSuccess { Toast.makeText(context, "Exported ${tracks.size} songs (.m3u)", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show() }
+                }
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
+    val ytExportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val resolvedSongs = if (songs.isNotEmpty()) songs else fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
+                val tracks = PlaylistExporter.fromOnlineSongs(resolvedSongs)
+                if (tracks.isEmpty()) {
+                    Toast.makeText(context, "No songs to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toCsv(tracks))
+                        .onSuccess { Toast.makeText(context, "Exported ${tracks.size} songs (.csv)", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show() }
+                }
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -803,6 +849,42 @@ fun YouTubePlaylistMenu(
                                 }
                             context.startActivity(Intent.createChooser(intent, null))
                             onDismiss()
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+
+                    ListItem(
+                        headlineContent = { Text(text = "Export (.m3u)") },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.download),
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            ytExportM3uLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.title, "m3u"))
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+
+                    ListItem(
+                        headlineContent = { Text(text = "Export (.csv)") },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.download),
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            ytExportCsvLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.title, "csv"))
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )

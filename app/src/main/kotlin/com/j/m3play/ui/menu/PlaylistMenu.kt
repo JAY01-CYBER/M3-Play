@@ -15,6 +15,12 @@
 
 package com.j.m3play.ui.menu
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.j.m3play.utils.PlaylistExporter
+
 import android.content.Intent
 import android.content.res.Configuration
 import androidx.compose.foundation.clickable
@@ -97,6 +103,45 @@ fun PlaylistMenu(
     songList: List<Song>? = emptyList(),
 ) {
     val context = LocalContext.current
+    val exportScope = rememberCoroutineScope()
+    val pmExportM3uLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val tracks = PlaylistExporter.fromDbSongs(songs)
+                if (tracks.isEmpty()) {
+                    Toast.makeText(context, "No songs to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toM3u(tracks))
+                        .onSuccess { Toast.makeText(context, "Exported ${tracks.size} songs (.m3u)", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show() }
+                }
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
+    val pmExportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val tracks = PlaylistExporter.fromDbSongs(songs)
+                if (tracks.isEmpty()) {
+                    Toast.makeText(context, "No songs to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toCsv(tracks))
+                        .onSuccess { Toast.makeText(context, "Exported ${tracks.size} songs (.csv)", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show() }
+                }
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -684,6 +729,47 @@ fun PlaylistMenu(
                                 }
                                 context.startActivity(Intent.createChooser(intent, null))
                                 onDismiss()
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+                    }
+                }
+            }
+        }
+
+        // --- Export Playlist Section ---
+        if (songs.isNotEmpty()) {
+            item { Spacer(modifier = Modifier.height(16.dp)) }
+
+            item {
+                MenuSurfaceSection(modifier = Modifier.padding(vertical = 6.dp)) {
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        ListItem(
+                            headlineContent = { Text(text = "Export (.m3u)", fontWeight = FontWeight.Medium) },
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.download),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                pmExportM3uLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.playlist.name, "m3u"))
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        )
+
+                        ListItem(
+                            headlineContent = { Text(text = "Export (.csv)", fontWeight = FontWeight.Medium) },
+                            leadingContent = {
+                                Icon(
+                                    painter = painterResource(R.drawable.download),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            modifier = Modifier.clickable {
+                                pmExportCsvLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.playlist.name, "csv"))
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )

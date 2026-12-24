@@ -5,6 +5,8 @@
 
 package com.j.m3play.utils
 
+import com.j.m3play.db.entities.Song
+
 import android.content.Context
 import android.net.Uri
 import com.j.m3play.db.entities.PlaylistSong
@@ -29,6 +31,16 @@ object PlaylistExporter {
             .ifBlank { "playlist" }
         return "$cleaned.$extension"
     }
+
+    fun fromDbSongs(songs: List<Song>): List<ExportTrack> =
+        songs.map { s ->
+            ExportTrack(
+                id = s.id,
+                title = s.song.title,
+                artists = s.artists.joinToString(", ") { it.name },
+                durationSeconds = s.song.duration,
+            )
+        }
 
     fun fromLocalSongs(songs: List<PlaylistSong>): List<ExportTrack> =
         songs.map { ps ->
