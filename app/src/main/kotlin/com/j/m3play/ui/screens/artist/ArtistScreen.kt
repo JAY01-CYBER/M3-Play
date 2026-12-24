@@ -5,6 +5,13 @@
 
 package com.j.m3play.ui.screens.artist
 
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import com.j.m3play.ui.utils.CarouselItemCornerRadius
+import com.j.m3play.ui.utils.CarouselItemSpacing
+import com.j.m3play.ui.utils.carouselCaption
+
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 
@@ -505,8 +512,10 @@ fun ArtistScreen(
                     artistPage?.sections?.fastForEach { section ->
                         if (section.items.isNotEmpty() && section !== primarySongsSection && section !== latestReleaseSection) {
                             val isVideoSection =
-                                section.title.contains("video", ignoreCase = true) ||
-                                    section.items.firstOrNull() is SongItem
+                                (section.title.contains("video", ignoreCase = true) ||
+                                    section.title.contains("vidéo", ignoreCase = true) ||
+                                    section.title.contains("वीडियो")) &&
+                                    section.items.any { it is SongItem }
                             item {
                                 Row(
                                     modifier = Modifier
@@ -1112,7 +1121,7 @@ private fun ArtistLatestReleaseCard(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun ArtistVideosCarousel(
     videos: List<SongItem>,
@@ -1123,97 +1132,103 @@ private fun ArtistVideosCarousel(
     onVideoClick: (Int, SongItem) -> Unit,
     onVideoLongClick: (SongItem) -> Unit,
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        itemsIndexed(videos, key = { _, item -> "video_${item.id}" }) { index, video ->
-            val isActive = video.id == activeMediaId
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed) 0.96f else 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                label = "artist_video_scale",
-            )
-            val durationText = video.duration?.takeIf { it > 0 }?.let { sec ->
-                val m = sec / 60
-                val s = sec % 60
-                "%d:%02d".format(m, s)
-            }
-            val subText = listOfNotNull(
-                video.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
-                durationText,
-            ).joinToString(" • ")
+    if (videos.isEmpty()) return
+    val state = rememberCarouselState { videos.size }
+    val flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state)
+    val videoShape = RoundedCornerShape(CarouselItemCornerRadius)
 
-            Column(
+    HorizontalMultiBrowseCarousel(
+        state = state,
+        preferredItemWidth = 308.dp,
+        itemSpacing = CarouselItemSpacing,
+        flingBehavior = flingBehavior,
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(videoShape),
+    ) { index ->
+        val video = videos[index]
+        val isActive = video.id == activeMediaId
+        val durationText = video.duration?.takeIf { it > 0 }?.let { sec ->
+            val m = sec / 60
+            val s = sec % 60
+            "%d:%02d".format(m, s)
+        }
+        val subText = listOfNotNull(
+            video.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+            durationText,
+        ).joinToString(" • ")
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { onVideoClick(index, video) },
+                    onLongClick = { onVideoLongClick(video) },
+                ),
+        ) {
+            Box(
                 modifier = Modifier
-                    .width(268.dp)
-                    .scale(scale)
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = { onVideoClick(index, video) },
-                        onLongClick = { onVideoLongClick(video) },
-                    ),
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .maskClip(videoShape)
+                    .background(titleColor.copy(alpha = 0.10f)),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(titleColor.copy(alpha = 0.10f)),
-                ) {
-                    AsyncImage(
-                        model = video.thumbnail.resize(640, 360),
-                        contentDescription = video.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (isActive) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.38f)),
-                            contentAlignment = Alignment.Center,
+                AsyncImage(
+                    model = video.thumbnail.resize(640, 360),
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isActive) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.38f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = titleColor,
+                            modifier = Modifier.size(44.dp),
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = titleColor,
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    val iconTint = if (titleColor == Color.White) Color.Black else Color.White
-                                    Icon(
-                                        painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                                        contentDescription = null,
-                                        tint = iconTint,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
+                            Box(contentAlignment = Alignment.Center) {
+                                val iconTint = if (titleColor == Color.White) Color.Black else Color.White
+                                Icon(
+                                    painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                                    contentDescription = null,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(22.dp),
+                                )
                             }
                         }
                     }
-                    if (!durationText.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.Black.copy(alpha = 0.68f),
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(8.dp),
-                        ) {
-                            Text(
-                                text = durationText,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                }
+                if (!durationText.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.Black.copy(alpha = 0.68f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp),
+                    ) {
+                        Text(
+                            text = durationText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+            }
+            Spacer(Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .carouselCaption(carouselItemDrawInfo),
+            ) {
                 Text(
                     text = video.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -1221,6 +1236,7 @@ private fun ArtistVideosCarousel(
                     color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 if (subText.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
@@ -1230,6 +1246,7 @@ private fun ArtistVideosCarousel(
                         color = subtitleColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
