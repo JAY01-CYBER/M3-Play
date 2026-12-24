@@ -1626,9 +1626,13 @@ object HomeJsonParser {
         val thumbnail = header.extractThumbnail()
             ?: header["foregroundThumbnail"].asObj()?.get("musicThumbnailRenderer").asObj()
                 ?.get("thumbnail").asObj()?.get("thumbnails").asArr()?.lastOrNull().asObj()?.get("url").asStr()
-        val channelId = header["subscriptionButton"].asObj()
+        val subRenderer = header["subscriptionButton"].asObj()
             ?.get("subscribeButtonRenderer").asObj()
-            ?.get("channelId").asStr()
+        val channelId = subRenderer?.get("channelId").asStr()
+        val subscriberCountText = subRenderer?.get("longSubscriberCountText").asObj().runText()
+            ?: subRenderer?.get("shortSubscriberCountText").asObj().runText()
+            ?: subRenderer?.get("subscriberCountText").asObj().runText()
+        var monthlyListenerCount = header["monthlyListenerCount"].asObj().runText()
         val shuffleEndpoint = header["playButton"].asObj()
             ?.get("buttonRenderer").asObj()
             ?.get("navigationEndpoint").asObj()
@@ -1637,13 +1641,40 @@ object HomeJsonParser {
             ?.get("buttonRenderer").asObj()
             ?.get("navigationEndpoint").asObj()
             ?.get("watchEndpoint").asObj()?.toWatchEndpoint()
-        val description = header["description"].asObj().runText()
+        var description = header["description"].asObj().runText()
 
         val sectionList = findSectionList(root)
         val sections = mutableListOf<ArtistSection>()
 
         sectionList?.get("contents").asArr()?.forEach { elem ->
             val obj = elem.asObj() ?: return@forEach
+
+            val descShelf = obj["musicDescriptionShelfRenderer"].asObj()
+            if (descShelf != null) {
+                val shelfDesc = descShelf["description"].asObj().runText()
+                if (description.isNullOrBlank() && !shelfDesc.isNullOrBlank()) {
+                    description = shelfDesc
+                }
+                val shelfSub = descShelf["subheader"].asObj().runText()
+                if (monthlyListenerCount.isNullOrBlank() && !shelfSub.isNullOrBlank()) {
+                    monthlyListenerCount = shelfSub
+                }
+                return@forEach
+            }
+
+            val cardShelf = obj["musicCardShelfRenderer"].asObj()
+            if (cardShelf != null) {
+                val secTitle = cardShelf["header"].asObj()
+                    ?.get("musicCardShelfHeaderBasicRenderer").asObj()
+                    ?.get("title").asObj().runText()
+                    ?: "Latest release"
+                val cardItem = parseCardShelfItem(cardShelf)
+                if (cardItem != null) {
+                    sections.add(ArtistSection(title = secTitle, items = listOf(cardItem), moreEndpoint = null))
+                }
+                return@forEach
+            }
+
             val shelf = obj["musicShelfRenderer"].asObj()
             if (shelf != null) {
                 val secTitle = shelf["title"].asObj().runText() ?: return@forEach
@@ -1669,11 +1700,13 @@ object HomeJsonParser {
             }
         }
 
-        val firstSongEndpoint = sections.firstOrNull()
+        val firstSongEndpoint = sections
+            .firstOrNull { !it.title.contains("video", ignoreCase = true) && it.items.any { item -> item is SongItem } }
             ?.items
             ?.filterIsInstance<SongItem>()
             ?.firstOrNull()
             ?.endpoint
+            ?: sections.firstOrNull()?.items?.filterIsInstance<SongItem>()?.firstOrNull()?.endpoint
 
         return ArtistPage(
             artist = ArtistItem(
@@ -1687,6 +1720,8 @@ object HomeJsonParser {
             ),
             sections = sections,
             description = description,
+            subscriberCountText = subscriberCountText,
+            monthlyListenerCount = monthlyListenerCount,
         )
     }
 

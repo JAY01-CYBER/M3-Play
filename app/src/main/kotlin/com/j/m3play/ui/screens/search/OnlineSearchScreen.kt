@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens.search
 
+import com.j.m3play.ui.utils.resize
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Brush
 import com.j.m3play.ui.screens.musicrecognition.MusicRecognitionRoute
@@ -468,7 +470,7 @@ private fun RecentSearchItemCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(
-                model = item.thumbnail,
+                model = item.thumbnail.resize(544, 544),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

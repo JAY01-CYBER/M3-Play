@@ -11,6 +11,8 @@ private val GoogleCdnWhRegex =
     Regex("""^(https://(?:lh\d+|yt\d+)\.(?:googleusercontent|ggpht)\.com/.*)=w(\d+)-h(\d+).*""")
 private val GoogleCdnSRegex =
     Regex("""^(https://(?:lh\d+|yt\d+)\.(?:googleusercontent|ggpht)\.com/.*)=s(\d+)(.*)$""")
+private val YtImgLowResRegex =
+    Regex("""^(https://i\.ytimg\.com/vi/[^/]+/)(?:default|mqdefault)(\.jpg.*)$""")
 
 fun String.resize(
     width: Int? = null,
@@ -35,6 +37,12 @@ fun String.resize(
             "${group[1]}=s$size-l85-rj"
         } else {
             "${group[1]}=s$size$suffix"
+        }
+    }
+
+    if ((width ?: height ?: 0) >= 300) {
+        YtImgLowResRegex.matchEntire(this)?.groupValues?.let { group ->
+            return "${group[1]}hqdefault${group[2]}"
         }
     }
 

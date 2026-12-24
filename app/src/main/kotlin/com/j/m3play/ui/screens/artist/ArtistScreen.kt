@@ -5,6 +5,9 @@
 
 package com.j.m3play.ui.screens.artist
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.scale
@@ -153,6 +156,46 @@ fun ArtistScreen(
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showLocal by rememberSaveable { mutableStateOf(false) }
+    var showAboutSheet by rememberSaveable { mutableStateOf(false) }
+
+    val primarySongsSection = remember(artistPage) {
+        artistPage?.sections?.firstOrNull {
+            it.items.firstOrNull() is SongItem && !it.title.contains("video", ignoreCase = true)
+        } ?: artistPage?.sections?.firstOrNull { it.items.firstOrNull() is SongItem }
+    }
+
+    val latestReleaseSection = remember(artistPage) {
+        artistPage?.sections?.firstOrNull {
+            it.title.contains("latest", ignoreCase = true) && it.items.any { item -> item is AlbumItem }
+        }
+    }
+
+    val latestReleaseInfo = remember(artistPage, latestReleaseSection) {
+        val explicitAlbum = latestReleaseSection?.items?.filterIsInstance<AlbumItem>()?.firstOrNull()
+        if (explicitAlbum != null) {
+            val kind = if (latestReleaseSection.title.contains("single", ignoreCase = true)) "Single" else "Release"
+            explicitAlbum to kind
+        } else {
+            val singlesSec = artistPage?.sections?.firstOrNull {
+                it.title.contains("single", ignoreCase = true) || it.title.contains("ep", ignoreCase = true)
+            }
+            val albumsSec = artistPage?.sections?.firstOrNull {
+                it.title.contains("album", ignoreCase = true)
+            }
+            val candidates = buildList {
+                singlesSec?.items?.filterIsInstance<AlbumItem>()?.firstOrNull()?.let { add(it to "Single") }
+                albumsSec?.items?.filterIsInstance<AlbumItem>()?.firstOrNull()?.let { add(it to "Album") }
+            }
+            candidates.maxByOrNull { it.first.year ?: 0 }
+        }
+    }
+
+    val artistStatsSubtitle = remember(artistPage) {
+        listOfNotNull(
+            artistPage?.subscriberCountText?.takeIf { it.isNotBlank() },
+            artistPage?.monthlyListenerCount?.takeIf { it.isNotBlank() },
+        ).distinct().joinToString(" • ").takeIf { it.isNotBlank() }
+    }
     val systemBarsTopPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     // Base background color
@@ -219,6 +262,7 @@ fun ArtistScreen(
                 item(key = "header") {
                     ArtistGlossyHeader(
                         artistName = artistName,
+                        statsSubtitle = artistStatsSubtitle,
                         thumbnail = thumbnail,
                         isSubscribed = libraryArtist?.artist?.bookmarkedAt != null,
                         showLocal = showLocal,
@@ -231,7 +275,7 @@ fun ArtistScreen(
                         navController = navController,
                         onPlayClick = {
                             if (!showLocal) {
-                                val topSongs = artistPage?.sections?.firstOrNull { it.items.firstOrNull() is SongItem }?.items?.filterIsInstance<SongItem>()
+                                val topSongs = primarySongsSection?.items?.filterIsInstance<SongItem>()
                                 if (!topSongs.isNullOrEmpty()) {
                                     playerConnection.playQueue(ListQueue(title = artistName, items = topSongs.map { it.toMediaItem() }, startIndex = 0))
                                 } else {
@@ -267,9 +311,31 @@ fun ArtistScreen(
                     )
                 }
 
+                // 1.5 LATEST RELEASE SECTION
+                if (!showLocal && latestReleaseInfo != null) {
+                    val (latestAlbum, releaseKind) = latestReleaseInfo
+                    item(key = "latest_release_section") {
+                        ArtistLatestReleaseCard(
+                            album = latestAlbum,
+                            releaseKind = releaseKind,
+                            smartTextColor = smartTextColor,
+                            onCardClick = { navController.navigate("album/${latestAlbum.browseId}") },
+                            onPlayClick = {
+                                if (latestAlbum.playlistId.isNotBlank()) {
+                                    playerConnection.playQueue(
+                                        YouTubeQueue(WatchEndpoint(playlistId = latestAlbum.playlistId))
+                                    )
+                                } else {
+                                    navController.navigate("album/${latestAlbum.browseId}")
+                                }
+                            },
+                        )
+                    }
+                }
+
                 // 2. TOP SONGS SECTION
                 item(key = "top_songs_header") {
-                    val songsSection = artistPage?.sections?.firstOrNull { it.items.firstOrNull() is SongItem }
+                    val songsSection = primarySongsSection
                     val moreEndpoint = songsSection?.moreEndpoint
                     val canOpenMore = showLocal || moreEndpoint != null
 
@@ -374,7 +440,7 @@ fun ArtistScreen(
                         }
                     }
                 } else {
-                    val songsSection = artistPage?.sections?.firstOrNull { it.items.firstOrNull() is SongItem }
+                    val songsSection = primarySongsSection
                     val topSongs = songsSection?.items?.filterIsInstance<SongItem>()?.distinctBy { it.id }?.take(5) ?: emptyList()
                     val totalTop = topSongs.size
 
@@ -434,10 +500,13 @@ fun ArtistScreen(
                     }
                 }
 
-                // 3. OTHER SECTIONS (Albums, Singles, etc.)
+                // 3. OTHER SECTIONS (Albums, Singles, Videos, Featured on, Fans might also like)
                 if (!showLocal) {
                     artistPage?.sections?.fastForEach { section ->
-                        if (section.items.isNotEmpty() && section.items.firstOrNull() !is SongItem) {
+                        if (section.items.isNotEmpty() && section !== primarySongsSection && section !== latestReleaseSection) {
+                            val isVideoSection =
+                                section.title.contains("video", ignoreCase = true) ||
+                                    section.items.firstOrNull() is SongItem
                             item {
                                 Row(
                                     modifier = Modifier
@@ -489,19 +558,72 @@ fun ArtistScreen(
                                 }
                             }
                             item {
-                                ExpressiveYouTubeCarousel(
-                                    items = section.items.distinctBy { it.id },
-                                    mediaMetadata = mediaMetadata,
-                                    isPlaying = isPlaying,
-                                    navController = navController,
-                                    playerConnection = playerConnection,
-                                    menuState = menuState,
-                                    haptic = haptic,
-                                    scope = coroutineScope,
-                                    titleColor = smartTextColor,
-                                    subtitleColor = smartTextColor.copy(alpha = 0.72f),
-                                )
+                                if (isVideoSection) {
+                                    val videoItems = section.items.filterIsInstance<SongItem>().distinctBy { it.id }
+                                    ArtistVideosCarousel(
+                                        videos = videoItems,
+                                        activeMediaId = mediaMetadata?.id,
+                                        isPlaying = isPlaying,
+                                        titleColor = smartTextColor,
+                                        subtitleColor = smartTextColor.copy(alpha = 0.72f),
+                                        onVideoClick = { index, video ->
+                                            if (video.id == mediaMetadata?.id) {
+                                                playerConnection.player.togglePlayPause()
+                                            } else {
+                                                playerConnection.playQueue(
+                                                    ListQueue(
+                                                        title = "${artistName} • ${section.title}",
+                                                        items = videoItems.map { it.toMediaItem() },
+                                                        startIndex = index,
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        onVideoLongClick = { video ->
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            menuState.show {
+                                                YouTubeSongMenu(
+                                                    song = video,
+                                                    navController = navController,
+                                                    onDismiss = menuState::dismiss,
+                                                )
+                                            }
+                                        },
+                                    )
+                                } else {
+                                    ExpressiveYouTubeCarousel(
+                                        items = section.items.distinctBy { it.id },
+                                        mediaMetadata = mediaMetadata,
+                                        isPlaying = isPlaying,
+                                        navController = navController,
+                                        playerConnection = playerConnection,
+                                        menuState = menuState,
+                                        haptic = haptic,
+                                        scope = coroutineScope,
+                                        titleColor = smartTextColor,
+                                        subtitleColor = smartTextColor.copy(alpha = 0.72f),
+                                    )
+                                }
                             }
+                        }
+                    }
+
+                    // 4. ABOUT SECTION (Photo Card + Monthly Audience + Bio)
+                    val aboutDescription = artistPage?.description?.takeIf { it.isNotBlank() }
+                    val aboutAudience = artistPage?.monthlyListenerCount?.takeIf { it.isNotBlank() }
+                        ?: artistPage?.subscriberCountText?.takeIf { it.isNotBlank() }
+                    if (aboutDescription != null || aboutAudience != null) {
+                        item(key = "artist_about_section") {
+                            ArtistAboutSectionCard(
+                                artistName = artistName,
+                                thumbnail = thumbnail,
+                                audienceText = aboutAudience,
+                                description = aboutDescription,
+                                smartTextColor = smartTextColor,
+                                onClick = {
+                                    if (aboutDescription != null) showAboutSheet = true
+                                },
+                            )
                         }
                     }
                 }
@@ -597,6 +719,63 @@ fun ArtistScreen(
             }
 
             SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter).padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()))
+
+            if (showAboutSheet && !artistPage?.description.isNullOrBlank()) {
+                val fullBio = artistPage?.description.orEmpty()
+                ModalBottomSheet(
+                    onDismissRequest = { showAboutSheet = false },
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp)
+                            .padding(bottom = 32.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = artistName,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                (artistPage?.monthlyListenerCount ?: artistPage?.subscriberCountText)?.let { stat ->
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = stat,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Artist Bio", fullBio))
+                                    Toast.makeText(context, "Copied bio", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = CircleShape,
+                            ) {
+                                Text("Copy", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = fullBio,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 24.sp,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -604,6 +783,7 @@ fun ArtistScreen(
 @Composable
 private fun ArtistGlossyHeader(
     artistName: String,
+    statsSubtitle: String?,
     thumbnail: String?,
     isSubscribed: Boolean,
     showLocal: Boolean,
@@ -677,7 +857,19 @@ private fun ArtistGlossyHeader(
                     textAlign = TextAlign.Center
                 )
                 
-                Spacer(modifier = Modifier.height(28.dp))
+                if (!statsSubtitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = statsSubtitle,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = smartTextColor.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
                 
                 // Button Row (Radio -> Play -> Star)
                 Row(
@@ -753,3 +945,429 @@ private fun ArtistGlossyHeader(
         }
     }
 }
+
+@Composable
+private fun ArtistLatestReleaseCard(
+    album: AlbumItem,
+    releaseKind: String,
+    smartTextColor: Color,
+    onCardClick: () -> Unit,
+    onPlayClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "latest_release_scale",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(20.dp)
+                    .clip(CircleShape)
+                    .background(smartTextColor),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "Latest release",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = smartTextColor,
+            )
+        }
+
+        val cardShape = RoundedCornerShape(24.dp)
+        Surface(
+            shape = cardShape,
+            color = smartTextColor.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, smartTextColor.copy(alpha = 0.15f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .scale(scale)
+                .clip(cardShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onCardClick,
+                ),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            ) {
+                AsyncImage(
+                    model = album.thumbnail.resize(544, 544),
+                    contentDescription = album.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(112.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(smartTextColor.copy(alpha = 0.08f)),
+                )
+
+                Spacer(Modifier.width(16.dp))
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 112.dp),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text(
+                            text = album.title,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 20.sp,
+                            ),
+                            color = smartTextColor,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (album.explicit) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = smartTextColor.copy(alpha = 0.18f),
+                                ) {
+                                    Text(
+                                        text = "E",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 9.sp,
+                                        ),
+                                        color = smartTextColor,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                            val metaText = listOfNotNull(
+                                releaseKind,
+                                album.year?.toString(),
+                            ).joinToString(" • ")
+                            Text(
+                                text = metaText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = smartTextColor.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    val invertedText = if (smartTextColor == Color.White) Color.Black else Color.White
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Surface(
+                            onClick = onPlayClick,
+                            shape = CircleShape,
+                            color = smartTextColor,
+                            contentColor = invertedText,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.play),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Play",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArtistVideosCarousel(
+    videos: List<SongItem>,
+    activeMediaId: String?,
+    isPlaying: Boolean,
+    titleColor: Color,
+    subtitleColor: Color,
+    onVideoClick: (Int, SongItem) -> Unit,
+    onVideoLongClick: (SongItem) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        itemsIndexed(videos, key = { _, item -> "video_${item.id}" }) { index, video ->
+            val isActive = video.id == activeMediaId
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                targetValue = if (isPressed) 0.96f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "artist_video_scale",
+            )
+            val durationText = video.duration?.takeIf { it > 0 }?.let { sec ->
+                val m = sec / 60
+                val s = sec % 60
+                "%d:%02d".format(m, s)
+            }
+            val subText = listOfNotNull(
+                video.artists.joinToString(", ") { it.name }.takeIf { it.isNotBlank() },
+                durationText,
+            ).joinToString(" • ")
+
+            Column(
+                modifier = Modifier
+                    .width(268.dp)
+                    .scale(scale)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onVideoClick(index, video) },
+                        onLongClick = { onVideoLongClick(video) },
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(titleColor.copy(alpha = 0.10f)),
+                ) {
+                    AsyncImage(
+                        model = video.thumbnail.resize(640, 360),
+                        contentDescription = video.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isActive) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.38f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = titleColor,
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    val iconTint = if (titleColor == Color.White) Color.Black else Color.White
+                                    Icon(
+                                        painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                                        contentDescription = null,
+                                        tint = iconTint,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (!durationText.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.68f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp),
+                        ) {
+                            Text(
+                                text = durationText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subText.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = subText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = subtitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistAboutSectionCard(
+    artistName: String,
+    thumbnail: String?,
+    audienceText: String?,
+    description: String?,
+    smartTextColor: Color,
+    onClick: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "artist_about_scale",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height(20.dp)
+                    .clip(CircleShape)
+                    .background(smartTextColor),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = "About",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = smartTextColor,
+            )
+        }
+
+        val cardShape = RoundedCornerShape(26.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(360.dp)
+                .scale(scale)
+                .clip(cardShape)
+                .background(Color(0xFF1A1A1A))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), cardShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                ),
+        ) {
+            if (!thumbnail.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnail.resize(1000, 1000),
+                    contentDescription = artistName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.35f to Color.Black.copy(alpha = 0.25f),
+                            0.68f to Color.Black.copy(alpha = 0.78f),
+                            1.0f to Color.Black.copy(alpha = 0.94f),
+                        )
+                    ),
+            )
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = artistName,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!audienceText.isNullOrBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = audienceText,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFFB8C7FF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (!description.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 20.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.arrow_forward),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
