@@ -252,8 +252,7 @@ fun OnlinePlaylistScreen(
             cleanId.startsWith("MPSP") ||
             cleanId.startsWith("rss_") ||
             cleanId == "RDPN" ||
-            cleanId == "SE" ||
-            songs.any { it.isEpisode }
+            cleanId == "SE"
     }
 
     val filteredSongs = remember(songs, query, isPodcastOrEpisodes, reverseEpisodeOrder, podcastFilterChip, playedEpisodeIds, downloads) {
@@ -435,7 +434,7 @@ fun OnlinePlaylistScreen(
                                 wrappedSongs.forEach { it.isSelected = false }
                                 song.isSelected = true
                             }
-                            if (isPodcastOrEpisodes || track.isEpisode) {
+                            if (isPodcastOrEpisodes) {
                                 PodcastEpisodeListRow(
                                     episode = track,
                                     isActive = mediaMetadata?.id == track.id,

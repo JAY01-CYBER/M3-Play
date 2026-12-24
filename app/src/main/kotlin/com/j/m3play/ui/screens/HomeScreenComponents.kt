@@ -1840,7 +1840,17 @@ fun HomePageSectionContent(
             )
         }
 
-        sectionSongs.isNotEmpty() && (sectionSongs.any { it.isEpisode } || sectionTitle.contains("episode") || sectionTitle.contains("continue listening")) -> {
+        sectionSongs.isNotEmpty() && (
+            sectionTitle.contains("episode") ||
+                sectionTitle.contains("podcast") ||
+                sectionTitle.contains("continue listening") ||
+                (sectionSongs.count { it.isEpisode } * 10 >= sectionSongs.size * 7 &&
+                    !sectionTitle.contains("trending") &&
+                    !sectionTitle.contains("chart") &&
+                    !sectionTitle.contains("song") &&
+                    !sectionTitle.contains("music") &&
+                    !sectionTitle.contains("video"))
+            ) -> {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

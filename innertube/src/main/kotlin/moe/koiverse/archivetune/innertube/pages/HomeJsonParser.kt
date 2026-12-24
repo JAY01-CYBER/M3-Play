@@ -467,14 +467,28 @@ object HomeJsonParser {
             val watchEp = watchObj?.toWatchEndpoint() ?: WatchEndpoint(videoId = videoId)
             val setVid = item["playlistItemData"].asObj()?.get("playlistSetVideoId").asStr()
                 ?: watchObj?.get("playlistSetVideoId").asStr()
-            val rawStr = item.toString()
+            val watchVideoType = watchObj
+                ?.get("watchEndpointMusicSupportedConfigs").asObj()
+                ?.get("watchEndpointMusicConfig").asObj()
+                ?.get("musicVideoType").asStr()
+            val isExplicitMusicVideo =
+                watchVideoType == "MUSIC_VIDEO_TYPE_ATV" ||
+                    watchVideoType == "MUSIC_VIDEO_TYPE_OMV" ||
+                    watchVideoType == "MUSIC_VIDEO_TYPE_UGC" ||
+                    watchVideoType == "MUSIC_VIDEO_TYPE_OFFICIAL_SOURCE_MUSIC"
+            val titlePageType = col0Runs.firstOrNull().asObj()
+                ?.get("navigationEndpoint").asObj()
+                ?.get("browseEndpoint").asObj()
+                .pageType()
             val col1Text = col1Runs.mapNotNull { it.asObj()?.get("text").asStr()?.trim() }.joinToString(" ")
             val looksLikeRelativeTime = Regex("\\b\\d+\\s*(?:s|m|h|d|w|mo|y|sec|min|hr|day|week|month)s?\\s+ago\\b", RegexOption.IGNORE_CASE)
                 .containsMatchIn(col1Text)
-            val epFlag = podcastAlbum?.id?.startsWith("MPSP") == true ||
-                rawStr.contains("PODCAST_EPISODE") ||
-                rawStr.contains("NON_MUSIC_AUDIO") ||
-                (looksLikeRelativeTime && !rawStr.contains("MUSIC_VIDEO_TYPE_ATV"))
+            val epFlag = !isExplicitMusicVideo && (
+                podcastAlbum?.id?.startsWith("MPSP") == true ||
+                    watchVideoType == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE" ||
+                    titlePageType == "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE" ||
+                    (looksLikeRelativeTime && album == null && watchVideoType == null)
+                )
             return SongItem(
                 id = videoId,
                 title = title,
@@ -1355,13 +1369,30 @@ object HomeJsonParser {
                 elem.asObj()?.get("musicDescriptionShelfRenderer").asObj()?.get("description").asObj().runText()
             }
 
+        val headerStr = header?.toString().orEmpty()
+        val hasMusicCountLabel =
+            songCountText?.contains("song", ignoreCase = true) == true ||
+                songCountText?.contains("track", ignoreCase = true) == true ||
+                songCountText?.contains("mix", ignoreCase = true) == true ||
+                songCountText?.contains("chart", ignoreCase = true) == true
+        val isExplicitMusicListId =
+            cleanId.startsWith("RDCLAK") ||
+                cleanId.startsWith("RDTMAK") ||
+                cleanId.startsWith("RDAMPL") ||
+                cleanId.startsWith("RDAMVM") ||
+                cleanId.startsWith("OLAK5uy_")
         val isPodcastShow = isBuiltinPodcastList ||
             cleanId.startsWith("MPSP") ||
-            songs.any { it.isEpisode } ||
-            songCountText?.contains("episode", ignoreCase = true) == true
+            headerStr.contains("MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE") ||
+            songCountText?.contains("episode", ignoreCase = true) == true ||
+            (!isExplicitMusicListId && !hasMusicCountLabel && songs.isNotEmpty() && songs.all { it.isEpisode })
         val parentShowAlbum = if (cleanId.startsWith("MPSP")) Album(name = title, id = playlistId) else null
         val dedupedSongs = songs.distinctBy { it.id }.map { ep ->
-            if (parentShowAlbum != null && ep.album == null) ep.copy(album = parentShowAlbum, isEpisode = true) else ep
+            when {
+                parentShowAlbum != null && ep.album == null -> ep.copy(album = parentShowAlbum, isEpisode = true)
+                !isPodcastShow && ep.isEpisode -> ep.copy(isEpisode = false)
+                else -> ep
+            }
         }
         val effectiveThumb = thumbnail ?: dedupedSongs.firstOrNull()?.thumbnail
 
