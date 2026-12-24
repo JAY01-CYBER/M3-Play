@@ -5,6 +5,10 @@
 
 package com.j.m3play.ui.screens.artist
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+
 import androidx.compose.material3.carousel.CarouselDefaults
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
@@ -1139,7 +1143,7 @@ private fun ArtistVideosCarousel(
 
     HorizontalMultiBrowseCarousel(
         state = state,
-        preferredItemWidth = 308.dp,
+        preferredItemWidth = 312.dp,
         itemSpacing = CarouselItemSpacing,
         flingBehavior = flingBehavior,
         contentPadding = PaddingValues(0.dp),
@@ -1150,6 +1154,16 @@ private fun ArtistVideosCarousel(
     ) { index ->
         val video = videos[index]
         val isActive = video.id == activeMediaId
+        val interactionSource = remember { MutableInteractionSource() }
+        val isPressed by interactionSource.collectIsPressedAsState()
+        val pressScale by animateFloatAsState(
+            targetValue = if (isPressed) 0.97f else 1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMedium,
+            ),
+            label = "artist_video_press_scale",
+        )
         val durationText = video.duration?.takeIf { it > 0 }?.let { sec ->
             val m = sec / 60
             val s = sec % 60
@@ -1163,7 +1177,10 @@ private fun ArtistVideosCarousel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .scale(pressScale)
                 .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
                     onClick = { onVideoClick(index, video) },
                     onLongClick = { onVideoLongClick(video) },
                 ),
@@ -1175,55 +1192,110 @@ private fun ArtistVideosCarousel(
                     .maskClip(videoShape)
                     .background(titleColor.copy(alpha = 0.10f)),
             ) {
+                // Draw-phase 2-way Parallax Window + subtle Zoom Settle
                 AsyncImage(
-                    model = video.thumbnail.resize(640, 360),
+                    model = video.thumbnail.resize(800, 450),
                     contentDescription = video.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val info = carouselItemDrawInfo
+                            val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                            val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                            val zoom = 1.22f - (0.11f * expand)
+                            val maskCenter = (info.maskRect.left + info.maskRect.right) * 0.5f
+                            val boxCenter = size.width * 0.5f
+                            val maxShift = ((zoom - 1f) * size.width * 0.48f).coerceAtLeast(0f)
+                            val parallaxX = ((maskCenter - boxCenter) * 0.45f).coerceIn(-maxShift, maxShift)
+                            scaleX = zoom
+                            scaleY = zoom
+                            translationX = parallaxX
+                        },
                 )
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.38f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = titleColor,
-                            modifier = Modifier.size(44.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                val iconTint = if (titleColor == Color.White) Color.Black else Color.White
-                                Icon(
-                                    painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                                    contentDescription = null,
-                                    tint = iconTint,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
+
+                // Scroll-synced bottom scrim for pill legibility (invisible on peek strips)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(76.dp)
+                        .align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            val info = carouselItemDrawInfo
+                            val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                            val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                            alpha = ((expand - 0.35f) / 0.65f).coerceIn(0f, 1f)
                         }
-                    }
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.68f))
+                            )
+                        ),
+                )
+
+                // Smart Expanding Play / Playing Pill synced directly to carousel expansion
+                val pillBg = if (isActive) titleColor else Color.Black.copy(alpha = 0.72f)
+                val pillFg = if (isActive) {
+                    if (titleColor == Color.White) Color.Black else Color.White
+                } else {
+                    Color.White
                 }
-                if (!durationText.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color.Black.copy(alpha = 0.68f),
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp),
+                val pillBorder = if (isActive) null else BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f))
+                val pillLabel = when {
+                    isActive && isPlaying -> "Playing"
+                    isActive -> "Paused"
+                    !durationText.isNullOrBlank() -> "Play • $durationText"
+                    else -> "Play"
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = pillBg,
+                    contentColor = pillFg,
+                    border = pillBorder,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
+                        .graphicsLayer {
+                            val info = carouselItemDrawInfo
+                            val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                            val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                            val progress = ((expand - 0.50f) / 0.50f).coerceIn(0f, 1f)
+                            alpha = progress
+                            val pillScale = 0.76f + (0.24f * progress)
+                            scaleX = pillScale
+                            scaleY = pillScale
+                            translationY = (1f - progress) * 14f
+                        },
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                     ) {
+                        if (isActive && isPlaying) {
+                            MiniVideoEqualizer(barColor = pillFg)
+                        } else {
+                            Icon(
+                                painter = painterResource(if (isActive && isPlaying) R.drawable.pause else R.drawable.play),
+                                contentDescription = null,
+                                tint = pillFg,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                         Text(
-                            text = durationText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            text = pillLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = pillFg,
+                            maxLines = 1,
                         )
                     }
                 }
             }
+
             Spacer(Modifier.height(6.dp))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1250,6 +1322,47 @@ private fun ArtistVideosCarousel(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniVideoEqualizer(
+    barColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "video_eq")
+    val bar1 by transition.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
+        label = "eq_bar1",
+    )
+    val bar2 by transition.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(340), RepeatMode.Reverse),
+        label = "eq_bar2",
+    )
+    val bar3 by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.90f,
+        animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
+        label = "eq_bar3",
+    )
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier.height(12.dp),
+    ) {
+        listOf(bar1, bar2, bar3).forEach { fraction ->
+            Box(
+                modifier = Modifier
+                    .width(2.5.dp)
+                    .height(12.dp * fraction)
+                    .clip(CircleShape)
+                    .background(barColor),
+            )
         }
     }
 }
