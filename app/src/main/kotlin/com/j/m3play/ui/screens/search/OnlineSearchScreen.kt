@@ -470,7 +470,7 @@ private fun RecentSearchItemCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             AsyncImage(
-                model = item.thumbnail.resize(544, 544),
+                model = item.thumbnail?.resize(544, 544),
                 contentDescription = item.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
