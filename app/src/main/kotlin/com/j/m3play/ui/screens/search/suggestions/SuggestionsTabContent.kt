@@ -8,7 +8,6 @@
 
 package com.j.m3play.ui.screens.search.suggestions
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -21,8 +20,6 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.SnapPosition
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -31,18 +28,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,37 +48,27 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,24 +77,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
-import coil3.imageLoader
-import coil3.request.ImageRequest
-import coil3.request.allowHardware
-import coil3.size.Size
-import coil3.toBitmap
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
 import com.j.m3play.ui.screens.search.LottieLoadingAnimation
 import com.j.m3play.ui.theme.frostedControl
+import com.j.m3play.ui.utils.CarouselItemCornerRadius
+import com.j.m3play.ui.utils.carouselCaption
 import com.j.m3play.ui.utils.resize
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.abs
+import com.j.m3play.ui.utils.scrollMorphCarouselShape
 
 @Composable
 fun SuggestionsTabContent(
@@ -448,6 +422,8 @@ private fun ChartTrackRowCard(
         else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f) to MaterialTheme.colorScheme.primary
     }
 
+    val thumbUrl = track.thumbnailUrl?.takeIf { it.isNotBlank() }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -497,9 +473,9 @@ private fun ChartTrackRowCard(
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         ) {
-            if (!track.thumbnailUrl.isNullOrBlank()) {
+            if (thumbUrl != null) {
                 AsyncImage(
-                    model = track.thumbnailUrl.resize(256, 256),
+                    model = thumbUrl.resize(256, 256),
                     contentDescription = track.title,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -578,6 +554,7 @@ private fun ChartTrackRowCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopArtistsSection(
     artists: List<SuggestionArtist>,
@@ -585,62 +562,8 @@ fun TopArtistsSection(
 ) {
     if (artists.isEmpty()) return
 
-    val context = LocalContext.current
-    val listState = rememberLazyListState()
-    val snapFlingBehavior = rememberSnapFlingBehavior(
-        lazyListState = listState,
-        snapPosition = SnapPosition.Start,
-    )
-    val fallbackGlowColor = MaterialTheme.colorScheme.primary
-    val isLightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-
-    // Cache extracted artwork palette colors per thumbnail URL
-    val paletteCache = remember { mutableStateMapOf<String, Color>() }
-
-    // Spotlight index: leading card (shifts smoothly to last card when scrolled to the end)
-    val focusedIndex by remember(listState, artists.size) {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val visible = info.visibleItemsInfo
-            if (visible.isEmpty()) return@derivedStateOf 0
-            if (!listState.canScrollForward && visible.last().index == artists.lastIndex) {
-                return@derivedStateOf artists.lastIndex
-            }
-            val firstSize = visible.first().size.coerceAtLeast(1)
-            val targetCenter = info.viewportStartOffset + info.beforeContentPadding + (firstSize * 0.5f)
-            visible.minByOrNull { item ->
-                abs((item.offset + item.size * 0.5f) - targetCenter)
-            }?.index ?: 0
-        }
-    }
-
-    // Pre-warm palette extraction for initial visible artists + live extract focused artist
-    val focusedThumb = artists.getOrNull(focusedIndex)?.thumbnailUrl?.resize(160, 160)
-    LaunchedEffect(artists) {
-        artists.take(4).forEach { artist ->
-            val url = artist.thumbnailUrl?.resize(160, 160) ?: return@forEach
-            if (!paletteCache.containsKey(url)) {
-                extractPaletteGlowColor(context, url)?.let { color ->
-                    paletteCache[url] = color
-                }
-            }
-        }
-    }
-    LaunchedEffect(focusedThumb) {
-        val url = focusedThumb ?: return@LaunchedEffect
-        if (!paletteCache.containsKey(url)) {
-            extractPaletteGlowColor(context, url)?.let { color ->
-                paletteCache[url] = color
-            }
-        }
-    }
-
-    val targetGlowColor = focusedThumb?.let { paletteCache[it] } ?: fallbackGlowColor
-    val animatedGlowColor by animateColorAsState(
-        targetValue = targetGlowColor,
-        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
-        label = "artist_ambient_glow_color",
-    )
+    val state = rememberCarouselState { artists.size }
+    val flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state)
 
     Column(
         modifier = Modifier
@@ -650,12 +573,11 @@ fun TopArtistsSection(
         SuggestionsSectionHeader(
             title = stringResource(R.string.trending_artists),
             subtitle = "Most played artists on YouTube Music",
-            accentColor = animatedGlowColor,
+            accentColor = MaterialTheme.colorScheme.secondary,
             trailing = {
                 Surface(
                     shape = CircleShape,
-                    color = animatedGlowColor.copy(alpha = if (isLightTheme) 0.16f else 0.22f),
-                    border = BorderStroke(1.dp, animatedGlowColor.copy(alpha = 0.32f)),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -665,284 +587,171 @@ fun TopArtistsSection(
                         Icon(
                             imageVector = Icons.Rounded.TrendingUp,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(13.dp),
                         )
                         Text(
                             text = "Top ${artists.size}",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                 }
             },
         )
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Ambient glow halo behind the focused spotlight card
-        Box(
+        HorizontalMultiBrowseCarousel(
+            state = state,
+            preferredItemWidth = 152.dp,
+            itemSpacing = 10.dp,
+            flingBehavior = flingBehavior,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    val info = listState.layoutInfo
-                    val focusedItem = info.visibleItemsInfo.firstOrNull { it.index == focusedIndex }
-                    val glowX = if (focusedItem != null) {
-                        (focusedItem.offset + focusedItem.size * 0.5f).coerceIn(size.width * 0.16f, size.width * 0.84f)
-                    } else {
-                        size.width * 0.22f
-                    }
-                    val glowY = size.height * 0.48f
-                    val glowRadius = size.height * 0.92f
-                    val peakAlpha = if (isLightTheme) 0.22f else 0.36f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0.0f to animatedGlowColor.copy(alpha = peakAlpha),
-                                0.48f to animatedGlowColor.copy(alpha = peakAlpha * 0.42f),
-                                1.0f to Color.Transparent,
-                            ),
-                            center = Offset(glowX, glowY),
-                            radius = glowRadius,
-                        ),
-                        radius = glowRadius,
-                        center = Offset(glowX, glowY),
-                    )
-                },
-        ) {
-            LazyRow(
-                state = listState,
-                flingBehavior = snapFlingBehavior,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                itemsIndexed(
-                    items = artists,
-                    key = { _, artist -> "${artist.rank}_${artist.artistId ?: artist.name}" },
-                ) { index, artist ->
-                    val isFocused = index == focusedIndex
-                    val cardGlow = artist.thumbnailUrl?.resize(160, 160)?.let { paletteCache[it] } ?: animatedGlowColor
-                    ArtistShowcaseCard(
-                        artist = artist,
-                        isFocused = isFocused,
-                        glowColor = cardGlow,
-                        isLightTheme = isLightTheme,
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(CarouselItemCornerRadius)),
+        ) { index ->
+            val artist = artists[index]
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val pressScale by animateFloatAsState(
+                targetValue = if (isPressed) 0.95f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "trending_artist_morph_scale",
+            )
+            val morphShape = scrollMorphCarouselShape(
+                info = carouselItemDrawInfo,
+                isArtist = true,
+                isActive = false,
+            )
+            val thumbUrl = artist.thumbnailUrl?.takeIf { it.isNotBlank() }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scale(pressScale)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
                         onClick = { onArtistClick(artist) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-private suspend fun extractPaletteGlowColor(
-    context: android.content.Context,
-    imageUrl: String,
-): Color? = runCatching {
-    val request = ImageRequest.Builder(context)
-        .data(imageUrl)
-        .size(Size(96, 96))
-        .allowHardware(false)
-        .build()
-    val result = context.imageLoader.execute(request)
-    val bitmap = result.image?.toBitmap() ?: return null
-    val palette = withContext(Dispatchers.Default) {
-        Palette.from(bitmap).maximumColorCount(12).generate()
-    }
-    val rgb = palette.vibrantSwatch?.rgb
-        ?: palette.lightVibrantSwatch?.rgb
-        ?: palette.dominantSwatch?.rgb
-        ?: palette.mutedSwatch?.rgb
-        ?: return null
-    Color(rgb)
-}.getOrNull()
-
-@Composable
-private fun ArtistShowcaseCard(
-    artist: SuggestionArtist,
-    isFocused: Boolean,
-    glowColor: Color,
-    isLightTheme: Boolean,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val focusProgress by animateFloatAsState(
-        targetValue = if (isFocused) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "artist_focus_progress",
-    )
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "artist_press_scale",
-    )
-
-    val ringBrush = when {
-        isFocused -> Brush.linearGradient(
-            listOf(
-                glowColor,
-                lerp(glowColor, Color.White, 0.35f),
-            )
-        )
-        artist.rank == 1 -> Brush.linearGradient(listOf(Color(0xFFFFD54F), Color(0xFFFF8F00)))
-        artist.rank == 2 -> Brush.linearGradient(listOf(Color(0xFFECEFF1), Color(0xFF90A4AE)))
-        artist.rank == 3 -> Brush.linearGradient(listOf(Color(0xFFFFCCBC), Color(0xFFD84315)))
-        else -> Brush.linearGradient(
-            listOf(
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.15f),
-            )
-        )
-    }
-
-    val baseSurface = MaterialTheme.colorScheme.surfaceContainerLow
-    val cardContainerColor = lerp(
-        baseSurface.copy(alpha = 0.88f),
-        lerp(baseSurface, glowColor, if (isLightTheme) 0.14f else 0.20f),
-        focusProgress,
-    )
-    val cardBorderColor = lerp(
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.22f),
-        glowColor.copy(alpha = 0.72f),
-        focusProgress,
-    )
-
-    val cardShape = RoundedCornerShape(26.dp)
-
-    Surface(
-        shape = cardShape,
-        color = cardContainerColor,
-        border = BorderStroke(
-            width = (1f + 0.6f * focusProgress).dp,
-            color = cardBorderColor,
-        ),
-        shadowElevation = (2f + 10f * focusProgress).dp,
-        modifier = Modifier
-            .width(132.dp)
-            .graphicsLayer {
-                val combinedScale = (0.95f + 0.08f * focusProgress) * pressScale
-                scaleX = combinedScale
-                scaleY = combinedScale
-                translationY = -4.dp.toPx() * focusProgress
-            }
-            .clip(cardShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick,
-            ),
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 13.dp),
-        ) {
-            Box(
-                contentAlignment = Alignment.BottomCenter,
-                modifier = Modifier.drawBehind {
-                    if (focusProgress > 0.01f) {
-                        val haloRadius = size.minDimension * 0.72f
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    glowColor.copy(alpha = (if (isLightTheme) 0.30f else 0.45f) * focusProgress),
-                                    Color.Transparent,
-                                ),
-                                radius = haloRadius,
-                            ),
-                            radius = haloRadius,
-                        )
-                    }
-                },
+                    ),
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = if (isFocused || artist.rank <= 3) 2.4.dp else 1.2.dp,
-                            brush = ringBrush,
-                            shape = CircleShape,
-                        )
-                        .padding(3.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .maskClip(morphShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
-                    if (!artist.thumbnailUrl.isNullOrBlank()) {
+                    if (thumbUrl != null) {
                         AsyncImage(
-                            model = artist.thumbnailUrl.resize(360, 360),
+                            model = thumbUrl.resize(544, 544),
                             contentDescription = artist.name,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val info = carouselItemDrawInfo
+                                    val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                                    val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                                    val zoom = 1.18f - (0.10f * expand)
+                                    val maskCenter = (info.maskRect.left + info.maskRect.right) * 0.5f
+                                    val boxCenter = size.width * 0.5f
+                                    val maxShift = ((zoom - 1f) * size.width * 0.45f).coerceAtLeast(0f)
+                                    scaleX = zoom
+                                    scaleY = zoom
+                                    translationX = ((maskCenter - boxCenter) * 0.35f).coerceIn(-maxShift, maxShift)
+                                },
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Rounded.Person,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+
+                    // Rank pill synced to card expansion so narrow peek strips stay clean
+                    Surface(
+                        shape = CircleShape,
+                        color = if (artist.rank <= 3) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            Color.Black.copy(alpha = 0.65f)
+                        },
+                        shadowElevation = 3.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 8.dp)
+                            .graphicsLayer {
+                                val info = carouselItemDrawInfo
+                                val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                                val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                                val progress = ((expand - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                                alpha = progress
+                                scaleX = 0.8f + 0.2f * progress
+                                scaleY = 0.8f + 0.2f * progress
+                            },
+                    ) {
+                        Text(
+                            text = "#${artist.rank}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.sp,
+                            ),
+                            color = if (artist.rank <= 3) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                Color.White
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
                 }
 
-                val badgeBg = when {
-                    isFocused -> glowColor
-                    artist.rank <= 3 -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.secondaryContainer
-                }
-                val badgeFg = when {
-                    isFocused -> if (glowColor.luminance() > 0.5f) Color.Black else Color.White
-                    artist.rank <= 3 -> MaterialTheme.colorScheme.onPrimary
-                    else -> MaterialTheme.colorScheme.onSecondaryContainer
-                }
+                Spacer(Modifier.height(8.dp))
 
-                Surface(
-                    shape = CircleShape,
-                    color = badgeBg,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier.offset(y = 6.dp),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .carouselCaption(carouselItemDrawInfo),
                 ) {
                     Text(
-                        text = "#${artist.rank}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                        ),
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+                        text = artist.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Artist",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-
-            Spacer(Modifier.height(13.dp))
-
-            Text(
-                text = artist.name,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = "Artist",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrendingAlbumsSection(
     albums: List<SuggestionAlbum>,
@@ -950,58 +759,13 @@ fun TrendingAlbumsSection(
 ) {
     if (albums.isEmpty()) return
 
-    val listState = rememberLazyListState()
-    val snapFlingBehavior = rememberSnapFlingBehavior(
-        lazyListState = listState,
-        snapPosition = SnapPosition.Start,
-    )
-    val scope = rememberCoroutineScope()
-
-    // Kinetic 3D tilt angle driven by real-time scroll velocity + bouncy spring return
-    var rawTiltDegrees by remember { mutableFloatStateOf(0f) }
-    var settleJob by remember { mutableStateOf<Job?>(null) }
-
-    val animatedTiltState = animateFloatAsState(
-        targetValue = rawTiltDegrees,
-        animationSpec = spring(
-            dampingRatio = if (rawTiltDegrees == 0f) Spring.DampingRatioMediumBouncy else Spring.DampingRatioNoBouncy,
-            stiffness = if (rawTiltDegrees == 0f) Spring.StiffnessMediumLow else Spring.StiffnessMedium,
-        ),
-        label = "album_kinetic_3d_tilt",
-    )
-
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (!listState.isScrollInProgress) {
-            settleJob?.cancel()
-            rawTiltDegrees = 0f
-        }
-    }
-
-    val kineticScrollConnection = remember(scope) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (abs(consumed.x) > 0.5f) {
-                    val velocityTilt = (consumed.x * 0.26f).coerceIn(-15f, 15f)
-                    rawTiltDegrees = (rawTiltDegrees * 0.55f + velocityTilt * 0.45f).coerceIn(-15f, 15f)
-                    settleJob?.cancel()
-                    settleJob = scope.launch {
-                        delay(80L)
-                        rawTiltDegrees = 0f
-                    }
-                }
-                return Offset.Zero
-            }
-        }
-    }
+    val state = rememberCarouselState { albums.size }
+    val flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(state)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 24.dp),
+            .padding(top = 26.dp),
     ) {
         SuggestionsSectionHeader(
             title = stringResource(R.string.trending_albums),
@@ -1009,221 +773,166 @@ fun TrendingAlbumsSection(
             accentColor = MaterialTheme.colorScheme.tertiary,
         )
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(14.dp))
 
-        Box(
+        HorizontalMultiBrowseCarousel(
+            state = state,
+            preferredItemWidth = 158.dp,
+            itemSpacing = 10.dp,
+            flingBehavior = flingBehavior,
+            contentPadding = PaddingValues(0.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .nestedScroll(kineticScrollConnection),
-        ) {
-            LazyRow(
-                state = listState,
-                flingBehavior = snapFlingBehavior,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                itemsIndexed(
-                    items = albums,
-                    key = { _, album -> "${album.rank}_${album.browseId}" },
-                ) { index, album ->
-                    AlbumShowcaseCard(
-                        album = album,
-                        index = index,
-                        listState = listState,
-                        tiltProvider = { animatedTiltState.value },
-                        onClick = { onAlbumClick(album) },
-                    )
-                }
-            }
-        }
-    }
-}
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(CarouselItemCornerRadius)),
+        ) { index ->
+            val album = albums[index]
+            val interactionSource = remember { MutableInteractionSource() }
+            val isPressed by interactionSource.collectIsPressedAsState()
+            val pressScale by animateFloatAsState(
+                targetValue = if (isPressed) 0.95f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "trending_album_morph_scale",
+            )
+            val morphShape = scrollMorphCarouselShape(
+                info = carouselItemDrawInfo,
+                isArtist = false,
+                isActive = false,
+            )
+            val thumbUrl = album.thumbnailUrl?.takeIf { it.isNotBlank() }
 
-@Composable
-private fun AlbumShowcaseCard(
-    album: SuggestionAlbum,
-    index: Int,
-    listState: LazyListState,
-    tiltProvider: () -> Float,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.95f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "albumCardScale",
-    )
-
-    val cardShape = RoundedCornerShape(22.dp)
-
-    Surface(
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f),
-        ),
-        shadowElevation = 4.dp,
-        modifier = Modifier
-            .width(156.dp)
-            .graphicsLayer {
-                cameraDistance = 14f * density
-                val kineticTilt = tiltProvider()
-                val info = listState.layoutInfo
-                val itemInfo = info.visibleItemsInfo.firstOrNull { it.index == index }
-                val positionalTilt = if (itemInfo != null && info.viewportSize.width > 0) {
-                    val viewportCenter = info.viewportSize.width * 0.5f
-                    val itemCenter = itemInfo.offset + itemInfo.size * 0.5f
-                    val norm = ((itemCenter - viewportCenter) / viewportCenter).coerceIn(-1f, 1f)
-                    -norm * 4.5f
-                } else {
-                    0f
-                }
-                val totalTilt = (kineticTilt + positionalTilt).coerceIn(-18f, 18f)
-                rotationY = totalTilt
-                val depthScale = (1f - (abs(totalTilt) * 0.0042f)) * pressScale
-                scaleX = depthScale
-                scaleY = depthScale
-            }
-            .clip(cardShape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick,
-            ),
-    ) {
-        Column(modifier = Modifier.padding(8.dp)) {
-            Box(
+            Column(
+                horizontalAlignment = Alignment.Start,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .scale(pressScale)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onAlbumClick(album) },
+                    ),
             ) {
-                if (!album.thumbnailUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = album.thumbnailUrl.resize(544, 544),
-                        contentDescription = album.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val tilt = tiltProvider()
-                                scaleX = 1.08f
-                                scaleY = 1.08f
-                                translationX = (-tilt * 0.65f).coerceIn(-10f, 10f)
-                            },
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .maskClip(morphShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    if (thumbUrl != null) {
+                        AsyncImage(
+                            model = thumbUrl.resize(544, 544),
+                            contentDescription = album.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val info = carouselItemDrawInfo
+                                    val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                                    val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                                    val zoom = 1.18f - (0.10f * expand)
+                                    val maskCenter = (info.maskRect.left + info.maskRect.right) * 0.5f
+                                    val boxCenter = size.width * 0.5f
+                                    val maxShift = ((zoom - 1f) * size.width * 0.45f).coerceAtLeast(0f)
+                                    scaleX = zoom
+                                    scaleY = zoom
+                                    translationX = ((maskCenter - boxCenter) * 0.35f).coerceIn(-maxShift, maxShift)
+                                },
+                        )
+                    } else {
                         Icon(
                             imageVector = Icons.Rounded.Album,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(38.dp),
                         )
                     }
-                }
 
-                // Dynamic kinetic specular highlight sweeping across the cover during 3D tilt
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val tilt = tiltProvider()
-                            alpha = (abs(tilt) / 14f).coerceIn(0f, 1f) * 0.32f
-                            translationX = tilt * 4.5f
-                        }
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.65f),
-                                    Color.Transparent,
-                                )
-                            )
-                        ),
-                )
-
-                // Subtle bottom scrim for crisp badge contrast
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(44.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))
-                            )
-                        ),
-                )
-
-                // Glass Rank Badge
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.62f),
-                    border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(7.dp),
-                ) {
-                    Text(
-                        text = "#${album.rank}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                        ),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
-
-                // Optional Year Pill
-                album.year?.let { releaseYear ->
+                    // Rank badge (fades in smoothly when expanded)
                     Surface(
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.58f),
+                        color = Color.Black.copy(alpha = 0.62f),
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.22f)),
                         modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(7.dp),
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .graphicsLayer {
+                                val info = carouselItemDrawInfo
+                                val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                                val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                                alpha = ((expand - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                            },
                     ) {
                         Text(
-                            text = releaseYear.toString(),
+                            text = "#${album.rank}",
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.ExtraBold,
                                 fontSize = 10.sp,
                             ),
-                            color = Color.White.copy(alpha = 0.92f),
+                            color = Color.White,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                         )
                     }
+
+                    album.year?.let { releaseYear ->
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.58f),
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp)
+                                .graphicsLayer {
+                                    val info = carouselItemDrawInfo
+                                    val range = (info.maxSize - info.minSize).coerceAtLeast(1f)
+                                    val expand = ((info.size - info.minSize) / range).coerceIn(0f, 1f)
+                                    alpha = ((expand - 0.50f) / 0.50f).coerceIn(0f, 1f)
+                                },
+                        ) {
+                            Text(
+                                text = releaseYear.toString(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp,
+                                ),
+                                color = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Column(
+                    horizontalAlignment = Alignment.Start,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .carouselCaption(carouselItemDrawInfo),
+                ) {
+                    Text(
+                        text = album.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = album.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = album.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = album.artist,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
-            )
         }
     }
 }
