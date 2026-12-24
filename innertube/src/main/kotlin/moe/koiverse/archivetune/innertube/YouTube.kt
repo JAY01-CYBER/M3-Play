@@ -818,6 +818,13 @@ object YouTube {
         innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
     }
 
+    suspend fun addToPlaylist(playlistId: String, videoIds: List<String>) = runCatching {
+        if (videoIds.isEmpty()) return@runCatching
+        videoIds.chunked(50).forEach { chunk ->
+            innerTube.addToPlaylist(WEB_REMIX, playlistId, chunk)
+        }
+    }
+
     suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String) = runCatching {
         innerTube.addPlaylistToPlaylist(WEB_REMIX, playlistId, addPlaylistId)
     }

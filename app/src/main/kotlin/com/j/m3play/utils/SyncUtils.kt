@@ -15,6 +15,9 @@
 
 package com.j.m3play.utils
 
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Job
+
 import com.j.m3play.constants.LastFMUseSendLikes
 import com.j.m3play.lastfm.LastFM
 
@@ -72,6 +75,8 @@ class SyncUtils @Inject constructor(
     
     private val syncMutex = Mutex()
     private val playlistSyncMutex = Mutex()
+    private val perPlaylistMutexes = ConcurrentHashMap<String, Mutex>()
+    private val playlistFetchSemaphore = Semaphore(4)
     private val dbWriteSemaphore = Semaphore(2)
     private val isSyncing = AtomicBoolean(false)
 
@@ -107,15 +112,14 @@ class SyncUtils @Inject constructor(
                 }
                 
                 supervisorScope {
-                    syncLikedSongs()
-                    syncLibrarySongs()
-
                     listOf(
+                        async { syncSavedPlaylists() },
+                        async { syncLikedSongs() },
+                        async { syncLibrarySongs() },
                         async { syncLikedAlbums() },
                         async { syncArtistsSubscriptions() },
                     ).awaitAll()
-                    
-                    syncSavedPlaylists()
+
                     syncAutoSyncPlaylists()
                 }
             }
@@ -453,39 +457,43 @@ class SyncUtils @Inject constructor(
                 .filter { it.browseId !in remoteLikedIds }
                 .forEach { database.update(it.copy(bookmarkedAt = null, lastUpdateTime = now)) }
 
+            val localByBrowseId = localPlaylists
+                .filter { !it.playlist.browseId.isNullOrBlank() }
+                .associateBy { it.playlist.browseId!!.removePrefix("VL") }
+
             val localPlaylistIdByBrowseId = HashMap<String, String>(remotePlaylists.size)
-            for (playlist in remotePlaylists) {
-                if (!isSyncStillEnabled(gen)) return@onSuccess
-                try {
-                    val existingPlaylist = database.playlistByBrowseId(playlist.id).firstOrNull()
-                    if (existingPlaylist == null) {
-                        val playlistEntity = PlaylistEntity(
-                            name = playlist.title,
-                            browseId = playlist.id,
-                            thumbnailUrl = playlist.thumbnail,
-                            isEditable = playlist.isEditable,
-                            bookmarkedAt = now,
-                            remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
-                            playEndpointParams = playlist.playEndpoint?.params,
-                            shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                            radioEndpointParams = playlist.radioEndpoint?.params
-                        )
-                        database.insert(playlistEntity)
-                        localPlaylistIdByBrowseId[playlist.id] = playlistEntity.id
-                        Timber.d("syncSavedPlaylists: Created new playlist ${playlist.title} (${playlist.id})")
-                    } else {
-                        val baseEntity = existingPlaylist.playlist
-                        val likedEntity = if (baseEntity.bookmarkedAt == null) {
-                            baseEntity.copy(bookmarkedAt = now, lastUpdateTime = now)
+            database.withTransaction {
+                for (playlist in remotePlaylists) {
+                    if (!isSyncStillEnabled(gen)) return@withTransaction
+                    try {
+                        val existingPlaylist = localByBrowseId[playlist.id.removePrefix("VL")]
+                        if (existingPlaylist == null) {
+                            val playlistEntity = PlaylistEntity(
+                                name = playlist.title,
+                                browseId = playlist.id,
+                                thumbnailUrl = playlist.thumbnail,
+                                isEditable = playlist.isEditable,
+                                bookmarkedAt = now,
+                                remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+                                playEndpointParams = playlist.playEndpoint?.params,
+                                shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                radioEndpointParams = playlist.radioEndpoint?.params
+                            )
+                            database.insert(playlistEntity)
+                            localPlaylistIdByBrowseId[playlist.id] = playlistEntity.id
                         } else {
-                            baseEntity
+                            val baseEntity = existingPlaylist.playlist
+                            val likedEntity = if (baseEntity.bookmarkedAt == null) {
+                                baseEntity.copy(bookmarkedAt = now, lastUpdateTime = now)
+                            } else {
+                                baseEntity
+                            }
+                            database.update(likedEntity, playlist)
+                            localPlaylistIdByBrowseId[playlist.id] = likedEntity.id
                         }
-                        database.update(likedEntity, playlist)
-                        localPlaylistIdByBrowseId[playlist.id] = likedEntity.id
-                        Timber.d("syncSavedPlaylists: Updated existing playlist ${playlist.title} (${playlist.id})")
+                    } catch (e: Exception) {
+                        Timber.e(e, "syncSavedPlaylists: Failed to upsert playlist ${playlist.title}")
                     }
-                } catch (e: Exception) {
-                    Timber.e(e, "syncSavedPlaylists: Failed to upsert playlist ${playlist.title}")
                 }
             }
 
@@ -495,16 +503,23 @@ class SyncUtils @Inject constructor(
                 Timber.w("syncSavedPlaylists: Selected playlists not found in remote library; skipping song sync (selected=${selectedIds.size}, remote=${remotePlaylists.size})")
             }
 
-            for (playlist in playlistsToSync) {
-                if (!isSyncStillEnabled(gen)) return@onSuccess
-                try {
-                    val playlistId = localPlaylistIdByBrowseId[playlist.id]
-                        ?: database.playlistByBrowseId(playlist.id).firstOrNull()?.playlist?.id
-                        ?: continue
-                    syncPlaylist(playlist.id, playlistId)
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to sync playlist ${playlist.title}")
-                }
+            coroutineScope {
+                playlistsToSync.map { playlist ->
+                    async {
+                        if (!isSyncStillEnabled(gen)) return@async
+                        playlistFetchSemaphore.withPermit {
+                            if (!isSyncStillEnabled(gen)) return@withPermit
+                            try {
+                                val playlistId = localPlaylistIdByBrowseId[playlist.id]
+                                    ?: database.playlistByBrowseId(playlist.id).firstOrNull()?.playlist?.id
+                                    ?: return@withPermit
+                                syncPlaylist(playlist.id, playlistId)
+                            } catch (e: Exception) {
+                                Timber.e(e, "Failed to sync playlist ${playlist.title}")
+                            }
+                        }
+                    }
+                }.awaitAll()
             }
         }.onFailure { e ->
             Timber.e(e, "syncSavedPlaylists: Failed to fetch playlists from YouTube")
@@ -535,7 +550,7 @@ class SyncUtils @Inject constructor(
             launch {
                 if (!isSyncStillEnabled(gen)) return@launch
                 try {
-                    dbWriteSemaphore.withPermit {
+                    playlistFetchSemaphore.withPermit {
                         if (!isSyncStillEnabled(gen)) return@withPermit
                         val browseId = playlist.playlist.browseId ?: run {
                             Timber.w("syncAutoSyncPlaylists: browseId is null for playlist ${playlist.playlist.name}")
@@ -550,17 +565,25 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    suspend fun syncPlaylistNow(browseId: String, playlistId: String) = playlistSyncMutex.withLock {
+    suspend fun syncPlaylistNow(browseId: String, playlistId: String) {
         syncPlaylist(browseId, playlistId)
     }
 
-    private suspend fun syncPlaylist(browseId: String, playlistId: String) = coroutineScope {
+    private suspend fun syncPlaylist(browseId: String, playlistId: String) {
+        val playlistLock = perPlaylistMutexes.computeIfAbsent(playlistId) { Mutex() }
+        playlistLock.withLock {
+            syncPlaylistLocked(browseId, playlistId)
+        }
+    }
+
+    private suspend fun syncPlaylistLocked(browseId: String, playlistId: String) = coroutineScope {
         if (!isYtmSyncEnabled()) {
             Timber.w("syncPlaylist: Skipping - sync disabled")
             return@coroutineScope
         }
         val gen = syncGeneration.get()
         if (!isSyncStillEnabled(gen)) return@coroutineScope
+        PlaylistSyncCoordinator.awaitPendingSync(browseId)
         Timber.d("syncPlaylist: Starting sync for browseId=$browseId, playlistId=$playlistId")
         
         YouTube.playlist(browseId).completed().onSuccess { page ->
@@ -596,14 +619,21 @@ class SyncUtils @Inject constructor(
             Timber.d("syncPlaylist: Updating local playlist (remote: ${remoteIds.size}, local: ${localIds.size})")
 
             try {
+                val existingSongIds = remoteIds
+                    .distinct()
+                    .chunked(400)
+                    .flatMap { chunk -> database.getSongsByIds(chunk).map { it.song.id } }
+                    .toHashSet()
+
                 database.withTransaction {
                     if (!isSyncStillEnabled(gen)) return@withTransaction
                     database.clearPlaylist(playlistId)
                     songs.forEachIndexed { idx, song ->
                         if (!isSyncStillEnabled(gen)) return@withTransaction
                         if (song.id == null) return@forEachIndexed
-                        if (database.song(song.id).firstOrNull() == null) {
+                        if (song.id !in existingSongIds) {
                             database.insert(song)
+                            existingSongIds.add(song.id)
                         }
                         database.insert(
                             PlaylistSongMap(
@@ -628,3 +658,28 @@ class SyncUtils @Inject constructor(
 internal fun likedSongTimestamp(baseTimestamp: LocalDateTime, index: Int): LocalDateTime {
     return baseTimestamp.minusSeconds(index.toLong())
 }
+
+internal object PlaylistSyncCoordinator {
+    private val pendingJobs = ConcurrentHashMap<String, MutableList<Job>>()
+
+    fun registerPendingJob(browseId: String, job: Job) {
+        val key = browseId.removePrefix("VL")
+        val list = pendingJobs.computeIfAbsent(key) { mutableListOf() }
+        synchronized(list) { list.add(job) }
+        job.invokeOnCompletion {
+            synchronized(list) {
+                list.remove(job)
+                if (list.isEmpty()) pendingJobs.remove(key, list)
+            }
+        }
+    }
+
+    suspend fun awaitPendingSync(browseId: String) {
+        val key = browseId.removePrefix("VL")
+        val jobs = pendingJobs[key]?.let { list ->
+            synchronized(list) { list.toList() }
+        }.orEmpty()
+        jobs.forEach { it.join() }
+    }
+}
+

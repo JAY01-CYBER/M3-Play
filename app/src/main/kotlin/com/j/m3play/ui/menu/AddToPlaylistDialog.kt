@@ -15,6 +15,14 @@
 
 package com.j.m3play.ui.menu
 
+import com.j.m3play.utils.PlaylistSyncCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
 import com.j.m3play.ui.component.ExpressiveBottomSheet
 
 import androidx.compose.animation.animateColorAsState
@@ -80,6 +88,41 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
+private val playlistRemoteSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private fun enqueueRemotePlaylistAdd(
+    browseId: String,
+    songIds: List<String>,
+) {
+    if (songIds.isEmpty()) return
+    val job = playlistRemoteSyncScope.launch {
+        songIds.chunked(40).forEach { chunk ->
+            var chunkSynced = false
+            for (attempt in 0 until 2) {
+                if (YouTube.addToPlaylist(browseId, chunk).isSuccess) {
+                    chunkSynced = true
+                    break
+                }
+                if (attempt == 0) delay(250)
+            }
+            if (!chunkSynced && chunk.size > 1) {
+                val sem = Semaphore(4)
+                chunk.map { songId ->
+                    async {
+                        sem.withPermit {
+                            for (attempt in 0 until 2) {
+                                if (YouTube.addToPlaylist(browseId, songId).isSuccess) break
+                                if (attempt == 0) delay(250)
+                            }
+                        }
+                    }
+                }.awaitAll()
+            }
+        }
+    }
+    PlaylistSyncCoordinator.registerPendingJob(browseId, job)
+}
+
 internal fun playlistsForAddToPlaylist(playlists: List<Playlist>): List<Playlist> =
     playlists.filter { it.playlist.isEditable || it.playlist.browseId != null }
 
@@ -107,35 +150,19 @@ fun AddToPlaylistDialog(
     val (selectedPlaylistIds, setSelectedPlaylistIds) = remember { mutableStateOf(emptySet<String>()) }
     var isAddingToPlaylist by remember { mutableStateOf(false) }
 
-    suspend fun addSongsToPlaylistSafely(
+    fun addSongsToPlaylistSafely(
         playlist: Playlist,
         requestedSongIds: List<String>,
     ): Int {
         if (requestedSongIds.isEmpty()) return 0
 
+        // Optimistic local insert first for instant UI feedback
+        database.addSongToPlaylist(playlist, requestedSongIds)
+
         val browseId = playlist.playlist.browseId
         if (isLoggedIn && browseId != null) {
-            val acceptedSongIds = mutableListOf<String>()
-            requestedSongIds.forEach { songId ->
-                var wasAdded = false
-                for (attempt in 0 until 3) {
-                    if (YouTube.addToPlaylist(browseId, songId).isSuccess) {
-                        wasAdded = true
-                        break
-                    }
-                    if (attempt < 2) delay(250)
-                }
-                if (wasAdded) {
-                    acceptedSongIds += songId
-                }
-            }
-            if (acceptedSongIds.isNotEmpty()) {
-                database.addSongToPlaylist(playlist, acceptedSongIds)
-            }
-            return acceptedSongIds.size
+            enqueueRemotePlaylistAdd(browseId, requestedSongIds)
         }
-
-        database.addSongToPlaylist(playlist, requestedSongIds)
         return requestedSongIds.size
     }
 
@@ -425,12 +452,16 @@ fun AddToPlaylistDialog(
             buttons = {
                 TextButton(
                     onClick = {
-                        coroutineScope.launch(Dispatchers.IO) {
+                        val targetPlaylists = playlistsWithDuplicates
+                        val targetDups = duplicateSongsMap
+                        val targetSongs = songIds.orEmpty()
+                        val onCompleteCallback = onAddComplete
+                        playlistRemoteSyncScope.launch {
                             var totalAdded = 0
                             val names = mutableListOf<String>()
-                            playlistsWithDuplicates.forEach { playlist ->
-                                val duplicatesForThisPlaylist = duplicateSongsMap[playlist.id] ?: emptyList()
-                                val songsToAdd = songIds!!.filter { it !in duplicatesForThisPlaylist }
+                            targetPlaylists.forEach { playlist ->
+                                val duplicatesForThisPlaylist = targetDups[playlist.id] ?: emptyList()
+                                val songsToAdd = targetSongs.filter { it !in duplicatesForThisPlaylist }
                                 val addedCount = addSongsToPlaylistSafely(playlist, songsToAdd)
                                 if (addedCount > 0) {
                                     totalAdded += addedCount
@@ -439,7 +470,7 @@ fun AddToPlaylistDialog(
                             }
                             if (totalAdded > 0) {
                                 withContext(Dispatchers.Main) {
-                                    onAddComplete?.invoke(totalAdded, names)
+                                    onCompleteCallback?.invoke(totalAdded, names)
                                 }
                             }
                         }
@@ -452,11 +483,14 @@ fun AddToPlaylistDialog(
 
                 TextButton(
                     onClick = {
-                        coroutineScope.launch(Dispatchers.IO) {
+                        val targetPlaylists = playlistsWithDuplicates
+                        val targetSongs = songIds.orEmpty()
+                        val onCompleteCallback = onAddComplete
+                        playlistRemoteSyncScope.launch {
                             var totalAdded = 0
                             val names = mutableListOf<String>()
-                            playlistsWithDuplicates.forEach { playlist ->
-                                val addedCount = addSongsToPlaylistSafely(playlist, songIds!!)
+                            targetPlaylists.forEach { playlist ->
+                                val addedCount = addSongsToPlaylistSafely(playlist, targetSongs)
                                 if (addedCount > 0) {
                                     totalAdded += addedCount
                                     names += playlist.playlist.name
@@ -464,7 +498,7 @@ fun AddToPlaylistDialog(
                             }
                             if (totalAdded > 0) {
                                 withContext(Dispatchers.Main) {
-                                    onAddComplete?.invoke(totalAdded, names)
+                                    onCompleteCallback?.invoke(totalAdded, names)
                                 }
                             }
                         }
