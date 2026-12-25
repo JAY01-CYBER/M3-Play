@@ -779,7 +779,7 @@ private fun UpdateDetailsView(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
+                    IconButton(onClick = onNavigateBack, onLongClick = onNavigateBack) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                     }
                 },
