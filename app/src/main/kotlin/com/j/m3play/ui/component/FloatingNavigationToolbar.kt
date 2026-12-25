@@ -217,7 +217,7 @@ fun FloatingNavigationToolbar(
                 targetValue = when {
                     fabMenuExpanded -> MaterialTheme.colorScheme.primary
                     pureBlack -> Color(0xFF16161A)
-                    else -> MaterialTheme.colorScheme.tertiaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 },
                 animationSpec = tween(durationMillis = 220),
                 label = "expressive_fab_container",
@@ -226,7 +226,7 @@ fun FloatingNavigationToolbar(
                 targetValue = when {
                     fabMenuExpanded -> MaterialTheme.colorScheme.onPrimary
                     pureBlack -> Color.White
-                    else -> MaterialTheme.colorScheme.onTertiaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
                 },
                 animationSpec = tween(durationMillis = 220),
                 label = "expressive_fab_content",
@@ -434,7 +434,7 @@ private fun ExpressiveNavigationPillItem(
     val containerColor by animateColorAsState(
         targetValue = when {
             selected && pureBlack -> accentColor.copy(alpha = 0.22f)
-            selected -> MaterialTheme.colorScheme.secondaryContainer
+            selected -> MaterialTheme.colorScheme.primaryContainer
             else -> Color.Transparent
         },
         animationSpec = spring(
@@ -447,7 +447,7 @@ private fun ExpressiveNavigationPillItem(
     val contentColor by animateColorAsState(
         targetValue = when {
             selected && pureBlack -> Color.White
-            selected -> MaterialTheme.colorScheme.onSecondaryContainer
+            selected -> MaterialTheme.colorScheme.onPrimaryContainer
             pureBlack -> Color.White.copy(alpha = 0.72f)
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },

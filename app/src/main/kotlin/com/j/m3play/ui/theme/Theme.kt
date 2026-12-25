@@ -442,66 +442,89 @@ private fun ColorScheme.withExpressiveSurfaceTint(
         return this
     }
 
-    val boost = when (paletteStyle) {
+    val primaryHct = Hct.fromInt(primary.toArgb())
+    if (primaryHct.chroma < 8.0) return this
+
+    val hue = primaryHct.hue
+    val styleBoost = when (paletteStyle) {
         ThemePaletteStyle.VIBRANT,
         ThemePaletteStyle.EXPRESSIVE,
         ThemePaletteStyle.FIDELITY,
-        ThemePaletteStyle.CONTENT -> 1.15f
+        ThemePaletteStyle.CONTENT -> 1.12
         ThemePaletteStyle.RAINBOW,
-        ThemePaletteStyle.FRUIT_SALAD -> 1.10f
-        else -> 1.0f
+        ThemePaletteStyle.FRUIT_SALAD -> 1.05
+        else -> 1.0
     }
+    val chromaScale = ((primaryHct.chroma / 48.0).coerceIn(0.45, 1.15)) * styleBoost
     val keepMultiHueAccents =
         paletteStyle == ThemePaletteStyle.RAINBOW || paletteStyle == ThemePaletteStyle.FRUIT_SALAD
 
-    val tint = primaryContainer
-    val harmonizedSecondaryContainer =
-        if (keepMultiHueAccents) secondaryContainer else lerp(secondaryContainer, primaryContainer, 0.72f)
-    val harmonizedOnSecondaryContainer =
-        if (keepMultiHueAccents) onSecondaryContainer else lerp(onSecondaryContainer, onPrimaryContainer, 0.72f)
-    val harmonizedTertiaryContainer =
-        if (keepMultiHueAccents) tertiaryContainer else lerp(tertiaryContainer, primaryContainer, 0.50f)
-    val harmonizedOnTertiaryContainer =
-        if (keepMultiHueAccents) onTertiaryContainer else lerp(onTertiaryContainer, onPrimaryContainer, 0.50f)
+    fun hctColor(chroma: Double, tone: Double, customHue: Double = hue): Color =
+        Hct.from(customHue, (chroma * chromaScale).coerceAtLeast(0.0), tone).toInt().toComposeColor()
 
     return if (darkTheme) {
-        val deepBg = lerp(Color(0xFF04060B), tint, (0.28f * boost).coerceAtMost(0.36f))
+        val bg = hctColor(chroma = 24.0, tone = 6.0)
+        val pContainer = hctColor(chroma = 44.0, tone = 30.0)
+        val onPContainer = hctColor(chroma = 14.0, tone = 95.0)
+        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 34.0, tone = 25.0)
+        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 14.0, tone = 93.0)
+        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 30.0, tone = 22.0)
+        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 14.0, tone = 92.0)
+
         copy(
-            background = deepBg,
-            surface = deepBg,
-            surfaceDim = lerp(Color(0xFF030509), tint, (0.22f * boost).coerceAtMost(0.30f)),
-            surfaceBright = lerp(Color(0xFF1A2030), tint, (0.58f * boost).coerceAtMost(0.68f)),
-            surfaceContainerLowest = lerp(Color(0xFF030509), tint, (0.18f * boost).coerceAtMost(0.24f)),
-            surfaceContainerLow = lerp(Color(0xFF070B14), tint, (0.36f * boost).coerceAtMost(0.45f)),
-            surfaceContainer = lerp(Color(0xFF0B101D), tint, (0.45f * boost).coerceAtMost(0.55f)),
-            surfaceContainerHigh = lerp(Color(0xFF101626), tint, (0.54f * boost).coerceAtMost(0.64f)),
-            surfaceContainerHighest = lerp(Color(0xFF161F33), tint, (0.62f * boost).coerceAtMost(0.72f)),
-            surfaceVariant = lerp(Color(0xFF101626), tint, (0.48f * boost).coerceAtMost(0.58f)),
-            onSurface = lerp(onSurface, Color.White, 0.35f),
-            onBackground = lerp(onBackground, Color.White, 0.35f),
-            onSurfaceVariant = lerp(onSurfaceVariant, primary, 0.24f),
-            outlineVariant = lerp(outlineVariant, primary, 0.32f),
-            secondaryContainer = harmonizedSecondaryContainer,
-            onSecondaryContainer = harmonizedOnSecondaryContainer,
-            tertiaryContainer = harmonizedTertiaryContainer,
-            onTertiaryContainer = harmonizedOnTertiaryContainer,
+            background = bg,
+            surface = bg,
+            surfaceDim = hctColor(chroma = 22.0, tone = 4.5),
+            surfaceBright = hctColor(chroma = 32.0, tone = 26.0),
+            surfaceContainerLowest = hctColor(chroma = 22.0, tone = 4.5),
+            surfaceContainerLow = hctColor(chroma = 26.0, tone = 10.0),
+            surfaceContainer = hctColor(chroma = 28.0, tone = 14.0),
+            surfaceContainerHigh = hctColor(chroma = 30.0, tone = 18.5),
+            surfaceContainerHighest = hctColor(chroma = 32.0, tone = 23.5),
+            surfaceVariant = hctColor(chroma = 28.0, tone = 18.0),
+            onBackground = hctColor(chroma = 8.0, tone = 95.0),
+            onSurface = hctColor(chroma = 8.0, tone = 95.0),
+            onSurfaceVariant = hctColor(chroma = 18.0, tone = 78.0),
+            outline = hctColor(chroma = 22.0, tone = 54.0),
+            outlineVariant = hctColor(chroma = 24.0, tone = 30.0),
+            primaryContainer = pContainer,
+            onPrimaryContainer = onPContainer,
+            secondaryContainer = sContainer,
+            onSecondaryContainer = onSContainer,
+            tertiaryContainer = tContainer,
+            onTertiaryContainer = onTContainer,
         )
     } else {
-        val airyBg = lerp(surface, tint, (0.24f * boost).coerceAtMost(0.34f))
+        val bg = hctColor(chroma = 12.0, tone = 96.5)
+        val pContainer = hctColor(chroma = 38.0, tone = 86.0)
+        val onPContainer = hctColor(chroma = 24.0, tone = 14.0)
+        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 30.0, tone = 88.0)
+        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 20.0, tone = 16.0)
+        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 26.0, tone = 90.0)
+        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 20.0, tone = 18.0)
+
         copy(
-            background = airyBg,
-            surface = airyBg,
-            surfaceContainerLowest = lerp(surfaceContainerLowest, tint, (0.12f * boost).coerceAtMost(0.18f)),
-            surfaceContainerLow = lerp(surfaceContainerLow, tint, (0.28f * boost).coerceAtMost(0.38f)),
-            surfaceContainer = lerp(surfaceContainer, tint, (0.42f * boost).coerceAtMost(0.52f)),
-            surfaceContainerHigh = lerp(surfaceContainerHigh, tint, (0.54f * boost).coerceAtMost(0.64f)),
-            surfaceContainerHighest = lerp(surfaceContainerHighest, tint, (0.64f * boost).coerceAtMost(0.74f)),
-            surfaceVariant = lerp(surfaceVariant, tint, (0.44f * boost).coerceAtMost(0.54f)),
-            outlineVariant = lerp(outlineVariant, primary, 0.22f),
-            secondaryContainer = harmonizedSecondaryContainer,
-            onSecondaryContainer = harmonizedOnSecondaryContainer,
-            tertiaryContainer = harmonizedTertiaryContainer,
-            onTertiaryContainer = harmonizedOnTertiaryContainer,
+            background = bg,
+            surface = bg,
+            surfaceDim = hctColor(chroma = 18.0, tone = 87.0),
+            surfaceBright = hctColor(chroma = 8.0, tone = 98.5),
+            surfaceContainerLowest = hctColor(chroma = 6.0, tone = 99.0),
+            surfaceContainerLow = hctColor(chroma = 15.0, tone = 94.0),
+            surfaceContainer = hctColor(chroma = 19.0, tone = 91.0),
+            surfaceContainerHigh = hctColor(chroma = 23.0, tone = 87.5),
+            surfaceContainerHighest = hctColor(chroma = 27.0, tone = 84.0),
+            surfaceVariant = hctColor(chroma = 21.0, tone = 89.0),
+            onBackground = hctColor(chroma = 14.0, tone = 12.0),
+            onSurface = hctColor(chroma = 14.0, tone = 12.0),
+            onSurfaceVariant = hctColor(chroma = 18.0, tone = 32.0),
+            outline = hctColor(chroma = 18.0, tone = 48.0),
+            outlineVariant = hctColor(chroma = 18.0, tone = 76.0),
+            primaryContainer = pContainer,
+            onPrimaryContainer = onPContainer,
+            secondaryContainer = sContainer,
+            onSecondaryContainer = onSContainer,
+            tertiaryContainer = tContainer,
+            onTertiaryContainer = onTContainer,
         )
     }
 }
