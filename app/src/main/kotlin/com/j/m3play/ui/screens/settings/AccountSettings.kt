@@ -1,5 +1,33 @@
 package com.j.m3play.ui.screens.settings
 
+import kotlinx.coroutines.launch
+
+import kotlinx.coroutines.Dispatchers
+
+import com.j.m3play.ui.component.TextFieldDialog
+
+import com.j.m3play.ui.component.InfoLabel
+
+import com.j.m3play.ui.component.DefaultDialog
+
+import com.j.m3play.LocalDatabase
+
+import androidx.compose.ui.text.input.TextFieldValue
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.material3.TextButton
+
+import androidx.compose.material3.Checkbox
+
+import android.widget.Toast
+
+import android.content.Context
+
+import android.content.ClipboardManager
+
+import android.content.ClipData
+
 import androidx.compose.material3.MaterialShapes
 import com.j.m3play.ui.utils.toPolygonShape
 
@@ -109,7 +137,180 @@ fun AccountSettings(
     var showTokenEditor by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
 
+    val database = LocalDatabase.current
+    val coroutineScope = rememberCoroutineScope()
     val hasUpdate = BuildConfig.UPDATER_AVAILABLE && Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
+
+    if (showTokenEditor) {
+        val formattedToken = remember(
+            innerTubeCookie,
+            visitorData,
+            dataSyncId,
+            poToken,
+            accountNamePref,
+            accountEmail,
+            accountChannelHandle
+        ) {
+            """
+            ***INNERTUBE COOKIE*** =$innerTubeCookie
+            ***VISITOR DATA*** =$visitorData
+            ***DATASYNC ID*** =$dataSyncId
+            ***PO TOKEN*** =$poToken
+            ***ACCOUNT NAME*** =$accountNamePref
+            ***ACCOUNT EMAIL*** =$accountEmail
+            ***ACCOUNT CHANNEL HANDLE*** =$accountChannelHandle
+            """.trimIndent()
+        }
+
+        TextFieldDialog(
+            initialTextFieldValue = TextFieldValue(formattedToken),
+            singleLine = false,
+            maxLines = 20,
+            autoFocus = false,
+            isInputValid = { input ->
+                val trimmed = input.trim()
+                trimmed.isNotEmpty() && (
+                    trimmed.contains("***INNERTUBE COOKIE***") ||
+                        "SAPISID" in parseCookieString(trimmed)
+                    )
+            },
+            onDone = { data ->
+                var parsedCookie: String? = null
+                val lines = data.lines()
+                val hasMarkers = lines.any { it.trimStart().startsWith("***") }
+                if (hasMarkers) {
+                    lines.forEach { line ->
+                        when {
+                            line.startsWith("***INNERTUBE COOKIE*** =") -> {
+                                parsedCookie = line.substringAfter("***INNERTUBE COOKIE*** =").trim()
+                                onInnerTubeCookieChange(parsedCookie.orEmpty())
+                            }
+                            line.startsWith("***VISITOR DATA*** =") -> {
+                                onVisitorDataChange(line.substringAfter("***VISITOR DATA*** =").trim())
+                            }
+                            line.startsWith("***DATASYNC ID*** =") -> {
+                                onDataSyncIdChange(line.substringAfter("***DATASYNC ID*** =").trim())
+                            }
+                            line.startsWith("***PO TOKEN*** =") -> {
+                                onPoTokenChange(line.substringAfter("***PO TOKEN*** =").trim())
+                            }
+                            line.startsWith("***ACCOUNT NAME*** =") -> {
+                                onAccountNameChange(line.substringAfter("***ACCOUNT NAME*** =").trim())
+                            }
+                            line.startsWith("***ACCOUNT EMAIL*** =") -> {
+                                onAccountEmailChange(line.substringAfter("***ACCOUNT EMAIL*** =").trim())
+                            }
+                            line.startsWith("***ACCOUNT CHANNEL HANDLE*** =") -> {
+                                onAccountChannelHandleChange(line.substringAfter("***ACCOUNT CHANNEL HANDLE*** =").trim())
+                            }
+                        }
+                    }
+                } else {
+                    parsedCookie = data.trim()
+                    onInnerTubeCookieChange(parsedCookie.orEmpty())
+                }
+                val newCookie = parsedCookie
+                if (!newCookie.isNullOrBlank()) {
+                    runCatching { YouTube.cookie = newCookie }
+                }
+                showToken = false
+            },
+            onDismiss = {
+                showTokenEditor = false
+                showToken = false
+            },
+            extraContent = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("M3Play Token", formattedToken))
+                            Toast.makeText(context, R.string.token_copied, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.token_shown),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    InfoLabel(text = "Keep this token private. Do not share it with anyone.")
+                }
+            }
+        )
+    }
+
+    if (showPlaylistDialog) {
+        val allPlaylists by database.playlistsByNameAsc().collectAsState(initial = emptyList())
+        val syncablePlaylists = remember(allPlaylists) {
+            allPlaylists.filter { it.playlist.browseId != null }
+        }
+
+        DefaultDialog(
+            onDismiss = { showPlaylistDialog = false },
+            title = { Text(stringResource(R.string.select_playlist_to_sync)) },
+            contentScrollable = true,
+            buttons = {
+                TextButton(onClick = { showPlaylistDialog = false }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            }
+        ) {
+            if (syncablePlaylists.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.not_logged_in).takeIf { !isLoggedIn } ?: "No YouTube playlists synced yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    syncablePlaylists.forEach { playlist ->
+                        val checked = playlist.playlist.isAutoSync
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        database.query {
+                                            update(playlist.playlist.copy(isAutoSync = !checked))
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { newVal ->
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        database.query {
+                                            update(playlist.playlist.copy(isAutoSync = newVal))
+                                        }
+                                    }
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = playlist.playlist.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier

@@ -154,3 +154,9 @@
 -keep class com.j.m3play.cast.** { *; }
 -keep class com.google.android.gms.cast.** { *; }
 -keep class androidx.mediarouter.** { *; }
+
+# Preserve WebView @JavascriptInterface callbacks in R8 release builds
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

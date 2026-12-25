@@ -264,8 +264,8 @@ fun AccountSettingsDialog(
                     .fillMaxWidth()
                     .padding(top = 72.dp, start = 16.dp, end = 16.dp),
                 shape = dialogShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 6.dp,
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
                 shadowElevation = 12.dp
             ) {
                 AccountSettings(
