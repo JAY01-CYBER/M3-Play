@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import dev.chrisbanes.haze.HazePerformanceMode
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -383,11 +385,13 @@ fun CachePlaylistScreen(
                     modifier = Modifier.hazeBlur(
                         input = HazeInput.Backdrop(hazeState),
                         style = HazeBlurStyle.Material3(containerColor = animatedExtractedColor.copy(alpha = 0.52f)) {
-                            blurRadius(48.dp)
-                            noiseFactor(0.16f)
+                            blurRadius(16.dp)
+                            noiseFactor(0f)
                             colorEffects(listOf(HazeColorEffect.tint(animatedExtractedColor.copy(alpha = 0.48f))))
                         }
-                    ).fillMaxWidth(),
+                    ,
+                            performanceMode = HazePerformanceMode.Performance
+                        ).fillMaxWidth(),
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),
                     title = {
                         if (selection) {

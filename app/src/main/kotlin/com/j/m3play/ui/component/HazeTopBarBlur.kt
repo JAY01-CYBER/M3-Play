@@ -52,10 +52,11 @@ fun Modifier.hazeTopBarGlass(
     val blurActive = LocalBlurEnabled.current && hazeState != null
     return if (blurActive && hazeState != null) {
         val baseStyle = HazeMaterials.thin(containerColor = containerColor)
-        val hazeStyle = remember(containerColor, blurRadius) {
+        val effectiveRadius = blurRadius.coerceAtMost(16.dp)
+        val hazeStyle = remember(containerColor, effectiveRadius) {
             baseStyle.then {
-                blurRadius(blurRadius)
-                noiseFactor(0.025f)
+                blurRadius(effectiveRadius)
+                noiseFactor(0f)
             }
         }
         this.hazeBlur(
@@ -64,7 +65,7 @@ fun Modifier.hazeTopBarGlass(
                 selection = HazeSourceSelection.Behind,
             ),
             style = hazeStyle,
-            performanceMode = HazePerformanceMode.Default,
+            performanceMode = HazePerformanceMode.Performance,
         )
     } else {
         this.background(containerColor.copy(alpha = 0.94f))

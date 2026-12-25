@@ -4,6 +4,12 @@
  */
 package com.j.m3play.ui.component
 
+import dev.chrisbanes.haze.HazePerformanceMode
+
+import com.j.m3play.ui.theme.LocalBlurEnabled
+
+import androidx.compose.foundation.background
+
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -83,25 +89,35 @@ fun Modifier.drawInteractiveGlass(
     shape: Shape,
     interaction: InteractiveHighlight?
 ): Modifier = composed {
+    val blurEnabled = LocalBlurEnabled.current
+    if (!blurEnabled) {
+        val fallbackColor = if (isDark) Color(0xFF1A1B20).copy(alpha = 0.88f) else Color(0xFFF6F7FA).copy(alpha = 0.92f)
+        return@composed this
+            .clip(shape)
+            .background(fallbackColor, shape)
+            .border(0.5.dp, Color.White.copy(alpha = if (isDark) 0.16f else 0.55f), shape)
+            .then(interaction?.modifier ?: Modifier)
+            .then(interaction?.gestureModifier ?: Modifier)
+    }
     this.drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             val l = (luminanceAnimation * 2f - 1f).let { sign(it) * it * it }
             val press = interaction?.pressProgress ?: 0f
-            
-            // EXACT SIMP MUSIC FORMULA
+
             vibrancy()
-            colorControls(brightness = 0.05f, contrast = 1f, saturation = 1.5f)
-            
+
             val blurRadius = if (l > 0f) {
-                androidx.compose.ui.util.lerp(8f.dp.toPx(), 16f.dp.toPx(), l)
+                androidx.compose.ui.util.lerp(6f.dp.toPx(), 12f.dp.toPx(), l)
             } else {
-                androidx.compose.ui.util.lerp(8f.dp.toPx(), 2f.dp.toPx(), -l)
+                androidx.compose.ui.util.lerp(6f.dp.toPx(), 3f.dp.toPx(), -l)
             }
             blur(blurRadius + 2f.dp.toPx() * press)
-            
-            lens(size.minDimension / 4f + 2f.dp.toPx() * press, size.minDimension / 2f, false)
+
+            if (press > 0.01f) {
+                lens(size.minDimension / 4f + 2f.dp.toPx() * press, size.minDimension / 2f, false)
+            }
         },
         layerBlock = {
             if (interaction != null) {
@@ -181,13 +197,22 @@ fun Modifier.liquidGlass(
     shape: Shape,
     isInteractive: Boolean = true
 ): Modifier = composed {
+    val blurEnabled = LocalBlurEnabled.current
     val animationScope = rememberCoroutineScope()
     val interactiveHighlight = remember(animationScope) { InteractiveHighlight(animationScope) }
+    if (!blurEnabled) {
+        return@composed this
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.42f), shape)
+            .border(0.7.dp, Color.White.copy(alpha = 0.28f), shape)
+            .then(if (isInteractive) interactiveHighlight.modifier else Modifier)
+            .then(if (isInteractive) interactiveHighlight.gestureModifier else Modifier)
+    }
     val hazeStyle = remember {
         HazeBlurStyle {
-            blurRadius(26.dp)
-            noiseFactor(0.10f)
-            backgroundColor(Color.Black.copy(alpha = 0.16f))
+            blurRadius(16.dp)
+            noiseFactor(0f)
+            backgroundColor(Color.Black.copy(alpha = 0.20f))
             colorEffects(
                 listOf(
                     HazeColorEffect.tint(Color.White.copy(alpha = 0.14f))
@@ -203,7 +228,8 @@ fun Modifier.liquidGlass(
                 state = hazeState,
                 selection = HazeSourceSelection.Behind
             ),
-            style = hazeStyle
+            style = hazeStyle,
+            performanceMode = HazePerformanceMode.Performance
         )
         .border(0.7.dp, Color.White.copy(alpha = 0.34f), shape)
         .then(if (isInteractive) interactiveHighlight.modifier else Modifier)

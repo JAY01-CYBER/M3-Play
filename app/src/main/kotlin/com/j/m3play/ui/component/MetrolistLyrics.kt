@@ -121,7 +121,7 @@ fun MetrolistLyrics(
         var lastUpdateTime = System.currentTimeMillis()
         
         while (isActive) {
-            delay(16)
+            delay(if (player.isPlaying) 33L else 200L)
             val sliderPos = sliderPositionProvider()
             if (sliderPos != null) {
                 currentPositionMs = sliderPos

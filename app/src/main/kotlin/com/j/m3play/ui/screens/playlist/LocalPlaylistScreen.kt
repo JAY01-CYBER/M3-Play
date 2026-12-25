@@ -5,6 +5,8 @@
 
 package com.j.m3play.ui.screens.playlist
 
+import dev.chrisbanes.haze.HazePerformanceMode
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.j.m3play.utils.PlaylistExporter
@@ -892,8 +894,8 @@ fun LocalPlaylistScreen(
                             style = HazeBlurStyle.Material3(
                                 containerColor = animatedExtractedColor.copy(alpha = 0.52f)
                             ) {
-                                blurRadius(48.dp)
-                                noiseFactor(0.16f)
+                                blurRadius(16.dp)
+                                noiseFactor(0f)
                                 colorEffects(
                                     listOf(
                                         HazeColorEffect.tint(
@@ -902,6 +904,8 @@ fun LocalPlaylistScreen(
                                     )
                                 )
                             }
+                        ,
+                            performanceMode = HazePerformanceMode.Performance
                         )
                         .fillMaxWidth(), // Haze draws the frosted layer; no opaque overlay above it
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent),

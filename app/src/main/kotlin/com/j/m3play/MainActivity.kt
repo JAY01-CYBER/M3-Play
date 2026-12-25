@@ -15,6 +15,8 @@
 
 package com.j.m3play
 
+import com.j.m3play.ui.theme.LocalBlurEnabled
+
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 
@@ -1212,7 +1214,7 @@ class MainActivity : ComponentActivity() {
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .hazeSource(state = accountDialogHazeState)
+                                .then(if (LocalBlurEnabled.current && (showAccountDialog || LocalMenuState.current.isVisible || LocalBottomSheetPageState.current.isVisible)) Modifier.hazeSource(state = accountDialogHazeState) else Modifier)
                                 .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
                         ) {
                             AnimatedVisibility(useRail && shouldShowNavigationBar) {
@@ -1705,7 +1707,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     modifier = Modifier.then(
                                         if (navBackStackEntry?.destination?.route?.let { it == LOGIN_ROUTE || it.startsWith("$LOGIN_ROUTE?") || it == "settings/discord/login" } == true) Modifier
-                                        else Modifier.layerBackdrop(navigationLiquidBackdrop).appBackdropSource()
+                                        else if (LocalBlurEnabled.current) Modifier.layerBackdrop(navigationLiquidBackdrop).appBackdropSource() else Modifier
                                     ).nestedScroll(if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } || navBackStackEntry?.destination?.route?.startsWith("search/") == true) { searchBarScrollBehavior.nestedScrollConnection } else { topAppBarScrollBehavior.nestedScrollConnection })
                                 ) {
                                     navigationBuilder(navController, topAppBarScrollBehavior, latestVersionName)

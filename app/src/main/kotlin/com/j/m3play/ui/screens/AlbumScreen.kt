@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens
 
+import dev.chrisbanes.haze.HazePerformanceMode
+
 import android.widget.Toast
 import com.j.m3play.ui.component.SelectionFloatingToolbar
 
@@ -671,10 +673,12 @@ fun AlbumScreen(
                             style = HazeBlurStyle.Material3(
                                 containerColor = animatedExtractedColor.copy(alpha = 0.52f)
                             ) {
-                                blurRadius(48.dp)
-                                noiseFactor(0.16f)
+                                blurRadius(16.dp)
+                                noiseFactor(0f)
                                 colorEffects(listOf(HazeColorEffect.tint(animatedExtractedColor.copy(alpha = 0.48f))))
                             }
+                        ,
+                            performanceMode = HazePerformanceMode.Performance
                         )
                         .fillMaxWidth(),
                     colors = TopAppBarDefaults.topAppBarColors(

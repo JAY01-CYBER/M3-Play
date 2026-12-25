@@ -198,8 +198,8 @@ fun LiquidGlassNavigationToolbar(
                             vibrancy()
                             colorControls(brightness = 0.04f, contrast = 1.04f, saturation = 1.45f)
                             if (blurEnabled) {
-                                blur(22.dp.toPx())
-                                lens(10.dp.toPx(), 16.dp.toPx(), chromaticAberration = true)
+                                blur(14.dp.toPx())
+                                lens(8.dp.toPx(), 12.dp.toPx(), chromaticAberration = false)
                             }
                         },
                         highlight = { Highlight.Default.copy(alpha = 0.62f) },

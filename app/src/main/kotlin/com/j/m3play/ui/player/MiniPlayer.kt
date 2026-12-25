@@ -203,16 +203,7 @@ private fun AppleMusicMiniPlayer(
     val textColor = if (isDarkBg) Color.White else Color.Black
     val secondaryTextColor = if (isDarkBg) Color.White.copy(alpha = 0.8f) else Color.Black.copy(alpha = 0.7f)
 
-    val infiniteTransition = rememberInfiniteTransition(label = "reflection")
-    val reflectionOffset by infiniteTransition.animateFloat(
-        initialValue = -500f,
-        targetValue = 2000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "reflectionOffset"
-    )
+    // Static sheen used below instead of 90Hz infinite reflection to prevent constant backdrop re-blurs
 
     val playInteractionSource = remember { MutableInteractionSource() }
     val isPlayPressed by playInteractionSource.collectIsPressedAsState()
@@ -266,12 +257,15 @@ private fun AppleMusicMiniPlayer(
                 LiquidGlassMiniPlayerLayer(backdrop, RoundedCornerShape(32.dp), mediaMetadata)
             } else Box(modifier = Modifier.matchParentSize()) {
                 AsyncImage(
-                    model = mediaMetadata?.thumbnailUrl,
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(mediaMetadata?.thumbnailUrl)
+                        .size(96, 96)
+                        .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .appBlur(24.dp)
+                        .appBlur(18.dp)
                 )
                 
                 Box(
@@ -289,9 +283,9 @@ private fun AppleMusicMiniPlayer(
                             )
                             drawRect(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.2f), Color.Transparent),
-                                    start = Offset(reflectionOffset, reflectionOffset),
-                                    end = Offset(reflectionOffset + 400f, reflectionOffset + 400f)
+                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
                                 )
                             )
                             drawRect(Color.Black.copy(alpha = 0.03f)) 

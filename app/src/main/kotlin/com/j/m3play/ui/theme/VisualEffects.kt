@@ -37,7 +37,7 @@ val LocalBlurEnabled = staticCompositionLocalOf { false }
 @Composable
 internal fun rememberBlurEnabled(): Boolean {
     val context = LocalContext.current
-    val disabled by rememberPreference(DisableBlurKey, false)
+    val disabled by rememberPreference(DisableBlurKey, true)
     val power = remember(context) { context.getSystemService(PowerManager::class.java) }
     val lowRam = remember(context) { context.getSystemService(ActivityManager::class.java).isLowRamDevice }
     var powerSave by remember { mutableStateOf(power.isPowerSaveMode) }
@@ -54,4 +54,4 @@ internal fun rememberBlurEnabled(): Boolean {
 /** Apply bounded GPU blur only when the global preference and device allow it. */
 @Composable
 fun Modifier.appBlur(radius: Dp, edgeTreatment: BlurredEdgeTreatment = BlurredEdgeTreatment.Rectangle): Modifier =
-    if (LocalBlurEnabled.current && radius > 0.dp) blur(radius.coerceAtMost(48.dp), edgeTreatment) else this
+    if (LocalBlurEnabled.current && radius > 0.dp) blur(radius.coerceAtMost(20.dp), edgeTreatment) else this

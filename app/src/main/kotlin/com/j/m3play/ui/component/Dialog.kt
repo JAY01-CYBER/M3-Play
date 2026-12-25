@@ -15,6 +15,10 @@
 
 package com.j.m3play.ui.component
 
+import dev.chrisbanes.haze.HazePerformanceMode
+
+import com.j.m3play.ui.theme.LocalBlurEnabled
+
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.font.FontWeight
 
@@ -262,10 +266,11 @@ fun AccountSettingsDialog(
                     Color(0xFFFFFBFF)
                 }
             )
+            val blurEnabled = LocalBlurEnabled.current
             val hazeStyle = remember(isDarkGlass) {
                 baseHazeStyle.then {
-                    blurRadius(30.dp)
-                    noiseFactor(0.025f)
+                    blurRadius(16.dp)
+                    noiseFactor(0f)
                 }
             }
 
@@ -274,9 +279,19 @@ fun AccountSettingsDialog(
                     .fillMaxWidth()
                     .padding(top = 72.dp, start = 16.dp, end = 16.dp)
                     .clip(dialogShape)
-                    .hazeBlur(
-                        input = HazeInput.Sources(hazeState),
-                        style = hazeStyle
+                    .then(
+                        if (blurEnabled) {
+                            Modifier.hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = hazeStyle,
+                                performanceMode = HazePerformanceMode.Performance
+                            )
+                        } else {
+                            Modifier.background(
+                                if (isDarkGlass) Color(0xFF171316).copy(alpha = 0.96f)
+                                else Color(0xFFFFFBFF).copy(alpha = 0.96f)
+                            )
+                        }
                     )
                     .border(
                         width = 1.dp,
