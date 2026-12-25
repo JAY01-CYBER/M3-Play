@@ -54,4 +54,4 @@ internal fun rememberBlurEnabled(): Boolean {
 /** Apply bounded GPU blur only when the global preference and device allow it. */
 @Composable
 fun Modifier.appBlur(radius: Dp, edgeTreatment: BlurredEdgeTreatment = BlurredEdgeTreatment.Rectangle): Modifier =
-    if (LocalBlurEnabled.current && radius > 0.dp) blur(radius.coerceAtMost(20.dp), edgeTreatment) else this
+    if (LocalBlurEnabled.current && radius > 0.dp) blur(radius.coerceAtMost(36.dp), edgeTreatment) else this

@@ -106,18 +106,18 @@ fun Modifier.drawInteractiveGlass(
             val l = (luminanceAnimation * 2f - 1f).let { sign(it) * it * it }
             val press = interaction?.pressProgress ?: 0f
 
+            // EXACT SIMP MUSIC FORMULA
             vibrancy()
+            colorControls(brightness = 0.05f, contrast = 1f, saturation = 1.5f)
 
             val blurRadius = if (l > 0f) {
-                androidx.compose.ui.util.lerp(6f.dp.toPx(), 12f.dp.toPx(), l)
+                androidx.compose.ui.util.lerp(8f.dp.toPx(), 16f.dp.toPx(), l)
             } else {
-                androidx.compose.ui.util.lerp(6f.dp.toPx(), 3f.dp.toPx(), -l)
+                androidx.compose.ui.util.lerp(8f.dp.toPx(), 2f.dp.toPx(), -l)
             }
             blur(blurRadius + 2f.dp.toPx() * press)
 
-            if (press > 0.01f) {
-                lens(size.minDimension / 4f + 2f.dp.toPx() * press, size.minDimension / 2f, false)
-            }
+            lens(size.minDimension / 4f + 2f.dp.toPx() * press, size.minDimension / 2f, false)
         },
         layerBlock = {
             if (interaction != null) {
@@ -210,8 +210,8 @@ fun Modifier.liquidGlass(
     }
     val hazeStyle = remember {
         HazeBlurStyle {
-            blurRadius(16.dp)
-            noiseFactor(0f)
+            blurRadius(24.dp)
+            noiseFactor(0.05f)
             backgroundColor(Color.Black.copy(alpha = 0.20f))
             colorEffects(
                 listOf(

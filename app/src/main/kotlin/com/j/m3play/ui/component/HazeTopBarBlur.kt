@@ -52,7 +52,7 @@ fun Modifier.hazeTopBarGlass(
     val blurActive = LocalBlurEnabled.current && hazeState != null
     return if (blurActive && hazeState != null) {
         val baseStyle = HazeMaterials.thin(containerColor = containerColor)
-        val effectiveRadius = blurRadius.coerceAtMost(16.dp)
+        val effectiveRadius = blurRadius.coerceAtMost(24.dp)
         val hazeStyle = remember(containerColor, effectiveRadius) {
             baseStyle.then {
                 blurRadius(effectiveRadius)
