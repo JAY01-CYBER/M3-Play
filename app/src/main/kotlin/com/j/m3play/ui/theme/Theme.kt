@@ -15,6 +15,8 @@
 
 package com.j.m3play.ui.theme
 
+import androidx.compose.ui.graphics.lerp
+
 import android.graphics.Bitmap
 import android.os.Build
 import android.util.Base64
@@ -109,8 +111,13 @@ fun M3PlayTheme(
             appColorScheme
         }
 
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
-        if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, paletteStyle) {
+        val tinted = if (paletteStyle == ThemePaletteStyle.MONOCHROME || paletteStyle == ThemePaletteStyle.NEUTRAL) {
+            baseColorScheme
+        } else {
+            baseColorScheme.withExpressiveSurfaceTint(darkTheme)
+        }
+        if (darkTheme && pureBlack) tinted.pureBlack(true) else tinted
     }
 
     val animatedColorScheme = animateColorScheme(colorScheme)
@@ -419,6 +426,31 @@ fun Bitmap.extractGradientColors(): List<Color> {
 
     return listOf(first.rgb.toComposeColor(), second.rgb.toComposeColor())
         .sortedByDescending { it.luminance() }
+}
+
+private fun ColorScheme.withExpressiveSurfaceTint(darkTheme: Boolean): ColorScheme {
+    val tint = primaryContainer
+    return if (darkTheme) {
+        copy(
+            surfaceContainerLowest = lerp(surfaceContainerLowest, tint, 0.12f),
+            surfaceContainerLow = lerp(surfaceContainerLow, tint, 0.24f),
+            surfaceContainer = lerp(surfaceContainer, tint, 0.36f),
+            surfaceContainerHigh = lerp(surfaceContainerHigh, tint, 0.48f),
+            surfaceContainerHighest = lerp(surfaceContainerHighest, tint, 0.58f),
+            surfaceVariant = lerp(surfaceVariant, tint, 0.42f),
+            outlineVariant = lerp(outlineVariant, tint, 0.25f),
+        )
+    } else {
+        copy(
+            surfaceContainerLowest = lerp(surfaceContainerLowest, tint, 0.08f),
+            surfaceContainerLow = lerp(surfaceContainerLow, tint, 0.16f),
+            surfaceContainer = lerp(surfaceContainer, tint, 0.26f),
+            surfaceContainerHigh = lerp(surfaceContainerHigh, tint, 0.36f),
+            surfaceContainerHighest = lerp(surfaceContainerHighest, tint, 0.44f),
+            surfaceVariant = lerp(surfaceVariant, tint, 0.30f),
+            outlineVariant = lerp(outlineVariant, tint, 0.20f),
+        )
+    }
 }
 
 fun ColorScheme.pureBlack(apply: Boolean) =
