@@ -441,36 +441,67 @@ private fun ColorScheme.withExpressiveSurfaceTint(
     if (paletteStyle == ThemePaletteStyle.MONOCHROME || paletteStyle == ThemePaletteStyle.NEUTRAL) {
         return this
     }
-    val vibrantBoost = when (paletteStyle) {
+
+    val boost = when (paletteStyle) {
         ThemePaletteStyle.VIBRANT,
         ThemePaletteStyle.EXPRESSIVE,
-        ThemePaletteStyle.RAINBOW,
-        ThemePaletteStyle.FRUIT_SALAD,
         ThemePaletteStyle.FIDELITY,
-        ThemePaletteStyle.CONTENT -> 1.18f
+        ThemePaletteStyle.CONTENT -> 1.15f
+        ThemePaletteStyle.RAINBOW,
+        ThemePaletteStyle.FRUIT_SALAD -> 1.10f
         else -> 1.0f
     }
-    val tint = lerp(secondaryContainer, primaryContainer, 0.55f)
-    fun scale(base: Float): Float = (base * vibrantBoost).coerceAtMost(0.36f)
+    val keepMultiHueAccents =
+        paletteStyle == ThemePaletteStyle.RAINBOW || paletteStyle == ThemePaletteStyle.FRUIT_SALAD
+
+    val tint = primaryContainer
+    val harmonizedSecondaryContainer =
+        if (keepMultiHueAccents) secondaryContainer else lerp(secondaryContainer, primaryContainer, 0.72f)
+    val harmonizedOnSecondaryContainer =
+        if (keepMultiHueAccents) onSecondaryContainer else lerp(onSecondaryContainer, onPrimaryContainer, 0.72f)
+    val harmonizedTertiaryContainer =
+        if (keepMultiHueAccents) tertiaryContainer else lerp(tertiaryContainer, primaryContainer, 0.50f)
+    val harmonizedOnTertiaryContainer =
+        if (keepMultiHueAccents) onTertiaryContainer else lerp(onTertiaryContainer, onPrimaryContainer, 0.50f)
+
     return if (darkTheme) {
+        val deepBg = lerp(Color(0xFF04060B), tint, (0.28f * boost).coerceAtMost(0.36f))
         copy(
-            surfaceContainerLowest = lerp(surfaceContainerLowest, tint, scale(0.06f)),
-            surfaceContainerLow = lerp(surfaceContainerLow, tint, scale(0.12f)),
-            surfaceContainer = lerp(surfaceContainer, tint, scale(0.18f)),
-            surfaceContainerHigh = lerp(surfaceContainerHigh, tint, scale(0.24f)),
-            surfaceContainerHighest = lerp(surfaceContainerHighest, tint, scale(0.30f)),
-            surfaceVariant = lerp(surfaceVariant, tint, scale(0.22f)),
-            outlineVariant = lerp(outlineVariant, tint, scale(0.16f)),
+            background = deepBg,
+            surface = deepBg,
+            surfaceDim = lerp(Color(0xFF030509), tint, (0.22f * boost).coerceAtMost(0.30f)),
+            surfaceBright = lerp(Color(0xFF1A2030), tint, (0.58f * boost).coerceAtMost(0.68f)),
+            surfaceContainerLowest = lerp(Color(0xFF030509), tint, (0.18f * boost).coerceAtMost(0.24f)),
+            surfaceContainerLow = lerp(Color(0xFF070B14), tint, (0.36f * boost).coerceAtMost(0.45f)),
+            surfaceContainer = lerp(Color(0xFF0B101D), tint, (0.45f * boost).coerceAtMost(0.55f)),
+            surfaceContainerHigh = lerp(Color(0xFF101626), tint, (0.54f * boost).coerceAtMost(0.64f)),
+            surfaceContainerHighest = lerp(Color(0xFF161F33), tint, (0.62f * boost).coerceAtMost(0.72f)),
+            surfaceVariant = lerp(Color(0xFF101626), tint, (0.48f * boost).coerceAtMost(0.58f)),
+            onSurface = lerp(onSurface, Color.White, 0.35f),
+            onBackground = lerp(onBackground, Color.White, 0.35f),
+            onSurfaceVariant = lerp(onSurfaceVariant, primary, 0.24f),
+            outlineVariant = lerp(outlineVariant, primary, 0.32f),
+            secondaryContainer = harmonizedSecondaryContainer,
+            onSecondaryContainer = harmonizedOnSecondaryContainer,
+            tertiaryContainer = harmonizedTertiaryContainer,
+            onTertiaryContainer = harmonizedOnTertiaryContainer,
         )
     } else {
+        val airyBg = lerp(surface, tint, (0.24f * boost).coerceAtMost(0.34f))
         copy(
-            surfaceContainerLowest = lerp(surfaceContainerLowest, tint, scale(0.04f)),
-            surfaceContainerLow = lerp(surfaceContainerLow, tint, scale(0.09f)),
-            surfaceContainer = lerp(surfaceContainer, tint, scale(0.14f)),
-            surfaceContainerHigh = lerp(surfaceContainerHigh, tint, scale(0.19f)),
-            surfaceContainerHighest = lerp(surfaceContainerHighest, tint, scale(0.24f)),
-            surfaceVariant = lerp(surfaceVariant, tint, scale(0.16f)),
-            outlineVariant = lerp(outlineVariant, tint, scale(0.12f)),
+            background = airyBg,
+            surface = airyBg,
+            surfaceContainerLowest = lerp(surfaceContainerLowest, tint, (0.12f * boost).coerceAtMost(0.18f)),
+            surfaceContainerLow = lerp(surfaceContainerLow, tint, (0.28f * boost).coerceAtMost(0.38f)),
+            surfaceContainer = lerp(surfaceContainer, tint, (0.42f * boost).coerceAtMost(0.52f)),
+            surfaceContainerHigh = lerp(surfaceContainerHigh, tint, (0.54f * boost).coerceAtMost(0.64f)),
+            surfaceContainerHighest = lerp(surfaceContainerHighest, tint, (0.64f * boost).coerceAtMost(0.74f)),
+            surfaceVariant = lerp(surfaceVariant, tint, (0.44f * boost).coerceAtMost(0.54f)),
+            outlineVariant = lerp(outlineVariant, primary, 0.22f),
+            secondaryContainer = harmonizedSecondaryContainer,
+            onSecondaryContainer = harmonizedOnSecondaryContainer,
+            tertiaryContainer = harmonizedTertiaryContainer,
+            onTertiaryContainer = harmonizedOnTertiaryContainer,
         )
     }
 }

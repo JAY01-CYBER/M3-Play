@@ -387,11 +387,11 @@ fun HomeScreen(
                         val width = this.size.width
                         val height = this.size.height
 
-                        val brush1 = Brush.radialGradient(colors = listOf(color1.copy(alpha = 0.35f), color1.copy(alpha = 0.20f), color1.copy(alpha = 0.10f), Color.Transparent), center = Offset(width * 0.15f, height * 0.1f), radius = width * 0.60f)
-                        val brush2 = Brush.radialGradient(colors = listOf(color2.copy(alpha = 0.30f), color2.copy(alpha = 0.18f), color2.copy(alpha = 0.08f), Color.Transparent), center = Offset(width * 0.85f, height * 0.2f), radius = width * 0.70f)
-                        val brush3 = Brush.radialGradient(colors = listOf(color3.copy(alpha = 0.25f), color3.copy(alpha = 0.15f), color3.copy(alpha = 0.05f), Color.Transparent), center = Offset(width * 0.3f, height * 0.45f), radius = width * 0.65f)
-                        val brush4 = Brush.radialGradient(colors = listOf(color4.copy(alpha = 0.20f), color4.copy(alpha = 0.12f), color4.copy(alpha = 0.04f), Color.Transparent), center = Offset(width * 0.7f, height * 0.5f), radius = width * 0.75f)
-                        val brush5 = Brush.radialGradient(colors = listOf(color5.copy(alpha = 0.18f), color5.copy(alpha = 0.10f), color5.copy(alpha = 0.03f), Color.Transparent), center = Offset(width * 0.5f, height * 0.75f), radius = width * 0.85f)
+                        val brush1 = Brush.radialGradient(colors = listOf(color4.copy(alpha = 0.20f), color4.copy(alpha = 0.10f), Color.Transparent), center = Offset(width * 0.18f, height * 0.08f), radius = width * 0.65f)
+                        val brush2 = Brush.radialGradient(colors = listOf(color1.copy(alpha = 0.12f), color1.copy(alpha = 0.05f), Color.Transparent), center = Offset(width * 0.85f, height * 0.18f), radius = width * 0.70f)
+                        val brush3 = Brush.radialGradient(colors = listOf(color4.copy(alpha = 0.10f), Color.Transparent), center = Offset(width * 0.3f, height * 0.42f), radius = width * 0.60f)
+                        val brush4 = Brush.radialGradient(colors = listOf(color4.copy(alpha = 0.08f), Color.Transparent), center = Offset(width * 0.7f, height * 0.5f), radius = width * 0.70f)
+                        val brush5 = Brush.radialGradient(colors = listOf(color5.copy(alpha = 0.06f), Color.Transparent), center = Offset(width * 0.5f, height * 0.75f), radius = width * 0.80f)
 
                         val overlayBrush = Brush.verticalGradient(
                             colors = listOf(Color.Transparent, Color.Transparent, surfaceColor.copy(alpha = 0.35f), surfaceColor.copy(alpha = 0.75f), surfaceColor),
