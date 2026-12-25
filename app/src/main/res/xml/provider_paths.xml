@@ -6,4 +6,7 @@
     <cache-path
         name="updates"
         path="updates/" />
+    <cache-path
+        name="shared_apks"
+        path="shared_apks/" />
 </paths>

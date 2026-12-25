@@ -25,7 +25,8 @@ data class GitCommit(
 
 data class ReleaseAsset(
     val name: String,
-    val downloadUrl: String
+    val downloadUrl: String,
+    val size: Long = 0L,
 )
 
 data class ReleaseInfo(
@@ -158,8 +159,9 @@ object Updater {
                         val asset = assetsJson.optJSONObject(j) ?: continue
                         val name = asset.optString("name", "")
                         val url = asset.optString("browser_download_url", "")
+                        val size = asset.optLong("size", 0L)
                         if (name.isNotBlank() && url.isNotBlank()) {
-                            add(ReleaseAsset(name, url))
+                            add(ReleaseAsset(name, url, size))
                         }
                     }
                 }
@@ -246,25 +248,27 @@ object Updater {
         }
     }
 
-    fun getDownloadUrl(release: ReleaseInfo): String? {
+    fun getMatchingAsset(release: ReleaseInfo): ReleaseAsset? {
         if (!BuildConfig.UPDATER_AVAILABLE) return null
         val isGms = BuildConfig.CAST_AVAILABLE
         val target = getAssetFileName()
         val universalFallback = if (isGms) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
         return release.assets.firstOrNull {
             it.name.equals(target, ignoreCase = true)
-        }?.downloadUrl
+        }
             ?: release.assets.firstOrNull {
                 it.name.equals(universalFallback, ignoreCase = true)
-            }?.downloadUrl
+            }
             ?: if (!isGms) {
                 release.assets.firstOrNull {
                     it.name.equals("M3Play.apk", ignoreCase = true)
-                }?.downloadUrl
+                }
             } else {
                 null
             }
     }
+
+    fun getDownloadUrl(release: ReleaseInfo): String? = getMatchingAsset(release)?.downloadUrl
 
     // Kept non-suspending for existing callers such as AccountSettings.
     // GitHub's /releases/latest/download/ endpoint redirects to the actual asset.
