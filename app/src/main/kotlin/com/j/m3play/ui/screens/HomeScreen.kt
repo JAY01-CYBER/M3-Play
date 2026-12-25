@@ -276,16 +276,28 @@ fun HomeScreen(
         similarRecommendations,
         filteredFeedSections,
     ) {
+        val topFeaturedIndices = filteredFeedSections.indices
+            .filter { idx -> idx < 2 || !filteredFeedSections[idx].label.isNullOrBlank() }
+            .take(3)
+            .toSet()
+
         val candidates = buildList {
             if (showHomeSpeedDial && metroSpeedDialItems.isNotEmpty()) add(WeightedHomeSection.MetroSpeedDial)
             if (showHomeSpeedDial && speedDialSongs.isNotEmpty()) add(WeightedHomeSection.SpeedDial)
+            filteredFeedSections.forEachIndexed { index, section ->
+                if (index in topFeaturedIndices) {
+                    add(WeightedHomeSection.FeedSection(index, section))
+                }
+            }
             if (!keepListening.isNullOrEmpty()) add(WeightedHomeSection.KeepListening)
             if (showHomeCommunity && !communityPlaylists.isNullOrEmpty()) add(WeightedHomeSection.FromTheCommunity)
             if (!accountPlaylists.isNullOrEmpty()) add(WeightedHomeSection.AccountPlaylists)
             if (!forgottenFavorites.isNullOrEmpty()) add(WeightedHomeSection.ForgottenFavorites)
             if (!similarRecommendations.isNullOrEmpty()) add(WeightedHomeSection.SimilarRecommendations)
             filteredFeedSections.forEachIndexed { index, section ->
-                add(WeightedHomeSection.FeedSection(index, section))
+                if (index !in topFeaturedIndices) {
+                    add(WeightedHomeSection.FeedSection(index, section))
+                }
             }
         }
 
@@ -294,7 +306,8 @@ fun HomeScreen(
                 val sectionRandom = kotlin.random.Random(homeOrderSeed + entry.id.hashCode())
                 val base = when (entry) {
                     WeightedHomeSection.MetroSpeedDial,
-                    WeightedHomeSection.SpeedDial -> 500
+                    WeightedHomeSection.SpeedDial -> 550
+                    is WeightedHomeSection.FeedSection -> if (entry.index in topFeaturedIndices) 480 else 100
                     WeightedHomeSection.KeepListening,
                     WeightedHomeSection.AccountPlaylists,
                     WeightedHomeSection.ForgottenFavorites,
