@@ -1214,7 +1214,7 @@ class MainActivity : ComponentActivity() {
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (LocalBlurEnabled.current && (showAccountDialog || LocalMenuState.current.isVisible || LocalBottomSheetPageState.current.isVisible)) Modifier.hazeSource(state = accountDialogHazeState) else Modifier)
+                                .then(if (LocalBlurEnabled.current && (LocalMenuState.current.isVisible || LocalBottomSheetPageState.current.isVisible)) Modifier.hazeSource(state = accountDialogHazeState) else Modifier)
                                 .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
                         ) {
                             AnimatedVisibility(useRail && shouldShowNavigationBar) {

@@ -258,50 +258,15 @@ fun AccountSettingsDialog(
             contentAlignment = Alignment.TopCenter
         ) {
             val dialogShape = RoundedCornerShape(28.dp)
-            val isDarkGlass = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            val baseHazeStyle = HazeMaterials.thin(
-                containerColor = if (isDarkGlass) {
-                    Color(0xFF171316)
-                } else {
-                    Color(0xFFFFFBFF)
-                }
-            )
-            val blurEnabled = LocalBlurEnabled.current
-            val hazeStyle = remember(isDarkGlass) {
-                baseHazeStyle.then {
-                    blurRadius(16.dp)
-                    noiseFactor(0f)
-                }
-            }
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 72.dp, start = 16.dp, end = 16.dp)
-                    .clip(dialogShape)
-                    .then(
-                        if (blurEnabled) {
-                            Modifier.hazeBlur(
-                                input = HazeInput.Sources(hazeState),
-                                style = hazeStyle,
-                                performanceMode = HazePerformanceMode.Performance
-                            )
-                        } else {
-                            Modifier.background(
-                                if (isDarkGlass) Color(0xFF171316).copy(alpha = 0.96f)
-                                else Color(0xFFFFFBFF).copy(alpha = 0.96f)
-                            )
-                        }
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isDarkGlass) Color.White.copy(alpha = 0.16f)
-                        else Color.White.copy(alpha = 0.72f),
-                        shape = dialogShape
-                    ),
+                    .padding(top = 72.dp, start = 16.dp, end = 16.dp),
                 shape = dialogShape,
-                color = Color.Transparent,
-                tonalElevation = 0.dp
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+                shadowElevation = 12.dp
             ) {
                 AccountSettings(
                     navController = navController,
