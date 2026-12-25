@@ -15,6 +15,12 @@
 
 package com.j.m3play.ui.theme
 
+import com.materialkolor.score.Score
+
+import androidx.compose.ui.platform.LocalContext
+
+import androidx.compose.ui.platform.LocalConfiguration
+
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.hct.Hct
@@ -71,6 +77,13 @@ fun M3PlayTheme(
     useSystemFont: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val contrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        rememberSystemContrast(context).toDouble().coerceIn(0.0, 1.0)
+    } else {
+        0.0
+    }
     val isWallpaperDynamic =
         seedPalette == null && themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val effectiveSeedColor = if (isWallpaperDynamic) {
@@ -78,24 +91,38 @@ fun M3PlayTheme(
     } else {
         themeColor
     }
+    val seedFromArtwork = seedPalette == null && !isWallpaperDynamic
 
     val fontFamily = rememberAppFontFamily(useSystemFont)
     val typography = remember(fontFamily) { buildTypography(fontFamily) }
 
     val baseColorScheme =
-        remember(seedPalette, effectiveSeedColor, darkTheme, paletteStyle) {
+        remember(context, configuration, seedPalette, effectiveSeedColor, darkTheme, paletteStyle, contrast, isWallpaperDynamic) {
             if (seedPalette != null) {
                 exactPaletteColorScheme(
                     palette = seedPalette,
                     isDark = darkTheme,
                     paletteStyle = paletteStyle,
+                    contrastLevel = contrast,
                 )
+            } else if (isWallpaperDynamic && paletteStyle == ThemePaletteStyle.TONAL_SPOT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val generated = {
+                    spec2025ColorScheme(
+                        seedColor = effectiveSeedColor,
+                        isDark = darkTheme,
+                        paletteStyle = paletteStyle,
+                        contrastLevel = contrast,
+                        seedFromArtwork = false,
+                    )
+                }
+                systemDynamicColorScheme(context, darkTheme).orIfIllegible { generated() }
             } else {
-                m3DynamicColorScheme(
-                    seedPalette = null,
-                    keyColor = effectiveSeedColor,
+                spec2025ColorScheme(
+                    seedColor = effectiveSeedColor,
                     isDark = darkTheme,
                     paletteStyle = paletteStyle,
+                    contrastLevel = contrast,
+                    seedFromArtwork = seedFromArtwork,
                 )
             }
         }
@@ -174,12 +201,15 @@ private fun animateColorScheme(targetColorScheme: ColorScheme): ColorScheme {
     )
 }
 
+private val ArtworkFallbackSeedColor = Color(0xFF4285F4)
+
 private fun exactPaletteColorScheme(
     palette: ThemeSeedPalette,
     isDark: Boolean,
     paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
+    contrastLevel: Double = 0.0,
 ): ColorScheme {
-    val primaryScheme = spec2025ColorScheme(palette.primary, isDark, paletteStyle)
+    val primaryScheme = spec2025ColorScheme(palette.primary, isDark, paletteStyle, contrastLevel)
     if (
         palette.secondary == palette.primary &&
         palette.tertiary == palette.primary &&
@@ -188,9 +218,9 @@ private fun exactPaletteColorScheme(
         return primaryScheme
     }
 
-    val secondaryScheme = spec2025ColorScheme(palette.secondary, isDark, paletteStyle)
-    val tertiaryScheme = spec2025ColorScheme(palette.tertiary, isDark, paletteStyle)
-    val neutralScheme = spec2025ColorScheme(palette.neutral, isDark, paletteStyle)
+    val secondaryScheme = spec2025ColorScheme(palette.secondary, isDark, paletteStyle, contrastLevel)
+    val tertiaryScheme = spec2025ColorScheme(palette.tertiary, isDark, paletteStyle, contrastLevel)
+    val neutralScheme = spec2025ColorScheme(palette.neutral, isDark, paletteStyle, contrastLevel)
 
     return primaryScheme.copy(
         secondary = secondaryScheme.primary,
@@ -230,45 +260,37 @@ private fun exactPaletteColorScheme(
     )
 }
 
-private fun m3DynamicColorScheme(
-    seedPalette: ThemeSeedPalette?,
-    keyColor: Color,
-    isDark: Boolean,
-    contrastLevel: Double = 0.0,
-    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
-): ColorScheme {
-    if (seedPalette != null) {
-        return exactPaletteColorScheme(
-            palette = seedPalette,
-            isDark = isDark,
-            paletteStyle = paletteStyle,
-        )
-    }
-    return spec2025ColorScheme(
-        seedColor = keyColor,
-        isDark = isDark,
-        paletteStyle = paletteStyle,
-        contrastLevel = contrastLevel,
-    )
-}
-
 private fun spec2025ColorScheme(
     seedColor: Color,
     isDark: Boolean,
     paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
     contrastLevel: Double = 0.0,
-): ColorScheme =
-    dynamicColorScheme(
-        seedColor = seedColor,
-        isDark = isDark,
-        style = resolvePaletteStyle(paletteStyle, seedColor),
-        contrastLevel = contrastLevel,
-        specVersion = ColorSpec.SpecVersion.SPEC_2025,
-    )
+    seedFromArtwork: Boolean = false,
+): ColorScheme {
+    val style = resolvePaletteStyle(paletteStyle, seedColor, seedFromArtwork)
+    val scheme =
+        dynamicColorScheme(
+            seedColor = seedColor,
+            isDark = isDark,
+            style = style,
+            contrastLevel = contrastLevel,
+            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+        )
+    return scheme.orIfIllegible {
+        dynamicColorScheme(
+            seedColor = DefaultThemeColor,
+            isDark = isDark,
+            style = style,
+            contrastLevel = contrastLevel,
+            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+        )
+    }
+}
 
 private fun resolvePaletteStyle(
     paletteStyle: ThemePaletteStyle,
     seedColor: Color,
+    seedFromArtwork: Boolean,
 ): PaletteStyle =
     when (paletteStyle) {
         ThemePaletteStyle.EXPRESSIVE -> PaletteStyle.Expressive
@@ -280,11 +302,19 @@ private fun resolvePaletteStyle(
         ThemePaletteStyle.RAINBOW -> PaletteStyle.Rainbow
         ThemePaletteStyle.FRUIT_SALAD -> PaletteStyle.FruitSalad
         ThemePaletteStyle.TONAL_SPOT -> {
-            val chroma = Hct.fromInt(seedColor.toArgb()).chroma
-            when {
-                chroma < 4.0 -> PaletteStyle.Monochrome
-                chroma < 12.0 -> PaletteStyle.Neutral
-                else -> PaletteStyle.TonalSpot
+            if (seedFromArtwork) {
+                if (seedColor == ArtworkFallbackSeedColor) {
+                    PaletteStyle.Monochrome
+                } else {
+                    val chroma = Hct.fromInt(seedColor.toArgb()).chroma
+                    when {
+                        chroma < 24.0 -> PaletteStyle.Neutral
+                        chroma < 48.0 -> PaletteStyle.TonalSpot
+                        else -> PaletteStyle.Vibrant
+                    }
+                }
+            } else {
+                PaletteStyle.TonalSpot
             }
         }
     }
@@ -305,20 +335,43 @@ fun paletteStylePreviewColors(
 private fun Int.toComposeColor(): Color = Color(this.toLong() and 0xFFFFFFFFL)
 
 fun Bitmap.extractThemeColor(): Color {
-    val palette = Palette.from(this)
-        .maximumColorCount(16)
-        .generate()
+    val softwareBitmap =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && config == Bitmap.Config.HARDWARE) {
+            copy(Bitmap.Config.ARGB_8888, false) ?: return DefaultThemeColor
+        } else {
+            this
+        }
+    val w = softwareBitmap.width
+    val h = softwareBitmap.height
+    if (w <= 0 || h <= 0) return DefaultThemeColor
 
-    val swatch =
-        palette.vibrantSwatch
-            ?: palette.dominantSwatch
-            ?: palette.mutedSwatch
-            ?: palette.lightVibrantSwatch
-            ?: palette.darkVibrantSwatch
-            ?: palette.lightMutedSwatch
-            ?: palette.darkMutedSwatch
+    val sampleWidth = min(w, 128)
+    val sampleHeight = min(h, 128)
+    val sampleCount = sampleWidth * sampleHeight
+    val keys = IntArray(sampleCount)
+    val counts = IntArray(sampleCount)
+    val mask = ((sampleCount * 2 - 1).takeHighestOneBit() shl 1) - 1
+    val slots = IntArray(mask + 1) { -1 }
+    var unique = 0
 
-    return swatch?.rgb?.toComposeColor() ?: DefaultThemeColor
+    for (index in 0 until sampleCount) {
+        val x = (index % sampleWidth) * w / sampleWidth
+        val y = (index / sampleWidth) * h / sampleHeight
+        val pixel = softwareBitmap.getPixel(x, y)
+        if (pixel ushr 24 < 128) continue
+        val color = pixel or 0xFF000000.toInt()
+        var slot = (color * -0x61c88647) ushr 8 and mask
+        while (slots[slot] >= 0 && keys[slots[slot]] != color) slot = (slot + 1) and mask
+        if (slots[slot] < 0) {
+            slots[slot] = unique
+            keys[unique++] = color
+        }
+        counts[slots[slot]]++
+    }
+    if (unique == 0) return ArtworkFallbackSeedColor
+    val colors = LinkedHashMap<Int, Int>(unique * 2)
+    for (i in 0 until unique) colors[keys[i]] = counts[i]
+    return Color(Score.score(colors, fallbackColorArgb = ArtworkFallbackSeedColor.toArgb()).first())
 }
 
 fun Bitmap.extractGradientColors(): List<Color> {

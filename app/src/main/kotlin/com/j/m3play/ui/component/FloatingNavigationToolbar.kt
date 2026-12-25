@@ -434,7 +434,7 @@ private fun ExpressiveNavigationPillItem(
     val containerColor by animateColorAsState(
         targetValue = when {
             selected && pureBlack -> accentColor.copy(alpha = 0.22f)
-            selected -> MaterialTheme.colorScheme.primaryContainer
+            selected -> MaterialTheme.colorScheme.secondaryContainer
             else -> Color.Transparent
         },
         animationSpec = spring(
@@ -447,7 +447,7 @@ private fun ExpressiveNavigationPillItem(
     val contentColor by animateColorAsState(
         targetValue = when {
             selected && pureBlack -> Color.White
-            selected -> MaterialTheme.colorScheme.onPrimaryContainer
+            selected -> MaterialTheme.colorScheme.onSecondaryContainer
             pureBlack -> Color.White.copy(alpha = 0.72f)
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
