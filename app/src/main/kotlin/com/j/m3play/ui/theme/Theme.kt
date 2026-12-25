@@ -443,19 +443,21 @@ private fun ColorScheme.withExpressiveSurfaceTint(
     }
 
     val primaryHct = Hct.fromInt(primary.toArgb())
-    if (primaryHct.chroma < 8.0) return this
+    val containerHct = Hct.fromInt(primaryContainer.toArgb())
+    val seedChroma = maxOf(primaryHct.chroma * 1.45, containerHct.chroma)
+    if (seedChroma < 12.0) return this
 
     val hue = primaryHct.hue
     val styleBoost = when (paletteStyle) {
         ThemePaletteStyle.VIBRANT,
         ThemePaletteStyle.EXPRESSIVE,
         ThemePaletteStyle.FIDELITY,
-        ThemePaletteStyle.CONTENT -> 1.12
+        ThemePaletteStyle.CONTENT -> 1.15
         ThemePaletteStyle.RAINBOW,
-        ThemePaletteStyle.FRUIT_SALAD -> 1.05
+        ThemePaletteStyle.FRUIT_SALAD -> 1.08
         else -> 1.0
     }
-    val chromaScale = ((primaryHct.chroma / 48.0).coerceIn(0.45, 1.15)) * styleBoost
+    val chromaScale = ((seedChroma / 38.0).coerceIn(0.90, 1.25)) * styleBoost
     val keepMultiHueAccents =
         paletteStyle == ThemePaletteStyle.RAINBOW || paletteStyle == ThemePaletteStyle.FRUIT_SALAD
 
@@ -463,30 +465,34 @@ private fun ColorScheme.withExpressiveSurfaceTint(
         Hct.from(customHue, (chroma * chromaScale).coerceAtLeast(0.0), tone).toInt().toComposeColor()
 
     return if (darkTheme) {
-        val bg = hctColor(chroma = 24.0, tone = 6.0)
-        val pContainer = hctColor(chroma = 44.0, tone = 30.0)
-        val onPContainer = hctColor(chroma = 14.0, tone = 95.0)
-        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 34.0, tone = 25.0)
-        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 14.0, tone = 93.0)
-        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 30.0, tone = 22.0)
-        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 14.0, tone = 92.0)
+        val bg = hctColor(chroma = 38.0, tone = 6.5)
+        val vividPrimary = hctColor(chroma = 54.0, tone = 80.0)
+        val vividOnPrimary = hctColor(chroma = 40.0, tone = 14.0)
+        val pContainer = hctColor(chroma = 68.0, tone = 35.0)
+        val onPContainer = hctColor(chroma = 12.0, tone = 96.0)
+        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 54.0, tone = 28.0)
+        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 14.0, tone = 94.0)
+        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 48.0, tone = 24.0)
+        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 14.0, tone = 93.0)
 
         copy(
+            primary = vividPrimary,
+            onPrimary = vividOnPrimary,
             background = bg,
             surface = bg,
-            surfaceDim = hctColor(chroma = 22.0, tone = 4.5),
-            surfaceBright = hctColor(chroma = 32.0, tone = 26.0),
-            surfaceContainerLowest = hctColor(chroma = 22.0, tone = 4.5),
-            surfaceContainerLow = hctColor(chroma = 26.0, tone = 10.0),
-            surfaceContainer = hctColor(chroma = 28.0, tone = 14.0),
-            surfaceContainerHigh = hctColor(chroma = 30.0, tone = 18.5),
-            surfaceContainerHighest = hctColor(chroma = 32.0, tone = 23.5),
-            surfaceVariant = hctColor(chroma = 28.0, tone = 18.0),
-            onBackground = hctColor(chroma = 8.0, tone = 95.0),
-            onSurface = hctColor(chroma = 8.0, tone = 95.0),
-            onSurfaceVariant = hctColor(chroma = 18.0, tone = 78.0),
-            outline = hctColor(chroma = 22.0, tone = 54.0),
-            outlineVariant = hctColor(chroma = 24.0, tone = 30.0),
+            surfaceDim = hctColor(chroma = 34.0, tone = 4.5),
+            surfaceBright = hctColor(chroma = 52.0, tone = 28.0),
+            surfaceContainerLowest = hctColor(chroma = 34.0, tone = 4.5),
+            surfaceContainerLow = hctColor(chroma = 40.0, tone = 11.5),
+            surfaceContainer = hctColor(chroma = 44.0, tone = 15.5),
+            surfaceContainerHigh = hctColor(chroma = 48.0, tone = 20.0),
+            surfaceContainerHighest = hctColor(chroma = 52.0, tone = 25.0),
+            surfaceVariant = hctColor(chroma = 44.0, tone = 19.0),
+            onBackground = hctColor(chroma = 10.0, tone = 96.0),
+            onSurface = hctColor(chroma = 10.0, tone = 96.0),
+            onSurfaceVariant = hctColor(chroma = 22.0, tone = 82.0),
+            outline = hctColor(chroma = 34.0, tone = 50.0),
+            outlineVariant = hctColor(chroma = 36.0, tone = 26.0),
             primaryContainer = pContainer,
             onPrimaryContainer = onPContainer,
             secondaryContainer = sContainer,
@@ -495,30 +501,30 @@ private fun ColorScheme.withExpressiveSurfaceTint(
             onTertiaryContainer = onTContainer,
         )
     } else {
-        val bg = hctColor(chroma = 12.0, tone = 96.5)
-        val pContainer = hctColor(chroma = 38.0, tone = 86.0)
-        val onPContainer = hctColor(chroma = 24.0, tone = 14.0)
-        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 30.0, tone = 88.0)
-        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 20.0, tone = 16.0)
-        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 26.0, tone = 90.0)
-        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 20.0, tone = 18.0)
+        val bg = hctColor(chroma = 14.0, tone = 96.5)
+        val pContainer = hctColor(chroma = 52.0, tone = 84.0)
+        val onPContainer = hctColor(chroma = 36.0, tone = 14.0)
+        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 38.0, tone = 87.0)
+        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 26.0, tone = 16.0)
+        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 32.0, tone = 89.0)
+        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 24.0, tone = 18.0)
 
         copy(
             background = bg,
             surface = bg,
-            surfaceDim = hctColor(chroma = 18.0, tone = 87.0),
-            surfaceBright = hctColor(chroma = 8.0, tone = 98.5),
-            surfaceContainerLowest = hctColor(chroma = 6.0, tone = 99.0),
-            surfaceContainerLow = hctColor(chroma = 15.0, tone = 94.0),
-            surfaceContainer = hctColor(chroma = 19.0, tone = 91.0),
-            surfaceContainerHigh = hctColor(chroma = 23.0, tone = 87.5),
-            surfaceContainerHighest = hctColor(chroma = 27.0, tone = 84.0),
-            surfaceVariant = hctColor(chroma = 21.0, tone = 89.0),
-            onBackground = hctColor(chroma = 14.0, tone = 12.0),
-            onSurface = hctColor(chroma = 14.0, tone = 12.0),
-            onSurfaceVariant = hctColor(chroma = 18.0, tone = 32.0),
-            outline = hctColor(chroma = 18.0, tone = 48.0),
-            outlineVariant = hctColor(chroma = 18.0, tone = 76.0),
+            surfaceDim = hctColor(chroma = 22.0, tone = 86.0),
+            surfaceBright = hctColor(chroma = 10.0, tone = 98.5),
+            surfaceContainerLowest = hctColor(chroma = 8.0, tone = 99.0),
+            surfaceContainerLow = hctColor(chroma = 18.0, tone = 93.5),
+            surfaceContainer = hctColor(chroma = 24.0, tone = 90.0),
+            surfaceContainerHigh = hctColor(chroma = 28.0, tone = 86.5),
+            surfaceContainerHighest = hctColor(chroma = 32.0, tone = 83.0),
+            surfaceVariant = hctColor(chroma = 26.0, tone = 88.0),
+            onBackground = hctColor(chroma = 18.0, tone = 12.0),
+            onSurface = hctColor(chroma = 18.0, tone = 12.0),
+            onSurfaceVariant = hctColor(chroma = 24.0, tone = 30.0),
+            outline = hctColor(chroma = 24.0, tone = 46.0),
+            outlineVariant = hctColor(chroma = 24.0, tone = 74.0),
             primaryContainer = pContainer,
             onPrimaryContainer = onPContainer,
             secondaryContainer = sContainer,
