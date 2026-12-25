@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.material3.LoadingIndicator
+
 import androidx.compose.ui.res.stringResource
 
 import android.os.Build
@@ -402,7 +404,7 @@ private fun AppleMusicMiniPlayer(
                     ) {
                         Crossfade(targetState = isLoading, label = "playPauseCrossfade") { loading ->
                             if (loading) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = textColor, strokeWidth = 2.dp)
+                                LoadingIndicator(modifier = Modifier.size(28.dp), color = textColor)
                             } else {
                                 Icon(
                                     painter = painterResource(
@@ -774,10 +776,9 @@ private fun LegacyMiniPlayer(
                     },
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = textColor,
-                            strokeWidth = 2.dp
+                        LoadingIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = textColor
                         )
                     } else {
                         Icon(
@@ -983,7 +984,7 @@ private fun MinimalMiniPlayer(
                         }
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = textColor, strokeWidth = 2.dp)
+                            LoadingIndicator(modifier = Modifier.size(28.dp), color = textColor)
                         } else {
                             Icon(
                                 painter = painterResource(

@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.material3.LoadingIndicator
+
 
 
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -1010,8 +1012,8 @@ fun PlayerPlaybackControls(
                             .clip(RoundedCornerShape(32.dp))
                     ) {
                         if (isLoading) {
-                            CircularWavyProgressIndicator(
-                                modifier = Modifier.size(42.dp),
+                            LoadingIndicator(
+                                modifier = Modifier.size(44.dp),
                                 color = iconButtonColor
                             )
                         } else {
@@ -1117,8 +1119,8 @@ fun PlayerPlaybackControls(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isLoading) {
-                            CircularWavyProgressIndicator(
-                                modifier = Modifier.size(32.dp),
+                            LoadingIndicator(
+                                modifier = Modifier.size(36.dp),
                                 color = icBackgroundColor
                             )
                         } else {
@@ -1286,8 +1288,8 @@ fun PlayerPlaybackControls(
                             contentAlignment = Alignment.Center
                         ) {
                             if (isLoading) {
-                                CircularWavyProgressIndicator(
-                                    modifier = Modifier.size(40.dp),
+                                LoadingIndicator(
+                                    modifier = Modifier.size(44.dp),
                                     color = icBackgroundColor
                                 )
                             } else {
@@ -1409,7 +1411,7 @@ fun PlayerPlaybackControls(
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         if (isLoading) {
-                            CircularWavyProgressIndicator(modifier = Modifier.size(36.dp), color = Color.White)
+                            LoadingIndicator(modifier = Modifier.size(40.dp), color = Color.White)
                         } else {
                             Icon(painterResource(if (playbackState == STATE_ENDED) R.drawable.replay else if (isPlaying) R.drawable.pause else R.drawable.play), null, tint = Color.White, modifier = Modifier.size(40.dp))
                         }
@@ -1516,8 +1518,8 @@ fun PlayerPlaybackControls(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isLoading) {
-                                    CircularWavyProgressIndicator(
-                                        modifier = Modifier.size(40.dp),
+                                    LoadingIndicator(
+                                        modifier = Modifier.size(44.dp),
                                         color = iconButtonColor
                                     )
                                 } else {

@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.material3.LoadingIndicator
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -500,10 +502,9 @@ fun LyricsScreen(
                                     modifier = Modifier.size(56.dp)
                                 ) {
                                     if (isLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(36.dp),
-                                            color = textBackgroundColor,
-                                            strokeWidth = 3.dp
+                                        LoadingIndicator(
+                                            modifier = Modifier.size(38.dp),
+                                            color = textBackgroundColor
                                         )
                                     } else {
                                         Icon(
@@ -755,11 +756,10 @@ fun LyricsScreen(
                                 modifier = Modifier.size(56.dp)
                             ) {
                                 if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(36.dp),
-                                        color = textBackgroundColor,
-                                        strokeWidth = 3.dp
-                                    )
+                                    LoadingIndicator(
+                                            modifier = Modifier.size(38.dp),
+                                            color = textBackgroundColor
+                                        )
                                 } else {
                                     Icon(
                                         painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),

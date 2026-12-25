@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.material3.LoadingIndicator
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -358,8 +360,8 @@ private fun ModernPlayPauseControl(
             }
     ) {
         if (isLoading) {
-            CircularWavyProgressIndicator(
-                modifier = Modifier.size(18.dp),
+            LoadingIndicator(
+                modifier = Modifier.size(24.dp),
                 color = Color.White.copy(alpha = 0.96f)
             )
         } else {
@@ -486,8 +488,8 @@ fun MiniPlayerPlayPauseButton(
             }
     ) {
         if (isLoading) {
-            CircularWavyProgressIndicator(
-                modifier = Modifier.size(18.dp),
+            LoadingIndicator(
+                modifier = Modifier.size(26.dp),
                 color = MaterialTheme.colorScheme.onPrimary
             )
         } else {
