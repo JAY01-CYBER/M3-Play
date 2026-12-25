@@ -1,64 +1,130 @@
-name: Bump to new version
+name: Release
+
 on:
   push:
+    tags:
+      - 'v*.*.*'
     branches:
       - 'main'
     paths:
       - 'app/build.gradle.kts'
   workflow_dispatch:
+    inputs:
+      skip_reproducibility:
+        description: 'Skip reproducible double-build check (urgent hotfix only)'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  check-version:
-    if: contains(github.ref, 'refs/tags') == false
+  prepare:
+    name: Validate release
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     outputs:
-      version_changed: ${{ steps.check_version.outputs.version_changed }}
-      new_version: ${{ steps.check_version.outputs.new_version }}
+      should_release: ${{ steps.version.outputs.should_release }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out repository
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      
-      - name: Check version and Tag
-        id: check_version
+          persist-credentials: false
+
+      - name: Resolve and validate release version
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+
           if [ ! -f app/build.gradle.kts ]; then
-            echo "Error: app/build.gradle.kts does not exist"
+            echo "Error: app/build.gradle.kts does not exist" >&2
             exit 1
           fi
 
-          # Extract the version from Gradle
-          NEW_VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1 || echo "")
-          
-          if [ -z "$NEW_VERSION" ]; then
-            echo "Error: Could not find versionName in app/build.gradle.kts"
+          gradle_version="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n 1 || true)"
+          if [ -z "$gradle_version" ]; then
+            echo "Error: Could not find versionName in app/build.gradle.kts" >&2
             exit 1
           fi
 
-          # ALWAYS Output the detected version
-          echo "Detected version: $NEW_VERSION"
-          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          if ! [[ "$gradle_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Error: versionName '$gradle_version' must follow MAJOR.MINOR.PATCH" >&2
+            exit 1
+          fi
 
-          # Check if this version is already released
-          if git rev-parse "v$NEW_VERSION" >/dev/null 2>&1; then
-            echo "Tag v$NEW_VERSION already exists. Skipping release."
-            echo "version_changed=false" >> "$GITHUB_OUTPUT"
+          tag="v${gradle_version}"
+          should_release="true"
+
+          if [[ "${GITHUB_REF_TYPE:-}" == "tag" ]]; then
+            tag_version="${GITHUB_REF_NAME#v}"
+            if [[ "$tag_version" != "$gradle_version" ]]; then
+              echo "Error: Release tag v${tag_version} does not match app/build.gradle.kts versionName ${gradle_version}" >&2
+              exit 1
+            fi
+            tag="$GITHUB_REF_NAME"
           else
-            echo "Tag v$NEW_VERSION does not exist. Proceeding with release."
-            echo "version_changed=true" >> "$GITHUB_OUTPUT"
+            if git rev-parse "refs/tags/${tag}" >/dev/null 2>&1; then
+              if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                is_draft="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+                if [[ "$is_draft" != "true" ]]; then
+                  echo "Release ${tag} is already published. Skipping."
+                  should_release="false"
+                else
+                  echo "Draft release ${tag} exists; resuming release build."
+                fi
+              elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+                echo "Tag ${tag} already exists. Skipping branch-triggered release."
+                should_release="false"
+              fi
+            fi
           fi
 
-      - name: Debug output
+          echo "version=${gradle_version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${should_release}" >> "$GITHUB_OUTPUT"
+          echo "Resolved: version=${gradle_version}, tag=${tag}, should_release=${should_release}"
+
+      - name: Preview release notes
+        if: steps.version.outputs.should_release == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          echo "version_changed: ${{ steps.check_version.outputs.version_changed }}"
-          echo "new_version: ${{ steps.check_version.outputs.new_version }}"
+          set -euo pipefail
+          bash .github/scripts/parse_changelog.sh \
+            "$APP_VERSION" \
+            "app/src/main/assets/CHANGELOG.md" \
+            "$RELEASE_TAG" \
+            "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
+          echo "=== Release Notes Preview ==="
+          cat "$RUNNER_TEMP/release-notes.md"
 
   reproducibility:
-    needs: check-version
-    if: needs.check-version.outputs.version_changed == 'true'
+    name: Verify reproducible Izzy APK
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true' && inputs.skip_reproducibility != true
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -83,11 +149,7 @@ jobs:
           set -euo pipefail
 
           locate_universal_apk() {
-            local apk
-            local metadata
-            local output_file
-            local base_dir
-            local candidate
+            local apk metadata output_file base_dir candidate
 
             if [ -d app/build/outputs/apk/universal/release ]; then
               apk="$(find app/build/outputs/apk/universal/release -maxdepth 1 -type f -name "*.apk" ! -name "*signed*.apk" -print -quit)"
@@ -123,30 +185,22 @@ jobs:
               echo "$apk"
               return 0
             fi
-
             return 1
           }
 
           ./gradlew clean assembleIzzyUniversalRelease
-          if ! APK_1="$(locate_universal_apk)"; then
-            APK_1=""
-          fi
+          APK_1="$(locate_universal_apk || true)"
           if [ -z "${APK_1:-}" ] || [ ! -f "$APK_1" ]; then
-            echo "Could not find unsigned universal release APK (first build)."
-            echo "APK outputs:"
+            echo "Could not find unsigned universal release APK (first build)." >&2
             find app/build/outputs/apk -maxdepth 6 -type f -print
             exit 1
           fi
           SHA_1="$(sha256sum "$APK_1" | awk '{print $1}')"
-          cp "$APK_1" /tmp/universal-1.apk
 
           ./gradlew clean assembleIzzyUniversalRelease
-          if ! APK_2="$(locate_universal_apk)"; then
-            APK_2=""
-          fi
+          APK_2="$(locate_universal_apk || true)"
           if [ -z "${APK_2:-}" ] || [ ! -f "$APK_2" ]; then
-            echo "Could not find unsigned universal release APK (second build)."
-            echo "APK outputs:"
+            echo "Could not find unsigned universal release APK (second build)." >&2
             find app/build/outputs/apk -maxdepth 6 -type f -print
             exit 1
           fi
@@ -157,66 +211,76 @@ jobs:
           test "$SHA_1" = "$SHA_2"
 
   build:
-    needs: [check-version, reproducibility]
-    if: needs.check-version.outputs.version_changed == 'true'
+    name: Android (${{ matrix.variant }}-${{ matrix.abi }})
+    needs: [prepare, reproducibility]
+    if: |
+      always() &&
+      needs.prepare.result == 'success' &&
+      needs.prepare.outputs.should_release == 'true' &&
+      (needs.reproducibility.result == 'success' || needs.reproducibility.result == 'skipped')
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         include:
           - variant: foss
             variantCap: Foss
             abi: universal
             abiCap: Universal
-            artifactName: M3Play
+            artifactName: release-M3Play
             fileName: M3Play.apk
           - variant: foss
             variantCap: Foss
             abi: arm64
             abiCap: Arm64
-            artifactName: app-foss-arm64-release
+            artifactName: release-app-foss-arm64-release
             fileName: app-foss-arm64-release.apk
           - variant: foss
             variantCap: Foss
             abi: armeabi
             abiCap: Armeabi
-            artifactName: app-foss-armeabi-release
+            artifactName: release-app-foss-armeabi-release
             fileName: app-foss-armeabi-release.apk
           - variant: gms
             variantCap: Gms
             abi: universal
             abiCap: Universal
-            artifactName: M3Play-with-Google-Cast
+            artifactName: release-M3Play-with-Google-Cast
             fileName: M3Play-with-Google-Cast.apk
           - variant: gms
             variantCap: Gms
             abi: arm64
             abiCap: Arm64
-            artifactName: app-gms-arm64-release
+            artifactName: release-app-gms-arm64-release
             fileName: app-gms-arm64-release.apk
           - variant: izzy
             variantCap: Izzy
             abi: universal
             abiCap: Universal
-            artifactName: M3Play-izzy
+            artifactName: release-M3Play-izzy
             fileName: M3Play-izzy.apk
 
     steps:
-      - uses: actions/checkout@v6
-      
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
       - name: Set up JDK 21
         uses: actions/setup-java@v5
         with:
           java-version: '21'
           distribution: 'temurin'
-      
+
       - name: Set Up Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
           cache-cleanup: on-success
-          
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
- 
+
       - name: Inject Secrets into local.properties
         if: matrix.variant != 'izzy'
         run: |
@@ -228,8 +292,8 @@ jobs:
           PULL_REQUEST: 'false'
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+
       - name: Resolve release output directory
         id: release_dir
         shell: bash
@@ -262,11 +326,10 @@ jobs:
             exit 0
           fi
 
-          echo "Could not resolve APK release output directory for ABI=$ABI"
+          echo "Could not resolve APK release output directory for ABI=$ABI" >&2
           find app/build/outputs/apk -maxdepth 6 -type d -print
           exit 1
 
-      # YAHAN MANE build.yml WALI SIGNING KEY UPDATE KAR DI HAI
       - name: Sign APK
         uses: ilharp/sign-android-release@v2.0.0
         with:
@@ -276,8 +339,8 @@ jobs:
           keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
           buildToolsVersion: 35.0.0
-      
-      - name: Move and rename signed APKs
+
+      - name: Move and rename signed APK
         shell: bash
         run: |
           set -euo pipefail
@@ -285,76 +348,170 @@ jobs:
           mkdir -p "$RELEASE_DIR/out"
           SIGNED_APK="$(find "$RELEASE_DIR" -maxdepth 1 -type f \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \) -print -quit)"
           if [ -z "${SIGNED_APK:-}" ] || [ ! -f "$SIGNED_APK" ]; then
-            echo "No signed APK found in $RELEASE_DIR"
+            echo "No signed APK found in $RELEASE_DIR" >&2
             find "$RELEASE_DIR" -maxdepth 2 -type f -print
             exit 1
           fi
           mv "$SIGNED_APK" "$RELEASE_DIR/out/${{ matrix.fileName }}"
           echo "Prepared: $RELEASE_DIR/out/${{ matrix.fileName }}"
 
-      - name: Upload Signed APKs
+      - name: Upload signed APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifactName }}
           path: ${{ steps.release_dir.outputs.release_dir }}/out/${{ matrix.fileName }}
+          if-no-files-found: error
+          overwrite: true
 
-  create-release:
-    needs: [check-version, build]
-    if: needs.check-version.outputs.version_changed == 'true'
+  publish:
+    name: Publish stable release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - name: Check out changelog & git history
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
-      
-      - name: Download all APKs
+          persist-credentials: false
+
+      - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
-          path: downloaded_artifacts/
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
 
-      - name: Extract Changelog from CHANGELOG.md
-        id: extract_changelog
+      - name: Validate expected APKs and generate SHA256SUMS
         shell: bash
         run: |
-          VERSION="v${{ needs.check-version.outputs.new_version }}"
-          FILE_PATH="app/src/main/assets/CHANGELOG.md"
-          
-          echo "Extracting release notes for $VERSION from $FILE_PATH..."
-          
-          if [ -f "$FILE_PATH" ]; then
-            awk -v ver="---$VERSION" '
-              $0 == ver { flag=1; next } 
-              /^---v[0-9]+/ { if(flag) flag=0 } 
-              flag { print }
-            ' "$FILE_PATH" > release_notes.md
-          else
-            echo "Error: File $FILE_PATH not found!"
-          fi
-          
-          if [ ! -s release_notes.md ]; then
-            echo "Release notes for $VERSION" > release_notes.md
-            echo "*(Changelog not found or extraction failed)*" >> release_notes.md
-          fi
-          
-          echo "Extracted Notes:"
-          cat release_notes.md
+          set -euo pipefail
+          expected=(
+            "release-assets/M3Play.apk"
+            "release-assets/app-foss-arm64-release.apk"
+            "release-assets/app-foss-armeabi-release.apk"
+            "release-assets/M3Play-with-Google-Cast.apk"
+            "release-assets/app-gms-arm64-release.apk"
+            "release-assets/M3Play-izzy.apk"
+          )
 
-      - name: Create Release
+          for file in "${expected[@]}"; do
+            test -f "$file" || { echo "Missing release asset: $file" >&2; exit 1; }
+          done
+
+          actual=(release-assets/*)
+          test "${#actual[@]}" -eq "${#expected[@]}" || {
+            echo "Expected ${#expected[@]} release assets, found ${#actual[@]}" >&2
+            printf '  %s\n' "${actual[@]}" >&2
+            exit 1
+          }
+
+          (
+            cd release-assets
+            sha256sum -- * > SHA256SUMS
+          )
+          cat release-assets/SHA256SUMS
+
+      - name: Create or update draft release and publish atomically
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          bash .github/scripts/parse_changelog.sh \
+            "$APP_VERSION" \
+            "app/src/main/assets/CHANGELOG.md" \
+            "$RELEASE_TAG" \
+            "$GITHUB_SHA" > "$RUNNER_TEMP/release-notes.md"
+
+          files=(release-assets/*)
+
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            is_draft="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
+            if [[ "$is_draft" != "true" ]]; then
+              mapfile -t published_assets < <(
+                gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+              )
+              for file in "${files[@]}"; do
+                name="${file##*/}"
+                found=false
+                for asset in "${published_assets[@]}"; do
+                  if [[ "$asset" == "$name" ]]; then found=true; break; fi
+                done
+                [[ "$found" == "true" ]] || {
+                  echo "Published release is missing $name; refusing to mutate a live release" >&2
+                  exit 1
+                }
+              done
+              echo "Stable release ${RELEASE_TAG} is already published with every expected asset."
+              exit 0
+            fi
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "$APP_VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            if git rev-parse "refs/tags/${RELEASE_TAG}" >/dev/null 2>&1; then
+              gh release create "$RELEASE_TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --title "$APP_VERSION" \
+                --notes-file "$RUNNER_TEMP/release-notes.md" \
+                --verify-tag \
+                --draft
+            else
+              gh release create "$RELEASE_TAG" \
+                --repo "$GITHUB_REPOSITORY" \
+                --target "$GITHUB_SHA" \
+                --title "$APP_VERSION" \
+                --notes-file "$RUNNER_TEMP/release-notes.md" \
+                --draft
+            fi
+          fi
+
+          gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+          mapfile -t published_assets < <(
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
+          )
+          for file in "${files[@]}"; do
+            name="${file##*/}"
+            found=false
+            for asset in "${published_assets[@]}"; do
+              if [[ "$asset" == "$name" ]]; then
+                found=true
+                break
+              fi
+            done
+            [[ "$found" == "true" ]] || { echo "Published release is missing $name" >&2; exit 1; }
+          done
+
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          echo "Successfully published ${RELEASE_TAG}!"
+
+  cleanup-artifacts:
+    name: Clean up intermediate artifacts
+    if: always() && needs.publish.result == 'success'
+    needs: [prepare, build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Delete release-* artifacts from this run
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mapfile -t ALL_APKS < <(find downloaded_artifacts -type f -name "*.apk" | sort)
-          if [ "${#ALL_APKS[@]}" -eq 0 ]; then
-            echo "No APK files found in downloaded_artifacts/"
-            exit 1
-          fi
-          printf 'Uploading APKs:\n'
-          printf '  %s\n' "${ALL_APKS[@]}"
-
-          gh release create "v${{ needs.check-version.outputs.new_version }}" \
-            --title "${{ needs.check-version.outputs.new_version }}" \
-            --notes-file release_notes.md \
-            "${ALL_APKS[@]}"
+          gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith("release-")) | .id' > artifact-ids.txt
+          while IFS= read -r artifact_id; do
+            [[ -z "$artifact_id" ]] || gh api --method DELETE \
+              "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}"
+          done < artifact-ids.txt
