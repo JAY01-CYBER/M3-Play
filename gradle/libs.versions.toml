@@ -1,5 +1,5 @@
 [versions]
-m3color = "2026.1"
+materialKolor = "6.1.0"
 androidGradlePlugin = "9.4.1"
 annotation = "1.11.0"
 json = "20260814"
@@ -47,7 +47,7 @@ icons = "1.7.8"
 haze = "2.0.1"
 
 [libraries]
-m3color = { module = "com.github.Kyant0:m3color", version.ref = "m3color" }
+materialKolor = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
 
 # HAZE LIBRARIES - ONLY OFFICIAL EXISTING MODULES
 haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }

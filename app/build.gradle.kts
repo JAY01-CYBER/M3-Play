@@ -272,7 +272,7 @@ dependencies {
     implementation(project(":shazamkit"))
     implementation(project(":youlyplus"))
     implementation(project(":paxsenix"))
-    implementation(libs.m3color)
+    implementation(libs.materialKolor)
     implementation(libs.compose.cloudy)
     implementation(libs.lottie)
     implementation(libs.ktor.client.core)

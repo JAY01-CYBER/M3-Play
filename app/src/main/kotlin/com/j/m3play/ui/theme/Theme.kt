@@ -15,9 +15,12 @@
 
 package com.j.m3play.ui.theme
 
-import androidx.compose.ui.res.colorResource
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.hct.Hct
+import com.materialkolor.material3.dynamicColorScheme
 
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.colorResource
 
 import android.graphics.Bitmap
 import android.os.Build
@@ -29,8 +32,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,19 +40,8 @@ import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
-import com.kyant.m3color.hct.Hct
 import com.j.m3play.constants.ThemePaletteStyle
-import com.kyant.m3color.scheme.SchemeContent
-import com.kyant.m3color.scheme.SchemeExpressive
-import com.kyant.m3color.scheme.SchemeFidelity
-import com.kyant.m3color.scheme.SchemeFruitSalad
-import com.kyant.m3color.scheme.SchemeMonochrome
-import com.kyant.m3color.scheme.SchemeNeutral
-import com.kyant.m3color.scheme.SchemeRainbow
-import com.kyant.m3color.scheme.SchemeTonalSpot
-import com.kyant.m3color.scheme.SchemeVibrant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -81,22 +71,18 @@ fun M3PlayTheme(
     useSystemFont: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
     val isWallpaperDynamic =
         seedPalette == null && themeColor == DefaultThemeColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val useSystemDynamicColor =
-        isWallpaperDynamic && paletteStyle == ThemePaletteStyle.TONAL_SPOT
-    val wallpaperSeed = if (isWallpaperDynamic) {
+    val effectiveSeedColor = if (isWallpaperDynamic) {
         colorResource(android.R.color.system_accent1_500)
     } else {
         themeColor
     }
-    val effectiveSeedColor = if (isWallpaperDynamic) wallpaperSeed else themeColor
 
     val fontFamily = rememberAppFontFamily(useSystemFont)
     val typography = remember(fontFamily) { buildTypography(fontFamily) }
 
-    val appColorScheme =
+    val baseColorScheme =
         remember(seedPalette, effectiveSeedColor, darkTheme, paletteStyle) {
             if (seedPalette != null) {
                 exactPaletteColorScheme(
@@ -114,16 +100,8 @@ fun M3PlayTheme(
             }
         }
 
-    val baseColorScheme =
-        if (useSystemDynamicColor) {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-            appColorScheme
-        }
-
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, paletteStyle) {
-        val tinted = baseColorScheme.withExpressiveSurfaceTint(darkTheme, paletteStyle)
-        if (darkTheme && pureBlack) tinted.pureBlack(true) else tinted
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
+        if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
     }
 
     val animatedColorScheme = animateColorScheme(colorScheme)
@@ -201,70 +179,56 @@ private fun exactPaletteColorScheme(
     isDark: Boolean,
     paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
 ): ColorScheme {
-    val primaryScheme = m3Scheme(palette.primary, isDark, 0.0, paletteStyle)
-    val secondaryScheme = m3Scheme(palette.secondary, isDark, 0.0, paletteStyle)
-    val tertiaryScheme = m3Scheme(palette.tertiary, isDark, 0.0, paletteStyle)
-    val neutralScheme = m3Scheme(palette.neutral, isDark, 0.0, paletteStyle)
+    val primaryScheme = spec2025ColorScheme(palette.primary, isDark, paletteStyle)
+    if (
+        palette.secondary == palette.primary &&
+        palette.tertiary == palette.primary &&
+        palette.neutral == palette.primary
+    ) {
+        return primaryScheme
+    }
 
-    return ColorScheme(
-        primary = primaryScheme.primary.toComposeColor(),
-        onPrimary = primaryScheme.onPrimary.toComposeColor(),
-        primaryContainer = primaryScheme.primaryContainer.toComposeColor(),
-        onPrimaryContainer = primaryScheme.onPrimaryContainer.toComposeColor(),
-        inversePrimary = primaryScheme.inversePrimary.toComposeColor(),
+    val secondaryScheme = spec2025ColorScheme(palette.secondary, isDark, paletteStyle)
+    val tertiaryScheme = spec2025ColorScheme(palette.tertiary, isDark, paletteStyle)
+    val neutralScheme = spec2025ColorScheme(palette.neutral, isDark, paletteStyle)
 
-        secondary = secondaryScheme.primary.toComposeColor(),
-        onSecondary = secondaryScheme.onPrimary.toComposeColor(),
-        secondaryContainer = secondaryScheme.primaryContainer.toComposeColor(),
-        onSecondaryContainer = secondaryScheme.onPrimaryContainer.toComposeColor(),
-
-        tertiary = tertiaryScheme.primary.toComposeColor(),
-        onTertiary = tertiaryScheme.onPrimary.toComposeColor(),
-        tertiaryContainer = tertiaryScheme.primaryContainer.toComposeColor(),
-        onTertiaryContainer = tertiaryScheme.onPrimaryContainer.toComposeColor(),
-
-        background = neutralScheme.background.toComposeColor(),
-        onBackground = neutralScheme.onBackground.toComposeColor(),
-        surface = neutralScheme.surface.toComposeColor(),
-        onSurface = neutralScheme.onSurface.toComposeColor(),
-        surfaceVariant = neutralScheme.surfaceVariant.toComposeColor(),
-        onSurfaceVariant = neutralScheme.onSurfaceVariant.toComposeColor(),
-        inverseSurface = neutralScheme.inverseSurface.toComposeColor(),
-        inverseOnSurface = neutralScheme.inverseOnSurface.toComposeColor(),
-
-        surfaceBright = neutralScheme.surfaceBright.toComposeColor(),
-        surfaceDim = neutralScheme.surfaceDim.toComposeColor(),
-        surfaceContainer = neutralScheme.surfaceContainer.toComposeColor(),
-        surfaceContainerLow = neutralScheme.surfaceContainerLow.toComposeColor(),
-        surfaceContainerLowest = neutralScheme.surfaceContainerLowest.toComposeColor(),
-        surfaceContainerHigh = neutralScheme.surfaceContainerHigh.toComposeColor(),
-        surfaceContainerHighest = neutralScheme.surfaceContainerHighest.toComposeColor(),
-
-        outline = neutralScheme.outline.toComposeColor(),
-        outlineVariant = neutralScheme.outlineVariant.toComposeColor(),
-
-        error = primaryScheme.error.toComposeColor(),
-        onError = primaryScheme.onError.toComposeColor(),
-        errorContainer = primaryScheme.errorContainer.toComposeColor(),
-        onErrorContainer = primaryScheme.onErrorContainer.toComposeColor(),
-
-        scrim = neutralScheme.scrim.toComposeColor(),
-        surfaceTint = primaryScheme.surfaceTint.toComposeColor(),
-        primaryFixed = primaryScheme.primaryFixed.toComposeColor(),
-        primaryFixedDim = primaryScheme.primaryFixedDim.toComposeColor(),
-        onPrimaryFixed = primaryScheme.onPrimaryFixed.toComposeColor(),
-        onPrimaryFixedVariant = primaryScheme.onPrimaryFixedVariant.toComposeColor(),
-        secondaryFixed = secondaryScheme.primaryFixed.toComposeColor(),
-        secondaryFixedDim = secondaryScheme.primaryFixedDim.toComposeColor(),
-        onSecondaryFixed = secondaryScheme.onPrimaryFixed.toComposeColor(),
-        onSecondaryFixedVariant = secondaryScheme.onPrimaryFixedVariant.toComposeColor(),
-        tertiaryFixed = tertiaryScheme.primaryFixed.toComposeColor(),
-        tertiaryFixedDim = tertiaryScheme.primaryFixedDim.toComposeColor(),
-        onTertiaryFixed = tertiaryScheme.onPrimaryFixed.toComposeColor(),
-        onTertiaryFixedVariant = tertiaryScheme.onPrimaryFixedVariant.toComposeColor(),
+    return primaryScheme.copy(
+        secondary = secondaryScheme.primary,
+        onSecondary = secondaryScheme.onPrimary,
+        secondaryContainer = secondaryScheme.primaryContainer,
+        onSecondaryContainer = secondaryScheme.onPrimaryContainer,
+        secondaryFixed = secondaryScheme.primaryFixed,
+        secondaryFixedDim = secondaryScheme.primaryFixedDim,
+        onSecondaryFixed = secondaryScheme.onPrimaryFixed,
+        onSecondaryFixedVariant = secondaryScheme.onPrimaryFixedVariant,
+        tertiary = tertiaryScheme.primary,
+        onTertiary = tertiaryScheme.onPrimary,
+        tertiaryContainer = tertiaryScheme.primaryContainer,
+        onTertiaryContainer = tertiaryScheme.onPrimaryContainer,
+        tertiaryFixed = tertiaryScheme.primaryFixed,
+        tertiaryFixedDim = tertiaryScheme.primaryFixedDim,
+        onTertiaryFixed = tertiaryScheme.onPrimaryFixed,
+        onTertiaryFixedVariant = tertiaryScheme.onPrimaryFixedVariant,
+        background = neutralScheme.background,
+        onBackground = neutralScheme.onBackground,
+        surface = neutralScheme.surface,
+        onSurface = neutralScheme.onSurface,
+        surfaceVariant = neutralScheme.surfaceVariant,
+        onSurfaceVariant = neutralScheme.onSurfaceVariant,
+        inverseSurface = neutralScheme.inverseSurface,
+        inverseOnSurface = neutralScheme.inverseOnSurface,
+        surfaceBright = neutralScheme.surfaceBright,
+        surfaceDim = neutralScheme.surfaceDim,
+        surfaceContainer = neutralScheme.surfaceContainer,
+        surfaceContainerLow = neutralScheme.surfaceContainerLow,
+        surfaceContainerLowest = neutralScheme.surfaceContainerLowest,
+        surfaceContainerHigh = neutralScheme.surfaceContainerHigh,
+        surfaceContainerHighest = neutralScheme.surfaceContainerHighest,
+        outline = neutralScheme.outline,
+        outlineVariant = neutralScheme.outlineVariant,
+        scrim = neutralScheme.scrim,
     )
 }
-
 
 private fun m3DynamicColorScheme(
     seedPalette: ThemeSeedPalette?,
@@ -280,101 +244,61 @@ private fun m3DynamicColorScheme(
             paletteStyle = paletteStyle,
         )
     }
-
-    val scheme = m3Scheme(keyColor, isDark, contrastLevel, paletteStyle)
-
-    return ColorScheme(
-        primary = scheme.primary.toComposeColor(),
-        onPrimary = scheme.onPrimary.toComposeColor(),
-        primaryContainer = scheme.primaryContainer.toComposeColor(),
-        onPrimaryContainer = scheme.onPrimaryContainer.toComposeColor(),
-        inversePrimary = scheme.inversePrimary.toComposeColor(),
-
-        secondary = scheme.secondary.toComposeColor(),
-        onSecondary = scheme.onSecondary.toComposeColor(),
-        secondaryContainer = scheme.secondaryContainer.toComposeColor(),
-        onSecondaryContainer = scheme.onSecondaryContainer.toComposeColor(),
-
-        tertiary = scheme.tertiary.toComposeColor(),
-        onTertiary = scheme.onTertiary.toComposeColor(),
-        tertiaryContainer = scheme.tertiaryContainer.toComposeColor(),
-        onTertiaryContainer = scheme.onTertiaryContainer.toComposeColor(),
-
-        background = scheme.background.toComposeColor(),
-        onBackground = scheme.onBackground.toComposeColor(),
-        surface = scheme.surface.toComposeColor(),
-        onSurface = scheme.onSurface.toComposeColor(),
-        surfaceVariant = scheme.surfaceVariant.toComposeColor(),
-        onSurfaceVariant = scheme.onSurfaceVariant.toComposeColor(),
-        inverseSurface = scheme.inverseSurface.toComposeColor(),
-        inverseOnSurface = scheme.inverseOnSurface.toComposeColor(),
-
-        surfaceBright = scheme.surfaceBright.toComposeColor(),
-        surfaceDim = scheme.surfaceDim.toComposeColor(),
-        surfaceContainer = scheme.surfaceContainer.toComposeColor(),
-        surfaceContainerLow = scheme.surfaceContainerLow.toComposeColor(),
-        surfaceContainerLowest = scheme.surfaceContainerLowest.toComposeColor(),
-        surfaceContainerHigh = scheme.surfaceContainerHigh.toComposeColor(),
-        surfaceContainerHighest = scheme.surfaceContainerHighest.toComposeColor(),
-
-        outline = scheme.outline.toComposeColor(),
-        outlineVariant = scheme.outlineVariant.toComposeColor(),
-
-        error = scheme.error.toComposeColor(),
-        onError = scheme.onError.toComposeColor(),
-        errorContainer = scheme.errorContainer.toComposeColor(),
-        onErrorContainer = scheme.onErrorContainer.toComposeColor(),
-
-        scrim = scheme.scrim.toComposeColor(),
-        surfaceTint = scheme.surfaceTint.toComposeColor(),
-        primaryFixed = scheme.primaryFixed.toComposeColor(),
-        primaryFixedDim = scheme.primaryFixedDim.toComposeColor(),
-        onPrimaryFixed = scheme.onPrimaryFixed.toComposeColor(),
-        onPrimaryFixedVariant = scheme.onPrimaryFixedVariant.toComposeColor(),
-        secondaryFixed = scheme.secondaryFixed.toComposeColor(),
-        secondaryFixedDim = scheme.secondaryFixedDim.toComposeColor(),
-        onSecondaryFixed = scheme.onSecondaryFixed.toComposeColor(),
-        onSecondaryFixedVariant = scheme.onSecondaryFixedVariant.toComposeColor(),
-        tertiaryFixed = scheme.tertiaryFixed.toComposeColor(),
-        tertiaryFixedDim = scheme.tertiaryFixedDim.toComposeColor(),
-        onTertiaryFixed = scheme.onTertiaryFixed.toComposeColor(),
-        onTertiaryFixedVariant = scheme.onTertiaryFixedVariant.toComposeColor(),
+    return spec2025ColorScheme(
+        seedColor = keyColor,
+        isDark = isDark,
+        paletteStyle = paletteStyle,
+        contrastLevel = contrastLevel,
     )
 }
 
-private fun m3Scheme(
+private fun spec2025ColorScheme(
     seedColor: Color,
     isDark: Boolean,
-    contrastLevel: Double,
     paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
-) = Hct.fromInt(seedColor.toArgb()).let { hct ->
+    contrastLevel: Double = 0.0,
+): ColorScheme =
+    dynamicColorScheme(
+        seedColor = seedColor,
+        isDark = isDark,
+        style = resolvePaletteStyle(paletteStyle, seedColor),
+        contrastLevel = contrastLevel,
+        specVersion = ColorSpec.SpecVersion.SPEC_2025,
+    )
+
+private fun resolvePaletteStyle(
+    paletteStyle: ThemePaletteStyle,
+    seedColor: Color,
+): PaletteStyle =
     when (paletteStyle) {
-        ThemePaletteStyle.EXPRESSIVE -> SchemeExpressive(hct, isDark, contrastLevel)
-        ThemePaletteStyle.VIBRANT -> SchemeVibrant(hct, isDark, contrastLevel)
-        ThemePaletteStyle.NEUTRAL -> SchemeNeutral(hct, isDark, contrastLevel)
-        ThemePaletteStyle.MONOCHROME -> SchemeMonochrome(hct, isDark, contrastLevel)
-        ThemePaletteStyle.FIDELITY -> SchemeFidelity(hct, isDark, contrastLevel)
-        ThemePaletteStyle.CONTENT -> SchemeContent(hct, isDark, contrastLevel)
-        ThemePaletteStyle.RAINBOW -> SchemeRainbow(hct, isDark, contrastLevel)
-        ThemePaletteStyle.FRUIT_SALAD -> SchemeFruitSalad(hct, isDark, contrastLevel)
-        ThemePaletteStyle.TONAL_SPOT -> when {
-            hct.chroma < 4.0 -> SchemeMonochrome(hct, isDark, contrastLevel)
-            hct.chroma < 12.0 -> SchemeNeutral(hct, isDark, contrastLevel)
-            else -> SchemeTonalSpot(hct, isDark, contrastLevel)
+        ThemePaletteStyle.EXPRESSIVE -> PaletteStyle.Expressive
+        ThemePaletteStyle.VIBRANT -> PaletteStyle.Vibrant
+        ThemePaletteStyle.NEUTRAL -> PaletteStyle.Neutral
+        ThemePaletteStyle.MONOCHROME -> PaletteStyle.Monochrome
+        ThemePaletteStyle.FIDELITY -> PaletteStyle.Fidelity
+        ThemePaletteStyle.CONTENT -> PaletteStyle.Content
+        ThemePaletteStyle.RAINBOW -> PaletteStyle.Rainbow
+        ThemePaletteStyle.FRUIT_SALAD -> PaletteStyle.FruitSalad
+        ThemePaletteStyle.TONAL_SPOT -> {
+            val chroma = Hct.fromInt(seedColor.toArgb()).chroma
+            when {
+                chroma < 4.0 -> PaletteStyle.Monochrome
+                chroma < 12.0 -> PaletteStyle.Neutral
+                else -> PaletteStyle.TonalSpot
+            }
         }
     }
-}
 
 fun paletteStylePreviewColors(
     seedColor: Color,
     isDark: Boolean,
     paletteStyle: ThemePaletteStyle,
 ): List<Color> {
-    val scheme = m3Scheme(seedColor, isDark, 0.0, paletteStyle)
+    val scheme = spec2025ColorScheme(seedColor, isDark, paletteStyle, 0.0)
     return listOf(
-        scheme.primary.toComposeColor(),
-        scheme.secondary.toComposeColor(),
-        scheme.tertiary.toComposeColor(),
+        scheme.primary,
+        scheme.secondary,
+        scheme.tertiary,
     )
 }
 
@@ -432,107 +356,6 @@ fun Bitmap.extractGradientColors(): List<Color> {
 
     return listOf(first.rgb.toComposeColor(), second.rgb.toComposeColor())
         .sortedByDescending { it.luminance() }
-}
-
-private fun ColorScheme.withExpressiveSurfaceTint(
-    darkTheme: Boolean,
-    paletteStyle: ThemePaletteStyle,
-): ColorScheme {
-    if (paletteStyle == ThemePaletteStyle.MONOCHROME || paletteStyle == ThemePaletteStyle.NEUTRAL) {
-        return this
-    }
-
-    val primaryHct = Hct.fromInt(primary.toArgb())
-    val containerHct = Hct.fromInt(primaryContainer.toArgb())
-    val seedChroma = maxOf(primaryHct.chroma * 1.45, containerHct.chroma)
-    if (seedChroma < 12.0) return this
-
-    val hue = primaryHct.hue
-    val styleBoost = when (paletteStyle) {
-        ThemePaletteStyle.VIBRANT,
-        ThemePaletteStyle.EXPRESSIVE,
-        ThemePaletteStyle.FIDELITY,
-        ThemePaletteStyle.CONTENT -> 1.15
-        ThemePaletteStyle.RAINBOW,
-        ThemePaletteStyle.FRUIT_SALAD -> 1.08
-        else -> 1.0
-    }
-    val chromaScale = ((seedChroma / 38.0).coerceIn(0.90, 1.25)) * styleBoost
-    val keepMultiHueAccents =
-        paletteStyle == ThemePaletteStyle.RAINBOW || paletteStyle == ThemePaletteStyle.FRUIT_SALAD
-
-    fun hctColor(chroma: Double, tone: Double, customHue: Double = hue): Color =
-        Hct.from(customHue, (chroma * chromaScale).coerceAtLeast(0.0), tone).toInt().toComposeColor()
-
-    return if (darkTheme) {
-        val bg = hctColor(chroma = 38.0, tone = 6.5)
-        val vividPrimary = hctColor(chroma = 54.0, tone = 80.0)
-        val vividOnPrimary = hctColor(chroma = 40.0, tone = 14.0)
-        val pContainer = hctColor(chroma = 68.0, tone = 35.0)
-        val onPContainer = hctColor(chroma = 12.0, tone = 96.0)
-        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 54.0, tone = 28.0)
-        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 14.0, tone = 94.0)
-        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 48.0, tone = 24.0)
-        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 14.0, tone = 93.0)
-
-        copy(
-            primary = vividPrimary,
-            onPrimary = vividOnPrimary,
-            background = bg,
-            surface = bg,
-            surfaceDim = hctColor(chroma = 34.0, tone = 4.5),
-            surfaceBright = hctColor(chroma = 52.0, tone = 28.0),
-            surfaceContainerLowest = hctColor(chroma = 34.0, tone = 4.5),
-            surfaceContainerLow = hctColor(chroma = 40.0, tone = 11.5),
-            surfaceContainer = hctColor(chroma = 44.0, tone = 15.5),
-            surfaceContainerHigh = hctColor(chroma = 48.0, tone = 20.0),
-            surfaceContainerHighest = hctColor(chroma = 52.0, tone = 25.0),
-            surfaceVariant = hctColor(chroma = 44.0, tone = 19.0),
-            onBackground = hctColor(chroma = 10.0, tone = 96.0),
-            onSurface = hctColor(chroma = 10.0, tone = 96.0),
-            onSurfaceVariant = hctColor(chroma = 22.0, tone = 82.0),
-            outline = hctColor(chroma = 34.0, tone = 50.0),
-            outlineVariant = hctColor(chroma = 36.0, tone = 26.0),
-            primaryContainer = pContainer,
-            onPrimaryContainer = onPContainer,
-            secondaryContainer = sContainer,
-            onSecondaryContainer = onSContainer,
-            tertiaryContainer = tContainer,
-            onTertiaryContainer = onTContainer,
-        )
-    } else {
-        val bg = hctColor(chroma = 14.0, tone = 96.5)
-        val pContainer = hctColor(chroma = 52.0, tone = 84.0)
-        val onPContainer = hctColor(chroma = 36.0, tone = 14.0)
-        val sContainer = if (keepMultiHueAccents) secondaryContainer else hctColor(chroma = 38.0, tone = 87.0)
-        val onSContainer = if (keepMultiHueAccents) onSecondaryContainer else hctColor(chroma = 26.0, tone = 16.0)
-        val tContainer = if (keepMultiHueAccents) tertiaryContainer else hctColor(chroma = 32.0, tone = 89.0)
-        val onTContainer = if (keepMultiHueAccents) onTertiaryContainer else hctColor(chroma = 24.0, tone = 18.0)
-
-        copy(
-            background = bg,
-            surface = bg,
-            surfaceDim = hctColor(chroma = 22.0, tone = 86.0),
-            surfaceBright = hctColor(chroma = 10.0, tone = 98.5),
-            surfaceContainerLowest = hctColor(chroma = 8.0, tone = 99.0),
-            surfaceContainerLow = hctColor(chroma = 18.0, tone = 93.5),
-            surfaceContainer = hctColor(chroma = 24.0, tone = 90.0),
-            surfaceContainerHigh = hctColor(chroma = 28.0, tone = 86.5),
-            surfaceContainerHighest = hctColor(chroma = 32.0, tone = 83.0),
-            surfaceVariant = hctColor(chroma = 26.0, tone = 88.0),
-            onBackground = hctColor(chroma = 18.0, tone = 12.0),
-            onSurface = hctColor(chroma = 18.0, tone = 12.0),
-            onSurfaceVariant = hctColor(chroma = 24.0, tone = 30.0),
-            outline = hctColor(chroma = 24.0, tone = 46.0),
-            outlineVariant = hctColor(chroma = 24.0, tone = 74.0),
-            primaryContainer = pContainer,
-            onPrimaryContainer = onPContainer,
-            secondaryContainer = sContainer,
-            onSecondaryContainer = onSContainer,
-            tertiaryContainer = tContainer,
-            onTertiaryContainer = onTContainer,
-        )
-    }
 }
 
 fun ColorScheme.pureBlack(apply: Boolean) =
