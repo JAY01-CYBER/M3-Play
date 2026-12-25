@@ -18,6 +18,16 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.delay
+
 import com.j.m3play.ui.utils.resize
 
 import androidx.compose.ui.layout.ContentScale
@@ -1515,8 +1525,13 @@ fun MetroSpeedDialSection(
         }
     }
 
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     fun RandomTile() {
+        var isAnimating by remember { mutableStateOf(false) }
+        var showLoader by remember { mutableStateOf(false) }
+        val dotSpread = remember { Animatable(1f) }
+
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             shape = RoundedCornerShape(16.dp),
@@ -1524,9 +1539,36 @@ fun MetroSpeedDialSection(
                 .fillMaxSize()
                 .combinedClickable(
                     onClick = {
-                        if (!isRandomizing) {
+                        if (!isRandomizing && !isAnimating) {
+                            isAnimating = true
                             coroutineScope.launch {
-                                viewModel.getRandomItem()?.let(::openItem)
+                                try {
+                                    dotSpread.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = tween(
+                                            durationMillis = 220,
+                                            easing = FastOutSlowInEasing,
+                                        ),
+                                    )
+                                    showLoader = true
+                                    val startTime = System.currentTimeMillis()
+                                    val randomItem = viewModel.getRandomItem()
+                                    val elapsed = System.currentTimeMillis() - startTime
+                                    if (elapsed < 650L) {
+                                        delay(650L - elapsed)
+                                    }
+                                    randomItem?.let(::openItem)
+                                } finally {
+                                    showLoader = false
+                                    dotSpread.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                    isAnimating = false
+                                }
                             }
                         }
                     },
@@ -1535,29 +1577,26 @@ fun MetroSpeedDialSection(
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 val dotColor = MaterialTheme.colorScheme.onSecondaryContainer
-                listOf(
-                    Alignment.TopStart to 20.dp,
-                    Alignment.TopEnd to 20.dp,
-                    Alignment.Center to 0.dp,
-                    Alignment.BottomStart to 20.dp,
-                    Alignment.BottomEnd to 20.dp,
-                ).forEach { (align, offset) ->
-                    Box(
-                        modifier = Modifier
-                            .align(align)
-                            .padding(offset)
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(dotColor.copy(alpha = if (isRandomizing) 0.35f else 1f))
+                if (showLoader) {
+                    LoadingIndicator(
+                        modifier = Modifier.size(40.dp),
+                        color = dotColor,
                     )
-                }
-                
-                if (isRandomizing) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(28.dp),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                } else {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val radius = 6.dp.toPx()
+                        val cornerInset = 20.dp.toPx() + radius
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val dx = (cx - cornerInset).coerceAtLeast(0f) * dotSpread.value
+                        val dy = (cy - cornerInset).coerceAtLeast(0f) * dotSpread.value
+
+                        drawCircle(color = dotColor, radius = radius, center = Offset(cx - dx, cy - dy))
+                        drawCircle(color = dotColor, radius = radius, center = Offset(cx + dx, cy - dy))
+                        drawCircle(color = dotColor, radius = radius, center = Offset(cx, cy))
+                        drawCircle(color = dotColor, radius = radius, center = Offset(cx - dx, cy + dy))
+                        drawCircle(color = dotColor, radius = radius, center = Offset(cx + dx, cy + dy))
+                    }
                 }
             }
         }
