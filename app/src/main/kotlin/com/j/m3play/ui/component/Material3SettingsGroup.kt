@@ -80,11 +80,20 @@ private fun Material3SettingsItemRow(item: Material3SettingsItem) {
             item.leadingContent.invoke()
             Spacer(modifier = Modifier.width(16.dp))
         } else if (item.icon != null) {
+            val iconContainerColor = when {
+                !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+            }
+            val iconTintColor = when {
+                !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                else -> MaterialTheme.colorScheme.onPrimaryContainer
+            }
             Box(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = if (item.isHighlighted) 0.15f else 0.1f)),
+                    .background(iconContainerColor),
                 contentAlignment = Alignment.Center
             ) {
                 if (item.showBadge) {
@@ -92,7 +101,7 @@ private fun Material3SettingsItemRow(item: Material3SettingsItem) {
                         Icon(
                             painter = item.icon,
                             contentDescription = null,
-                            tint = if (!item.enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.primary,
+                            tint = iconTintColor,
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -100,7 +109,7 @@ private fun Material3SettingsItemRow(item: Material3SettingsItem) {
                     Icon(
                         painter = item.icon,
                         contentDescription = null,
-                        tint = if (!item.enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.primary,
+                        tint = iconTintColor,
                         modifier = Modifier.size(24.dp)
                     )
                 }
