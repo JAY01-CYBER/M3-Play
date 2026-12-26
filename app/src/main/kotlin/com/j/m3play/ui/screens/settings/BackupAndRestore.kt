@@ -451,7 +451,7 @@ fun BackupAndRestore(
 
                         BackupGroupedCard(
                             title = "Import from another app",
-                            description = "Merge likes, playlists and history from ArchiveTune, VIVI Music, InnerTune, OuterTune, ViMusic, RiMusic, Kreate, SimpMusic, Prism and compatible apps. Import listening history from BitChord and compatible Replay JSON backups.",
+                            description = "Merge likes, playlists and history from Metrolist, ArchiveTune, VIVI Music, InnerTune, OuterTune, ViMusic, RiMusic, Kreate, SimpMusic, Prism and compatible apps. Import listening history from BitChord and compatible Replay JSON backups.",
                             position = GroupedCardPosition.BOTTOM,
                             enabled = !isBusy,
                             onClick = {

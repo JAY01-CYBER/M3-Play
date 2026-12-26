@@ -37,7 +37,7 @@ import java.util.UUID
 import java.util.zip.ZipInputStream
 
 enum class ForeignLibraryFamily(val displayName: String) {
-    INNERTUNE("InnerTune / OuterTune / ArchiveTune / VIVI Music"),
+    INNERTUNE("Metrolist / InnerTune / OuterTune / ArchiveTune / VIVI Music"),
     VIMUSIC("ViMusic / RiMusic"),
     KREATE("Kreate"),
     SIMPMUSIC("SimpMusic"),
@@ -167,6 +167,106 @@ object ForeignBackupImporter {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     fun isYouTubeVideoId(id: String): Boolean = YOUTUBE_VIDEO_ID.matches(id)
+
+    fun isForeignBackupArchive(context: Context, uri: Uri): Boolean {
+        val stagingRoot = File(context.cacheDir, "restore-inspect-staging")
+        val stagingDir = File(stagingRoot, UUID.randomUUID().toString())
+        if (!stagingDir.mkdirs()) return false
+        return try {
+            val sourceFile = File(stagingDir, "inspect_source")
+            context.applicationContext.contentResolver.openInputStream(uri)?.use { input ->
+                copyLimited(input, sourceFile, MAX_EXTRACT_BYTES)
+            } ?: return false
+
+            val header = ByteArray(16)
+            val headerLen = sourceFile.inputStream().use { it.read(header) }
+            if (headerLen <= 0) return false
+
+            // Raw SQLite or JSON is always a foreign library import, never an M3Play zip backup
+            if (headerLen >= SQLITE_MAGIC.size && header.copyOf(SQLITE_MAGIC.size).contentEquals(SQLITE_MAGIC)) {
+                return true
+            }
+            val firstNonSpace =
+                sourceFile.inputStream().buffered().use { stream ->
+                    var b = stream.read()
+                    while (b != -1 && b.toChar().isWhitespace()) b = stream.read()
+                    b.takeIf { it != -1 }?.toChar()
+                }
+            if (firstNonSpace == '{') return true
+
+            if (headerLen < 2 || header[0] != 'P'.code.toByte() || header[1] != 'K'.code.toByte()) {
+                return false
+            }
+
+            val extractedDir = File(stagingDir, "unzipped").apply { mkdirs() }
+            val files = extractZipArchive(sourceFile, extractedDir)
+            val lowerNames = files.keys.map { it.lowercase() }.toSet()
+
+            // Metrolist portable backup markers
+            if ("manifest.json" in lowerNames || "settings.json" in lowerNames) return true
+
+            // M3Play native backup XML marker check
+            val settingsXml = files.entries.firstOrNull { it.key.equals("settings.xml", ignoreCase = true) }?.value
+            if (settingsXml != null) {
+                val head = runCatching { settingsXml.readText(Charsets.UTF_8).take(512) }.getOrDefault("")
+                if ("<M3PlayBackup" in head) return false
+            }
+
+            // Must have song.db at root to be a native M3Play backup; otherwise treat as foreign
+            val songDb = files["song.db"] ?: return true
+
+            // Compare SQLite user_version (bytes 60..63 big-endian) against M3Play's live DB version
+            val currentDbVersion = readSqliteUserVersion(context.getDatabasePath("song.db")) ?: 22
+            val stagedDbVersion = readSqliteUserVersion(songDb) ?: 0
+            if (stagedDbVersion > currentDbVersion) return true
+
+            // Inspect tables/columns inside staged song.db for foreign-only markers (e.g. Metrolist / OuterTune / VIVI)
+            val isForeignSchema =
+                runCatching {
+                    val db =
+                        SQLiteDatabase.openDatabase(
+                            songDb.absolutePath,
+                            null,
+                            SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                        )
+                    db.use { sqlite ->
+                        val tables = readTableColumns(sqlite)
+                        val songCols = tables["song"].orEmpty()
+                        val mapCols = tables["playlist_song_map"].orEmpty()
+                        val eventCols = tables["event"].orEmpty()
+                        "customtitle" in songCols ||
+                            "customartist" in songCols ||
+                            "pendingaccountkey" in mapCols ||
+                            "playtimeknown" in eventCols ||
+                            "import_track_match" in tables ||
+                            "local_playlist" in tables ||
+                            "songplaylistmap" in tables ||
+                            "play_events" in tables ||
+                            "user_song" in tables
+                    }
+                }.getOrDefault(false)
+
+            isForeignSchema
+        } catch (_: Exception) {
+            false
+        } finally {
+            stagingDir.deleteRecursively()
+        }
+    }
+
+    private fun readSqliteUserVersion(file: File): Int? {
+        if (!file.isFile || file.length() < 64) return null
+        return runCatching {
+            file.inputStream().use { stream ->
+                val header = ByteArray(64)
+                if (stream.read(header) < 64) return@use null
+                ((header[60].toInt() and 0xFF) shl 24) or
+                    ((header[61].toInt() and 0xFF) shl 16) or
+                    ((header[62].toInt() and 0xFF) shl 8) or
+                    (header[63].toInt() and 0xFF)
+            }
+        }.getOrNull()
+    }
 
     suspend fun importFromUri(
         context: Context,
@@ -1210,7 +1310,7 @@ object ForeignBackupImporter {
                     song.artists.forEachIndexed { idx, fa ->
                         val artistId = ensureArtist(this, fa.channelId, fa.name, null, null)
                         if (artistId != null && linkedArtistIds.add(artistId)) {
-                            insert(SongArtistMap(songId = song.id, artistId = artistId, position = idx))
+                            runCatching { insert(SongArtistMap(songId = song.id, artistId = artistId, position = idx)) }
                         }
                     }
                 }
@@ -1274,16 +1374,23 @@ object ForeignBackupImporter {
                     targetPlaylistId = existingPl.id
                     isNewPlaylist = false
                 } else {
-                    val created = PlaylistEntity(
+                    val safeBrowseId = pl.browseId?.takeIf { it !in existingByBrowseId }
+                    var created = PlaylistEntity(
                         id = PlaylistEntity.generatePlaylistId(),
                         name = pl.name,
-                        browseId = pl.browseId,
+                        browseId = safeBrowseId,
                         createdAt = pl.createdAtMs?.let(::epochToLocalDateTime) ?: LocalDateTime.now(),
                         lastUpdateTime = pl.updatedAtMs?.let(::epochToLocalDateTime) ?: LocalDateTime.now(),
                         isEditable = pl.isEditable,
                         thumbnailUrl = pl.thumbnailUrl,
                     )
                     insert(created)
+                    if (getPlaylistByIdBlocking(created.id) == null) {
+                        // Retry as local playlist if a browseId unique index collision ignored the insert
+                        created = created.copy(id = PlaylistEntity.generatePlaylistId(), browseId = null)
+                        insert(created)
+                    }
+                    if (getPlaylistByIdBlocking(created.id) == null) continue
                     targetPlaylistId = created.id
                     existingByName[created.name.lowercase()] = created
                     created.browseId?.let { existingByBrowseId[it] = created }
@@ -1298,15 +1405,17 @@ object ForeignBackupImporter {
                 var addedHere = 0
                 for (sid in validTrackIds) {
                     if (isNewPlaylist || presentSet.add(sid)) {
-                        insert(
-                            PlaylistSongMap(
-                                playlistId = targetPlaylistId,
-                                songId = sid,
-                                position = nextPos++,
-                            ),
-                        )
-                        presentSet.add(sid)
-                        addedHere++
+                        runCatching {
+                            insert(
+                                PlaylistSongMap(
+                                    playlistId = targetPlaylistId,
+                                    songId = sid,
+                                    position = nextPos++,
+                                ),
+                            )
+                            presentSet.add(sid)
+                            addedHere++
+                        }
                     }
                 }
                 existingPlaylistMaxPos[targetPlaylistId] = nextPos - 1
@@ -1330,14 +1439,16 @@ object ForeignBackupImporter {
                 val ts = epochToLocalDateTime(play.timestampMs)
                 val key = eventKey(play.songId, ts)
                 if (existingEventKeys.add(key)) {
-                    insert(
-                        Event(
-                            songId = play.songId,
-                            timestamp = ts,
-                            playTime = play.playTimeMs.coerceAtLeast(0L),
-                        ),
-                    )
-                    historyEventsAdded++
+                    runCatching {
+                        insert(
+                            Event(
+                                songId = play.songId,
+                                timestamp = ts,
+                                playTime = play.playTimeMs.coerceAtLeast(0L),
+                            ),
+                        )
+                        historyEventsAdded++
+                    }
                 }
             }
         }

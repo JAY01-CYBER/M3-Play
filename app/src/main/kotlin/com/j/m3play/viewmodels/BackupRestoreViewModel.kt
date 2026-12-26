@@ -429,6 +429,34 @@ class BackupRestoreViewModel @Inject constructor(
                     indeterminate = true,
                 )
 
+                // If the selected file is a Metrolist or other music app backup, safely merge it
+                // instead of overwriting M3Play's Room database with an incompatible schema.
+                if (ForeignBackupImporter.isForeignBackupArchive(context, uri)) {
+                    val summary =
+                        ForeignBackupImporter.importFromUri(
+                            context = context,
+                            database = database,
+                            uri = uri,
+                            onProgress = { step, percent, indeterminate ->
+                                emitProgress(
+                                    title = "Importing from another app",
+                                    step = step,
+                                    percent = percent,
+                                    indeterminate = indeterminate,
+                                )
+                            },
+                        )
+                    _foreignImportResult.value = summary
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            context,
+                            "Detected ${summary.sourceName} backup — merged safely into M3Play.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    return@launch
+                }
+
                 val entryNames = ArrayList<String>()
                 var hasDb = false
                 context.applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
@@ -468,6 +496,14 @@ class BackupRestoreViewModel @Inject constructor(
                 runCatching { database.awaitIdle() }
                 runCatching { database.checkpoint() }
                 runCatching { database.close() }
+                listOf(
+                    InternalDatabase.DB_NAME,
+                    "${InternalDatabase.DB_NAME}-wal",
+                    "${InternalDatabase.DB_NAME}-shm",
+                    "${InternalDatabase.DB_NAME}-journal",
+                ).forEach { dbPart ->
+                    runCatching { context.getDatabasePath(dbPart).delete() }
+                }
                 completedUnits++
 
                 context.applicationContext.contentResolver.openInputStream(uri)?.use { stream ->
