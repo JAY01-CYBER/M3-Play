@@ -8,6 +8,20 @@
 
 package com.j.m3play.ui.component
 
+import com.j.m3play.backup.PlaylistSourceStore
+
+import com.j.m3play.backup.PlaylistSource
+
+import androidx.compose.ui.platform.LocalContext
+
+import androidx.compose.runtime.remember
+
+import androidx.compose.runtime.getValue
+
+import androidx.compose.runtime.collectAsState
+
+import androidx.compose.runtime.LaunchedEffect
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -179,7 +193,18 @@ fun LibraryPlaylistListItem(
     showDragHandle: Boolean = false,
     dragHandleModifier: Modifier = Modifier,
 ) {
+    val badgeContext = LocalContext.current
+    LaunchedEffect(Unit) { PlaylistSourceStore.init(badgeContext) }
+    val sourceMap by PlaylistSourceStore.sources.collectAsState()
+    val playlistSource =
+        remember(playlist.id, playlist.playlist.browseId, playlist.playlist.thumbnailUrl, sourceMap) {
+            PlaylistSourceStore.resolve(playlist, sourceMap)
+        }
+
     val trailing: @Composable RowScope.() -> Unit = {
+        if (playlistSource != PlaylistSource.LOCAL) {
+            PlatformSourceBadge(source = playlistSource)
+        }
         if (showDragHandle) {
             androidx.compose.material3.IconButton(
                 onClick = { },

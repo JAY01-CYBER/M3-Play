@@ -15,6 +15,20 @@
 
 package com.j.m3play.viewmodels
 
+import kotlinx.coroutines.sync.withPermit
+
+import kotlinx.coroutines.sync.Semaphore
+
+import kotlinx.coroutines.coroutineScope
+
+import kotlinx.coroutines.awaitAll
+
+import kotlinx.coroutines.async
+
+import java.util.concurrent.atomic.AtomicInteger
+
+import com.j.m3play.backup.PlaylistSourceStore
+
 import kotlinx.serialization.json.Json
 
 import kotlinx.serialization.encodeToString
@@ -227,6 +241,7 @@ class BackupRestoreViewModel @Inject constructor(
     val platformPickerState: StateFlow<PlatformPickerUiState?> = _platformPickerState.asStateFlow()
 
     fun loadSavedPlatformAccounts(context: Context) {
+        PlaylistSourceStore.init(context)
         if (accountsLoaded) return
         accountsLoaded = true
         viewModelScope.launch(Dispatchers.IO) {
@@ -328,26 +343,35 @@ class BackupRestoreViewModel @Inject constructor(
         selected: List<RemotePlaylistItem>,
     ) {
         if (selected.isEmpty()) return
+        PlaylistSourceStore.init(context)
         _platformPickerState.value = null
         viewModelScope.launch(Dispatchers.IO) {
             val title = "Importing from ${account.platform.displayName}"
             try {
-                val parsedList = mutableListOf<ParsedExternalPlaylist>()
-                selected.forEachIndexed { idx, item ->
-                    emitProgress(
-                        title = title,
-                        step = "Fetching \"${item.name}\" (${idx + 1}/${selected.size})...",
-                        percent = ((idx * 25) / selected.size.coerceAtLeast(1)).coerceIn(2, 25),
-                        indeterminate = true,
-                    )
-                    parsedList += PlatformAccountImporter.loadPlaylistTracks(account, item) { loaded ->
-                        emitProgress(
-                            title = title,
-                            step = "Fetching \"${item.name}\" ($loaded tracks)...",
-                            percent = 15,
-                            indeterminate = true,
-                        )
-                    }
+                val fetchSemaphore = Semaphore(4)
+                val fetchedCount = AtomicInteger(0)
+                emitProgress(
+                    title = title,
+                    step = "Fetching ${selected.size} playlists...",
+                    percent = 5,
+                    indeterminate = true,
+                )
+                val parsedList = coroutineScope {
+                    selected.map { item ->
+                        async(Dispatchers.IO) {
+                            fetchSemaphore.withPermit {
+                                val parsed = PlatformAccountImporter.loadPlaylistTracks(account, item)
+                                val done = fetchedCount.incrementAndGet()
+                                emitProgress(
+                                    title = title,
+                                    step = "Fetched $done/${selected.size}: ${item.name}",
+                                    percent = ((done * 25) / selected.size.coerceAtLeast(1)).coerceIn(5, 25),
+                                    indeterminate = false,
+                                )
+                                parsed
+                            }
+                        }
+                    }.awaitAll()
                 }
                 val summary = UnifiedPlaylistImporter.importParsedPlaylists(
                     database = database,
@@ -384,6 +408,7 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun importPlaylistFromLink(context: Context, url: String, customName: String? = null) {
+        PlaylistSourceStore.init(context)
         viewModelScope.launch(Dispatchers.IO) {
             val title = "Importing playlist"
             try {
@@ -418,6 +443,7 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun importPlaylistFromFile(context: Context, uri: Uri) {
+        PlaylistSourceStore.init(context)
         viewModelScope.launch(Dispatchers.IO) {
             val title = "Importing playlist file"
             try {
@@ -452,6 +478,7 @@ class BackupRestoreViewModel @Inject constructor(
     }
 
     fun importPlaylistFromText(context: Context, rawText: String, playlistName: String? = null) {
+        PlaylistSourceStore.init(context)
         viewModelScope.launch(Dispatchers.IO) {
             val title = "Importing track list"
             try {

@@ -5,6 +5,10 @@
 
 package com.j.m3play.backup
 
+import kotlinx.coroutines.withTimeoutOrNull
+
+import java.util.concurrent.ConcurrentHashMap
+
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -425,14 +429,25 @@ object UnifiedPlaylistImporter {
     }
 
 
+    @Volatile private var cachedAppleJwt: String? = null
+    @Volatile private var cachedAppleJwtExpiryMs: Long = 0L
+    private val trackMatchCache = ConcurrentHashMap<String, SongItem>()
+
     internal fun fetchAppleDeveloperToken(): String {
+        val now = System.currentTimeMillis()
+        val cached = cachedAppleJwt
+        if (cached != null && now < cachedAppleJwtExpiryMs) return cached
         val browseHtml = httpGetText("https://music.apple.com/browse")
         val bundlePath =
             Regex("""/assets/index[^"'\s]*\.js""").find(browseHtml)?.value
                 ?: throw IllegalStateException("Could not initialize Apple Music catalog token.")
         val jsBundle = httpGetText("https://music.apple.com$bundlePath")
-        return Regex("""eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""").find(jsBundle)?.value
-            ?: throw IllegalStateException("Apple Music developer token not found.")
+        val jwt =
+            Regex("""eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""").find(jsBundle)?.value
+                ?: throw IllegalStateException("Apple Music developer token not found.")
+        cachedAppleJwt = jwt
+        cachedAppleJwtExpiryMs = now + 6L * 60L * 60L * 1000L
+        return jwt
     }
 
     private fun fetchAppleMusic(
@@ -924,7 +939,7 @@ object UnifiedPlaylistImporter {
         } else {
             val tracks = parsed.tracks
             totalCount = tracks.size
-            val semaphore = Semaphore(4)
+            val semaphore = Semaphore(10)
             val done = AtomicInteger(0)
 
             val matchedPairs: List<Pair<ImportTrackCandidate, SongItem?>> = coroutineScope {
@@ -1031,6 +1046,7 @@ object UnifiedPlaylistImporter {
                 }
             }
         }
+        PlaylistSourceStore.record(playlistId, parsed.source)
 
         onProgress("Import complete", 100, false)
         return PlaylistImportSummary(
@@ -1056,28 +1072,40 @@ object UnifiedPlaylistImporter {
             )
         }
 
+        val cacheKey = "${normalizeForMatch(track.title)}|${normalizeForMatch(track.artist)}"
+        if (cacheKey.length > 1) {
+            trackMatchCache[cacheKey]?.let { return it }
+        }
+
         val query = listOf(track.title, track.artist).filter(String::isNotBlank).joinToString(" ").trim()
         if (query.isBlank()) return null
 
         val songResults =
-            YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
-                .getOrNull()
-                ?.items
-                ?.filterIsInstance<SongItem>()
-                .orEmpty()
+            withTimeoutOrNull(8_000L) {
+                YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
+                    .getOrNull()
+                    ?.items
+                    ?.filterIsInstance<SongItem>()
+            }.orEmpty()
 
         val candidates =
             if (songResults.isNotEmpty()) songResults
             else {
-                YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO)
-                    .getOrNull()
-                    ?.items
-                    ?.filterIsInstance<SongItem>()
-                    .orEmpty()
+                withTimeoutOrNull(8_000L) {
+                    YouTube.search(query, YouTube.SearchFilter.FILTER_VIDEO)
+                        .getOrNull()
+                        ?.items
+                        ?.filterIsInstance<SongItem>()
+                }.orEmpty()
             }
 
         if (candidates.isEmpty()) return null
-        return candidates.maxByOrNull { scoreCandidate(track, it) } ?: candidates.first()
+        val best = candidates.maxByOrNull { scoreCandidate(track, it) } ?: candidates.first()
+        if (cacheKey.length > 1) {
+            if (trackMatchCache.size > 4000) trackMatchCache.clear()
+            trackMatchCache[cacheKey] = best
+        }
+        return best
     }
 
     private fun scoreCandidate(track: ImportTrackCandidate, item: SongItem): Int {

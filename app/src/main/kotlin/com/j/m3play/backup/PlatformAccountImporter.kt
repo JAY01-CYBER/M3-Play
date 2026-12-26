@@ -5,6 +5,8 @@
 
 package com.j.m3play.backup
 
+import java.util.concurrent.ConcurrentHashMap
+
 import com.j.m3play.spotify.Spotify
 import com.j.m3play.spotify.SpotifyAuth
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +112,17 @@ object PlatformAccountImporter {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val spotifyMutex = Mutex()
+    private val spotifyTokenCache = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    private suspend fun getSpotifyToken(spDc: String, spKey: String): String {
+        val now = System.currentTimeMillis()
+        spotifyTokenCache[spDc]?.let { (tok, exp) ->
+            if (now < exp && tok.isNotBlank()) return tok
+        }
+        val fetched = SpotifyAuth.fetchAccessToken(spDc, spKey).getOrThrow().accessToken
+        spotifyTokenCache[spDc] = fetched to (now + 45L * 60L * 1000L)
+        return fetched
+    }
 
     val amazonMarketplaces = listOf(
         AmazonMarketplace("India", "music.amazon.in"),
@@ -225,10 +238,10 @@ object PlatformAccountImporter {
         }
 
     private suspend fun resolveSpotifyProfile(session: PlatformSession.Spotify): ConnectedPlatformAccount {
-        val token = SpotifyAuth.fetchAccessToken(session.spDc, session.spKey).getOrThrow()
+        val accessToken = getSpotifyToken(session.spDc, session.spKey)
         val user =
             spotifyMutex.withLock {
-                Spotify.accessToken = token.accessToken
+                Spotify.accessToken = accessToken
                 Spotify.me().getOrNull()
             }
         val uid = user?.id?.takeIf(String::isNotBlank) ?: session.spDc.hashCode().toUInt().toString(16)
@@ -388,9 +401,9 @@ object PlatformAccountImporter {
 
     private suspend fun loadSpotifyPlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> {
         val spDc = account.spDc?.takeIf(String::isNotBlank) ?: error("Spotify session missing. Sign in again.")
-        val token = SpotifyAuth.fetchAccessToken(spDc, account.spKey.orEmpty()).getOrThrow()
+        val accessToken = getSpotifyToken(spDc, account.spKey.orEmpty())
         return spotifyMutex.withLock {
-            Spotify.accessToken = token.accessToken
+            Spotify.accessToken = accessToken
             val playlists = mutableListOf(
                 RemotePlaylistItem(id = LIKED_ID, name = "Liked Songs", trackCount = 0, imageUrl = null, isLikedSongs = true),
             )
@@ -423,9 +436,9 @@ object PlatformAccountImporter {
         onProgress: (Int) -> Unit,
     ): ParsedExternalPlaylist {
         val spDc = account.spDc?.takeIf(String::isNotBlank) ?: error("Spotify session missing. Sign in again.")
-        val token = SpotifyAuth.fetchAccessToken(spDc, account.spKey.orEmpty()).getOrThrow()
+        val accessToken = getSpotifyToken(spDc, account.spKey.orEmpty())
         val tracks = spotifyMutex.withLock {
-            Spotify.accessToken = token.accessToken
+            Spotify.accessToken = accessToken
             val collected = mutableListOf<ImportTrackCandidate>()
             if (playlist.isLikedSongs) {
                 var offset = 0

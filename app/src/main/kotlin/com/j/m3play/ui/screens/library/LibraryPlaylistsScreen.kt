@@ -8,6 +8,14 @@
 
 package com.j.m3play.ui.screens.library
 
+import com.j.m3play.ui.component.PlaylistPlatformSectionHeader
+
+import com.j.m3play.ui.component.PlaylistPlatformFilterBar
+
+import com.j.m3play.backup.PlaylistSourceStore
+
+import com.j.m3play.backup.PlaylistSource
+
 import com.j.m3play.ui.component.ExpressivePullToRefreshIndicator
 
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -173,6 +181,22 @@ fun LibraryPlaylistsScreen(
     val canEnterReorderMode = sortType == PlaylistSortType.CUSTOM && selectedTagIds.isEmpty()
     var reorderEnabled by rememberSaveable { mutableStateOf(false) }
     val canReorderPlaylists = canEnterReorderMode && reorderEnabled
+    LaunchedEffect(Unit) { PlaylistSourceStore.init(context) }
+    val sourceMap by PlaylistSourceStore.sources.collectAsState()
+    var selectedSourceKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlistsBySource =
+        remember(visiblePlaylists, sourceMap) {
+            visiblePlaylists.groupBy { PlaylistSourceStore.resolve(it, sourceMap) }
+        }
+    val activeSources =
+        remember(playlistsBySource) {
+            PlaylistSource.entries.filter { playlistsBySource[it].orEmpty().isNotEmpty() }
+        }
+    val selectedSource =
+        remember(selectedSourceKey, activeSources) {
+            PlaylistSource.fromKey(selectedSourceKey)?.takeIf { it in activeSources }
+        }
+    val showSourceSections = !canReorderPlaylists && activeSources.any { it != PlaylistSource.LOCAL }
     
     val listHeaderItems = 4 
     val mutableVisiblePlaylists = remember { mutableStateListOf<Playlist>() }
@@ -333,16 +357,27 @@ fun LibraryPlaylistsScreen(
                 }
             }
 
+            if (showSourceSections) {
+                item(key = "platform_filter_bar", contentType = CONTENT_TYPE_HEADER) {
+                    PlaylistPlatformFilterBar(
+                        activeSources = activeSources,
+                        counts = activeSources.associateWith { playlistsBySource[it].orEmpty().size },
+                        selectedSource = selectedSource,
+                        onSelect = { selectedSourceKey = it?.key },
+                    )
+                }
+            }
+
             if (canReorderPlaylists) {
                 itemsIndexed(items = mutableVisiblePlaylists, key = { _, item -> item.id }, contentType = { _, _ -> CONTENT_TYPE_PLAYLIST }) { _, playlist ->
                     ReorderableItem(state = reorderableState, key = playlist.id) {
                         LibraryPlaylistListItem(
-                            navController = navController, 
-                            menuState = menuState, 
-                            coroutineScope = coroutineScope, 
-                            playlist = playlist, 
-                            showDragHandle = true, 
-                            dragHandleModifier = Modifier.draggableHandle(), 
+                            navController = navController,
+                            menuState = menuState,
+                            coroutineScope = coroutineScope,
+                            playlist = playlist,
+                            showDragHandle = true,
+                            dragHandleModifier = Modifier.draggableHandle(),
                             modifier = Modifier
                                 .animateItem()
                                 .fillMaxWidth()
@@ -350,13 +385,35 @@ fun LibraryPlaylistsScreen(
                         )
                     }
                 }
+            } else if (showSourceSections) {
+                val sourcesToShow = if (selectedSource != null) listOf(selectedSource) else activeSources
+                sourcesToShow.forEach { source ->
+                    val group = playlistsBySource[source].orEmpty()
+                    if (group.isNotEmpty()) {
+                        item(key = "pl_section_${source.key}", contentType = CONTENT_TYPE_HEADER) {
+                            PlaylistPlatformSectionHeader(source = source, count = group.size)
+                        }
+                        items(items = group, key = { "${source.key}_${it.id}" }, contentType = { CONTENT_TYPE_PLAYLIST }) { playlist ->
+                            LibraryPlaylistListItem(
+                                navController = navController,
+                                menuState = menuState,
+                                coroutineScope = coroutineScope,
+                                playlist = playlist,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             } else {
                 items(items = visiblePlaylists, key = { it.id }, contentType = { CONTENT_TYPE_PLAYLIST }) { playlist ->
                     LibraryPlaylistListItem(
-                        navController = navController, 
-                        menuState = menuState, 
-                        coroutineScope = coroutineScope, 
-                        playlist = playlist, 
+                        navController = navController,
+                        menuState = menuState,
+                        coroutineScope = coroutineScope,
+                        playlist = playlist,
                         modifier = Modifier
                             .animateItem()
                             .fillMaxWidth()
