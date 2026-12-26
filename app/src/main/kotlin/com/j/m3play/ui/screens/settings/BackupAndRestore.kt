@@ -244,8 +244,9 @@ fun BackupAndRestore(
     var showAmazonRegionPicker by rememberSaveable { mutableStateOf(false) }
     var selectedAmazonHost by rememberSaveable { mutableStateOf("music.amazon.in") }
 
+    val platformAccountContext = LocalContext.current
     LaunchedEffect(Unit) {
-        viewModel.loadSavedPlatformAccounts(context)
+        viewModel.loadSavedPlatformAccounts(platformAccountContext)
     }
     var activeLinkPlatform by rememberSaveable { mutableStateOf<String?>(null) }
     var showFileOrTextDialog by rememberSaveable { mutableStateOf(false) }
