@@ -687,3 +687,8 @@ val LastSeenVersionKey = stringPreferencesKey("lastSeenVersion")
 
 val SyncThemeWithAppIconKey = booleanPreferencesKey("syncThemeWithAppIcon")
 val SelectedAppIconKey = stringPreferencesKey("selectedAppIcon")
+
+// Automatic Backup
+val AutoBackupEnabledKey = booleanPreferencesKey("autoBackupEnabled")
+val AutoBackupFrequencyKey = stringPreferencesKey("autoBackupFrequency")
+val AutoBackupLastSuccessKey = longPreferencesKey("autoBackupLastSuccess")

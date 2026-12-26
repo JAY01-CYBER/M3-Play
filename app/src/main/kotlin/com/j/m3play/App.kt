@@ -15,6 +15,10 @@
 
 package com.j.m3play
 
+import com.j.m3play.backup.AutomaticBackupWorker
+
+import com.j.m3play.backup.AutoBackupFrequency
+
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
@@ -137,6 +141,15 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) {
             try {
                 val prefs = dataStore.data.first()
+
+                runCatching {
+                    AutomaticBackupWorker.schedule(
+                        context = this@App,
+                        enabled = prefs[AutoBackupEnabledKey] == true,
+                        frequency = AutoBackupFrequency.fromSetting(prefs[AutoBackupFrequencyKey]),
+                        replaceExisting = false,
+                    )
+                }.onFailure { Timber.w(it, "Automatic backup schedule skipped") }
                 
                 prefs[ContentCountryKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { country ->
                     YouTube.locale = YouTube.locale.copy(gl = country)

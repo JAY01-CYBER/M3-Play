@@ -17,17 +17,13 @@
 
 package com.j.m3play.ui.screens.settings
 
-import com.j.m3play.ui.component.hazeTopBarGlass
-import com.j.m3play.ui.component.hazeGlassTopBarColors
-import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
-import com.j.m3play.ui.component.hazeTopBarSource
-import dev.chrisbanes.haze.rememberHazeState
-
+import android.net.Uri
+import android.text.format.DateUtils
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,22 +35,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -69,29 +67,41 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.edit
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
+import com.j.m3play.backup.AutoBackupFrequency
+import com.j.m3play.backup.AutomaticBackupWorker
+import com.j.m3play.backup.BackupArchiveHelper
+import com.j.m3play.constants.AutoBackupEnabledKey
+import com.j.m3play.constants.AutoBackupFrequencyKey
+import com.j.m3play.constants.AutoBackupLastSuccessKey
 import com.j.m3play.db.entities.Song
-import com.j.m3play.ui.component.Material3SettingsGroup
-import com.j.m3play.ui.component.Material3SettingsItem
-import com.j.m3play.ui.component.NewActionButton
 import com.j.m3play.ui.component.IconButton
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeTopBarSource
 import com.j.m3play.ui.menu.AddToPlaylistDialogOnline
 import com.j.m3play.ui.menu.LoadingScreen
 import com.j.m3play.ui.utils.backToMain
+import com.j.m3play.utils.dataStore
 import com.j.m3play.viewmodels.BackupRestoreViewModel
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
+import java.io.File
 
 private val CSV_MIME_TYPES =
     arrayOf(
@@ -107,6 +117,97 @@ private val CSV_MIME_TYPES =
         "application/octet-stream",
     )
 
+private enum class GroupedCardPosition { SINGLE, TOP, MIDDLE, BOTTOM }
+
+private fun groupedCardShape(position: GroupedCardPosition): RoundedCornerShape =
+    when (position) {
+        GroupedCardPosition.SINGLE -> RoundedCornerShape(22.dp)
+        GroupedCardPosition.TOP -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+        GroupedCardPosition.MIDDLE -> RoundedCornerShape(6.dp)
+        GroupedCardPosition.BOTTOM -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
+    }
+
+@Composable
+private fun BackupSectionHeader(
+    title: String,
+    subtitle: String? = null,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.primary,
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BackupGroupedCard(
+    title: String,
+    description: String,
+    position: GroupedCardPosition,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    val shape = groupedCardShape(position)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(enabled = enabled, onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
+            .alpha(if (enabled) 1f else 0.55f),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (trailingContent != null) {
+                trailingContent()
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackupAndRestore(
@@ -120,13 +221,28 @@ fun BackupAndRestore(
     var isProgressStarted by rememberSaveable { mutableStateOf(false) }
     var progressStatus by remember { mutableStateOf("") }
     var progressPercentage by rememberSaveable { mutableIntStateOf(0) }
-    
+
+    var showFrequencyDialog by rememberSaveable { mutableStateOf(false) }
+    var showRestoreConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showLocalBackupsDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRestoreFile by remember { mutableStateOf<File?>(null) }
+
     val backupRestoreProgress by viewModel.backupRestoreProgress.collectAsState()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    
+
+    val prefs by context.dataStore.data.collectAsState(initial = null)
+    val autoBackupEnabled = prefs?.get(AutoBackupEnabledKey) == true
+    val autoBackupFrequency = AutoBackupFrequency.fromSetting(prefs?.get(AutoBackupFrequencyKey))
+    val lastAutoBackupMillis = prefs?.get(AutoBackupLastSuccessKey) ?: 0L
+
+    var localBackups by remember { mutableStateOf<List<File>>(emptyList()) }
+    LaunchedEffect(lastAutoBackupMillis, showLocalBackupsDialog) {
+        localBackups = AutomaticBackupWorker.listBackups(context)
+    }
+
     val backupLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
             if (uri != null) {
                 viewModel.backup(context, uri)
             }
@@ -144,33 +260,55 @@ fun BackupAndRestore(
                 val result = viewModel.importPlaylistFromCsv(context, uri)
                 importedSongs.clear()
                 importedSongs.addAll(result)
-
                 if (importedSongs.isNotEmpty()) {
                     showChoosePlaylistDialogOnline = true
                 }
             }
         }
-    val importM3uLauncherOnline = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        coroutineScope.launch {
-            val result = viewModel.loadM3UOnline(context, uri)
-            importedSongs.clear()
-            importedSongs.addAll(result)
-
-            if (importedSongs.isNotEmpty()) {
-                showChoosePlaylistDialogOnline = true
+    val importM3uLauncherOnline =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            coroutineScope.launch {
+                val result = viewModel.loadM3UOnline(context, uri)
+                importedSongs.clear()
+                importedSongs.addAll(result)
+                if (importedSongs.isNotEmpty()) {
+                    showChoosePlaylistDialogOnline = true
+                }
             }
+        }
+
+    fun updateAutoBackup(enabled: Boolean, frequency: AutoBackupFrequency) {
+        coroutineScope.launch {
+            context.dataStore.edit { settings ->
+                settings[AutoBackupEnabledKey] = enabled
+                settings[AutoBackupFrequencyKey] = frequency.name
+            }
+            AutomaticBackupWorker.schedule(
+                context = context,
+                enabled = enabled,
+                frequency = frequency,
+                replaceExisting = true,
+            )
         }
     }
 
+    val isBusy = backupRestoreProgress != null || isProgressStarted
     val topBarHazeState = rememberHazeState()
 
     Scaffold(
-        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 modifier = Modifier.hazeTopBarGlass(topBarHazeState),
-                title = { Text(stringResource(R.string.backup_restore), fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        text = "Backup & import",
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = navController::navigateUp,
@@ -180,10 +318,10 @@ fun BackupAndRestore(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = hazeGlassTopBarColors()
+                colors = hazeGlassTopBarColors(),
             )
         },
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = MaterialTheme.colorScheme.surface,
     ) { innerPadding ->
         val bottomInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
@@ -194,177 +332,308 @@ fun BackupAndRestore(
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
                 ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = innerPadding.calculateTopPadding() + 8.dp, bottom = bottomInsets + 40.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
+                bottom = bottomInsets + 40.dp,
+            ),
         ) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(52.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.backup),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(26.dp),
-                                    )
-                                }
-                            }
+            // 1. Automatic backup
+            item(key = "automatic_backup_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackupSectionHeader(
+                        title = "Automatic backup",
+                        subtitle = "Backups stay on this device. Android may defer scheduled runs to save battery.",
+                    )
 
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.backup_restore),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
+                    val hasLocalCopies = localBackups.isNotEmpty()
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BackupGroupedCard(
+                            title = "Automatic backup",
+                            description = "Save a local backup automatically and keep the 10 most recent copies.",
+                            position = if (autoBackupEnabled || hasLocalCopies) GroupedCardPosition.TOP else GroupedCardPosition.SINGLE,
+                            enabled = !isBusy,
+                            onClick = { updateAutoBackup(!autoBackupEnabled, autoBackupFrequency) },
+                            trailingContent = {
+                                Switch(
+                                    checked = autoBackupEnabled,
+                                    onCheckedChange = { checked ->
+                                        updateAutoBackup(checked, autoBackupFrequency)
+                                    },
+                                    enabled = !isBusy,
+                                    thumbContent = if (autoBackupEnabled) {
+                                        {
+                                            Icon(
+                                                painter = painterResource(R.drawable.check),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                                            )
+                                        }
+                                    } else null,
                                 )
+                            },
+                        )
 
-                                Row(
-                                    modifier = Modifier
-                                        .padding(top = 10.dp)
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(".backup") },
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
+                        if (autoBackupEnabled) {
+                            val freqDescription =
+                                if (lastAutoBackupMillis > 0L) {
+                                    val rel = DateUtils.getRelativeTimeSpanString(
+                                        lastAutoBackupMillis,
+                                        System.currentTimeMillis(),
+                                        DateUtils.MINUTE_IN_MILLIS,
                                     )
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(".m3u") },
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                    )
-                                    AssistChip(
-                                        onClick = {},
-                                        label = { Text(".csv") },
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                    )
+                                    "${autoBackupFrequency.label} • Last backup $rel"
+                                } else {
+                                    autoBackupFrequency.label
                                 }
-                            }
+                            BackupGroupedCard(
+                                title = "Backup frequency",
+                                description = freqDescription,
+                                position = if (hasLocalCopies) GroupedCardPosition.MIDDLE else GroupedCardPosition.BOTTOM,
+                                enabled = !isBusy,
+                                onClick = { showFrequencyDialog = true },
+                            )
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            NewActionButton(
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.backup),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    )
-                                },
-                                text = stringResource(R.string.action_backup),
-                                onClick = {
-                                    val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
-                                    backupLauncher.launch(
-                                        "${context.getString(R.string.app_name)}_${
-                                            LocalDateTime.now().format(formatter)
-                                        }.backup"
-                                    )
-                                },
-                                modifier = Modifier.weight(1f),
-                                backgroundColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-
-                            NewActionButton(
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.restore),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    )
-                                },
-                                text = stringResource(R.string.action_restore),
-                                onClick = { restoreLauncher.launch(arrayOf("application/octet-stream")) },
-                                modifier = Modifier.weight(1f),
-                                backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        if (hasLocalCopies) {
+                            BackupGroupedCard(
+                                title = "Saved automatic backups",
+                                description = "${localBackups.size} local copy(s) ready to restore or share",
+                                position = GroupedCardPosition.BOTTOM,
+                                enabled = !isBusy,
+                                onClick = { showLocalBackupsDialog = true },
                             )
                         }
                     }
                 }
             }
 
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-                    elevation = CardDefaults.cardElevation(0.dp),
-                ) {
-                    Material3SettingsGroup(
-                        title = stringResource(R.string.import_playlist),
-                        items = listOf(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.playlist_add),
-                                title = {
-                                    Text(
-                                        text = stringResource(R.string.import_online),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                description = {
-                                    Text(
-                                        text = "audio/*",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                onClick = { importM3uLauncherOnline.launch(arrayOf("audio/*")) },
-                            ),
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.playlist_add),
-                                title = {
-                                    Text(
-                                        text = stringResource(R.string.import_csv),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                description = {
-                                    Text(
-                                        text = "text/csv",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                onClick = { importPlaylistFromCsv.launch(CSV_MIME_TYPES) },
-                            ),
+            // 2. Backup & import
+            item(key = "backup_and_restore_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackupSectionHeader(title = "Backup & import")
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BackupGroupedCard(
+                            title = "Back up",
+                            description = "Export settings, library database, playlists, likes, and history to a zip file",
+                            position = GroupedCardPosition.TOP,
+                            enabled = !isBusy,
+                            onClick = {
+                                backupLauncher.launch(BackupArchiveHelper.defaultBackupFilename("M3Play"))
+                            },
                         )
-                    )
+
+                        BackupGroupedCard(
+                            title = "Share backup",
+                            description = "Create a backup and send it straight to another app",
+                            position = GroupedCardPosition.MIDDLE,
+                            enabled = !isBusy,
+                            onClick = { viewModel.shareBackup(context) },
+                        )
+
+                        BackupGroupedCard(
+                            title = "Restore",
+                            description = "Restore an M3Play backup. The app will restart after a successful restore.",
+                            position = GroupedCardPosition.BOTTOM,
+                            enabled = !isBusy,
+                            onClick = { showRestoreConfirmDialog = true },
+                        )
+                    }
+                }
+            }
+
+            // 3. Playlist imports
+            item(key = "playlist_imports_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackupSectionHeader(title = "Playlist imports")
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        BackupGroupedCard(
+                            title = stringResource(R.string.import_online),
+                            description = "Import M3U / M3U8 playlist files and match songs online",
+                            position = GroupedCardPosition.TOP,
+                            enabled = !isBusy,
+                            onClick = { importM3uLauncherOnline.launch(arrayOf("audio/*", "*/*")) },
+                        )
+
+                        BackupGroupedCard(
+                            title = stringResource(R.string.import_csv),
+                            description = "Import CSV playlist files (Title, Artist)",
+                            position = GroupedCardPosition.BOTTOM,
+                            enabled = !isBusy,
+                            onClick = { importPlaylistFromCsv.launch(CSV_MIME_TYPES) },
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (showFrequencyDialog) {
+        AlertDialog(
+            onDismissRequest = { showFrequencyDialog = false },
+            title = { Text("Backup frequency") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AutoBackupFrequency.entries.forEach { freq ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .selectable(
+                                    selected = autoBackupFrequency == freq,
+                                    role = Role.RadioButton,
+                                    onClick = {
+                                        updateAutoBackup(true, freq)
+                                        showFrequencyDialog = false
+                                    },
+                                )
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = autoBackupFrequency == freq,
+                                onClick = null,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = freq.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFrequencyDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showRestoreConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showRestoreConfirmDialog = false },
+            title = { Text("Restore backup?") },
+            text = {
+                Text("Restoring replaces your current library, playlists, and settings, then restarts M3Play.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRestoreConfirmDialog = false
+                        restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    },
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRestoreConfirmDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showLocalBackupsDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocalBackupsDialog = false },
+            title = { Text("Saved automatic backups") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (localBackups.isEmpty()) {
+                        Text("No automatic backups saved yet.")
+                    } else {
+                        localBackups.take(10).forEach { file ->
+                            val relTime = DateUtils.getRelativeTimeSpanString(
+                                file.lastModified(),
+                                System.currentTimeMillis(),
+                                DateUtils.MINUTE_IN_MILLIS,
+                            )
+                            val sizeLabel = Formatter.formatShortFileSize(context, file.length())
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = file.name,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "$relTime • $sizeLabel",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            showLocalBackupsDialog = false
+                                            viewModel.shareExistingBackupFile(context, file)
+                                        },
+                                    ) {
+                                        Text("Share")
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            showLocalBackupsDialog = false
+                                            pendingRestoreFile = file
+                                        },
+                                    ) {
+                                        Text("Restore")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLocalBackupsDialog = false }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            },
+        )
+    }
+
+    pendingRestoreFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreFile = null },
+            title = { Text("Restore automatic backup?") },
+            text = {
+                Text("Restore ${file.name}? Your current library and settings will be replaced and M3Play will restart.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingRestoreFile = null
+                        viewModel.restore(context, Uri.fromFile(file))
+                    },
+                ) {
+                    Text("Restore")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreFile = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
     }
 
     AddToPlaylistDialogOnline(
@@ -375,7 +644,7 @@ fun BackupAndRestore(
         onDismiss = { showChoosePlaylistDialogOnline = false },
         onProgressStart = { newVal -> isProgressStarted = newVal },
         onPercentageChange = { newPercentage -> progressPercentage = newPercentage },
-        onStatusChange = { progressStatus = it }
+        onStatusChange = { progressStatus = it },
     )
 
     LaunchedEffect(progressPercentage, isProgressStarted) {

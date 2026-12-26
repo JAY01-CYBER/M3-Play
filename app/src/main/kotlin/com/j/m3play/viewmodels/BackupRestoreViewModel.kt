@@ -15,6 +15,12 @@
 
 package com.j.m3play.viewmodels
 
+import com.j.m3play.backup.BackupArchiveHelper
+
+import androidx.core.content.FileProvider
+
+import android.app.Activity
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -259,6 +265,98 @@ class BackupRestoreViewModel @Inject constructor(
                 }
             } finally {
                 _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun shareBackup(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = context.getString(R.string.backup_in_progress)
+            try {
+                val shareDir = File(context.cacheDir, "shared_backups")
+                if (!shareDir.exists()) shareDir.mkdirs()
+                shareDir.listFiles()?.forEach { it.delete() }
+
+                val backupFile = File(shareDir, BackupArchiveHelper.defaultBackupFilename("M3Play"))
+                FileOutputStream(backupFile).use { outputStream ->
+                    BackupArchiveHelper.writeBackupZip(
+                        context = context,
+                        database = database,
+                        outputStream = outputStream,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                }
+
+                val contentUri =
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.FileProvider",
+                        backupFile,
+                    )
+                val sendIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                val chooser = Intent.createChooser(sendIntent, "Share backup").apply {
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(chooser)
+                }
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    val msg = exception.message ?: context.getString(R.string.backup_create_failed)
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun shareExistingBackupFile(context: Context, sourceFile: File) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val shareDir = File(context.cacheDir, "shared_backups")
+                if (!shareDir.exists()) shareDir.mkdirs()
+                shareDir.listFiles()?.forEach { it.delete() }
+
+                val sharedCopy = File(shareDir, sourceFile.name)
+                sourceFile.copyTo(sharedCopy, overwrite = true)
+
+                val contentUri =
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.FileProvider",
+                        sharedCopy,
+                    )
+                val sendIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                val chooser = Intent.createChooser(sendIntent, "Share backup").apply {
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(chooser)
+                }
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, exception.message ?: "Failed to share backup", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
