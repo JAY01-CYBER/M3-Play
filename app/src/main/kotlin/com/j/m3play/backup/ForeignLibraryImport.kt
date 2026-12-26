@@ -5,6 +5,28 @@
 
 package com.j.m3play.backup
 
+import java.io.StringReader
+
+import org.xmlpull.v1.XmlPullParser
+
+import com.j.m3play.utils.dataStore
+
+import com.j.m3play.innertube.YouTube
+
+import com.j.m3play.constants.VisitorDataKey
+
+import com.j.m3play.constants.InnerTubeCookieKey
+
+import com.j.m3play.constants.DataSyncIdKey
+
+import com.j.m3play.constants.AccountNameKey
+
+import com.j.m3play.constants.AccountEmailKey
+
+import com.j.m3play.constants.AccountChannelHandleKey
+
+import androidx.datastore.preferences.core.edit
+
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
@@ -74,6 +96,7 @@ data class ForeignPlaylist(
     val isEditable: Boolean = true,
     val createdAtMs: Long? = null,
     val updatedAtMs: Long? = null,
+    val bookmarkedAtMs: Long? = null,
     val thumbnailUrl: String? = null,
 )
 
@@ -90,12 +113,22 @@ data class ForeignBookmark(
     val bookmarkedAtMs: Long,
 )
 
+data class ForeignAccount(
+    val innerTubeCookie: String,
+    val accountName: String? = null,
+    val accountEmail: String? = null,
+    val accountChannelHandle: String? = null,
+    val visitorData: String? = null,
+    val dataSyncId: String? = null,
+)
+
 data class ForeignLibrary(
     val family: ForeignLibraryFamily,
     val songs: List<ForeignSong>,
     val playlists: List<ForeignPlaylist> = emptyList(),
     val plays: List<ForeignPlay> = emptyList(),
     val artists: List<ForeignBookmark> = emptyList(),
+    val account: ForeignAccount? = null,
 )
 
 data class ForeignImportSummary(
@@ -108,6 +141,7 @@ data class ForeignImportSummary(
     val artistsBookmarked: Int,
     val totalSongsFound: Int = 0,
     val totalPlaylistsFound: Int = 0,
+    val accountImportedName: String? = null,
 )
 
 class UnsupportedForeignLibraryException(
@@ -280,7 +314,18 @@ object ForeignBackupImporter {
         onProgress("Inspecting backup file...", 10, true)
         val library = readForeignLibraryFromUri(context, uri, onProgress)
         onProgress("Merging ${library.family.displayName} library...", 55, false)
-        return mergeIntoDatabase(database, library, onProgress)
+        val mergedSummary = mergeIntoDatabase(database, library, onProgress)
+        val importedAccountName =
+            library.account?.let { acc ->
+                onProgress("Importing account...", 95, true)
+                applyImportedAccount(context, acc)
+                acc.accountName?.takeIf(String::isNotBlank)
+                    ?: acc.accountEmail?.takeIf(String::isNotBlank)
+                    ?: acc.accountChannelHandle?.takeIf(String::isNotBlank)
+                    ?: "YouTube Music account"
+            }
+        onProgress("Import complete", 100, false)
+        return mergedSummary.copy(accountImportedName = importedAccountName)
     }
 
     private fun readForeignLibraryFromUri(
@@ -592,6 +637,7 @@ object ForeignBackupImporter {
                 isEditable = row.long("isEditable") != 0L,
                 createdAtMs = row.long("createdAt") ?: row.long("createDate"),
                 updatedAtMs = row.long("lastUpdateTime"),
+                bookmarkedAtMs = row.long("bookmarkedAt"),
                 thumbnailUrl = row.text("thumbnailUrl").remoteArtwork(),
             )
         }
@@ -607,7 +653,8 @@ object ForeignBackupImporter {
 
         val artists = readBookmarks(db, tables, "artist", "name", "thumbnailUrl", "bookmarkedAt")
         val mergedSongs = mergeMetrolistLikedSongs(songs, companions)
-        return ForeignLibrary(ForeignLibraryFamily.INNERTUNE, mergedSongs, playlists, plays, artists)
+        val account = extractAccountFromCompanions(companions)
+        return ForeignLibrary(ForeignLibraryFamily.INNERTUNE, mergedSongs, playlists, plays, artists, account)
     }
 
     private fun mergeMetrolistLikedSongs(
@@ -722,6 +769,81 @@ object ForeignBackupImporter {
             else -> Unit
         }
         return null
+    }
+
+    private fun extractAccountFromCompanions(companions: Map<String, File>): ForeignAccount? {
+        val settingsJson =
+            companions.entries
+                .firstOrNull { it.key.substringAfterLast('/').equals("settings.json", ignoreCase = true) }
+                ?.value
+        if (settingsJson != null && settingsJson.isFile && settingsJson.length() <= MAX_JSON_BYTES) {
+            val fromJson =
+                runCatching {
+                    val rootEl = json.parseToJsonElement(settingsJson.readText(Charsets.UTF_8))
+                    val cookie = findJsonStringByKey(rootEl, "innerTubeCookie")?.trim()
+                    if (!cookie.isNullOrBlank() && (cookie.contains("SAPISID=") || cookie.length > 20)) {
+                        ForeignAccount(
+                            innerTubeCookie = cookie,
+                            accountName = findJsonStringByKey(rootEl, "accountName")?.trim()?.takeIf(String::isNotBlank),
+                            accountEmail = findJsonStringByKey(rootEl, "accountEmail")?.trim()?.takeIf(String::isNotBlank),
+                            accountChannelHandle = findJsonStringByKey(rootEl, "accountChannelHandle")?.trim()?.takeIf(String::isNotBlank),
+                            visitorData = findJsonStringByKey(rootEl, "visitorData")?.trim()?.takeIf { it.isNotBlank() && it != "null" },
+                            dataSyncId = findJsonStringByKey(rootEl, "dataSyncId")?.trim()?.takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    } else null
+                }.getOrNull()
+            if (fromJson != null) return fromJson
+        }
+
+        val settingsXml =
+            companions.entries
+                .firstOrNull { it.key.substringAfterLast('/').equals("settings.xml", ignoreCase = true) }
+                ?.value
+        if (settingsXml != null && settingsXml.isFile && settingsXml.length() <= MAX_JSON_BYTES) {
+            val fromXml =
+                runCatching {
+                    val map = LinkedHashMap<String, String>()
+                    val parser = android.util.Xml.newPullParser()
+                    parser.setInput(StringReader(settingsXml.readText(Charsets.UTF_8)))
+                    var eventType = parser.eventType
+                    while (eventType != XmlPullParser.END_DOCUMENT) {
+                        if (eventType == XmlPullParser.START_TAG && parser.name == "string") {
+                            val k = parser.getAttributeValue(null, "name")
+                            val v = parser.getAttributeValue(null, "value")
+                            if (k != null && v != null) map[k] = v
+                        }
+                        eventType = parser.next()
+                    }
+                    val cookie = map["innerTubeCookie"]?.trim()
+                    if (!cookie.isNullOrBlank() && (cookie.contains("SAPISID=") || cookie.length > 20)) {
+                        ForeignAccount(
+                            innerTubeCookie = cookie,
+                            accountName = map["accountName"]?.trim()?.takeIf(String::isNotBlank),
+                            accountEmail = map["accountEmail"]?.trim()?.takeIf(String::isNotBlank),
+                            accountChannelHandle = map["accountChannelHandle"]?.trim()?.takeIf(String::isNotBlank),
+                            visitorData = map["visitorData"]?.trim()?.takeIf { it.isNotBlank() && it != "null" },
+                            dataSyncId = map["dataSyncId"]?.trim()?.takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    } else null
+                }.getOrNull()
+            if (fromXml != null) return fromXml
+        }
+
+        return null
+    }
+
+    private suspend fun applyImportedAccount(context: Context, account: ForeignAccount) {
+        context.applicationContext.dataStore.edit { settings ->
+            settings[InnerTubeCookieKey] = account.innerTubeCookie
+            account.accountName?.let { settings[AccountNameKey] = it }
+            account.accountEmail?.let { settings[AccountEmailKey] = it }
+            account.accountChannelHandle?.let { settings[AccountChannelHandleKey] = it }
+            account.visitorData?.let { settings[VisitorDataKey] = it }
+            account.dataSyncId?.let { settings[DataSyncIdKey] = it }
+        }
+        YouTube.cookie = account.innerTubeCookie
+        account.visitorData?.takeIf(String::isNotBlank)?.let { YouTube.visitorData = it }
+        account.dataSyncId?.takeIf(String::isNotBlank)?.let { YouTube.dataSyncId = it }
     }
 
     // ------------------------------------------------------------------
@@ -1339,23 +1461,37 @@ object ForeignBackupImporter {
         library: ForeignLibrary,
         onProgress: (step: String, percent: Int, indeterminate: Boolean) -> Unit,
     ): ForeignImportSummary {
-        val existingPlaylists = database.playlistsByCreateDateAsc().first()
+        // Read ALL playlists including any previously imported rows where bookmarkedAt was NULL
+        val allExistingPlaylists = mutableListOf<PlaylistEntity>()
+        val existingPlaylistSongIds = mutableMapOf<String, MutableSet<String>>()
+        val existingPlaylistMaxPos = mutableMapOf<String, Int>()
+        runCatching {
+            val rdb = database.openHelper.readableDatabase
+            rdb.query("SELECT id FROM playlist").use { c ->
+                while (c.moveToNext()) {
+                    val pid = c.getString(0) ?: continue
+                    database.getPlaylistByIdBlocking(pid)?.playlist?.let(allExistingPlaylists::add)
+                }
+            }
+        }
+        if (allExistingPlaylists.isEmpty()) {
+            allExistingPlaylists.addAll(database.playlistsByCreateDateAsc().first().map { it.playlist })
+        }
+
         val existingByBrowseId =
-            existingPlaylists
-                .mapNotNull { pl -> pl.playlist.browseId?.let { it to pl.playlist } }
+            allExistingPlaylists
+                .mapNotNull { pl -> pl.browseId?.let { it to pl } }
                 .toMap()
                 .toMutableMap()
         val existingByName =
-            existingPlaylists
-                .associate { it.playlist.name.lowercase() to it.playlist }
+            allExistingPlaylists
+                .associate { it.name.lowercase() to it }
                 .toMutableMap()
 
-        val existingPlaylistSongIds = mutableMapOf<String, MutableSet<String>>()
-        val existingPlaylistMaxPos = mutableMapOf<String, Int>()
-        for (pl in existingPlaylists) {
-            val rows = database.playlistSongs(pl.playlist.id).first()
-            existingPlaylistSongIds[pl.playlist.id] = rows.mapTo(mutableSetOf()) { it.map.songId }
-            existingPlaylistMaxPos[pl.playlist.id] = rows.maxOfOrNull { it.map.position } ?: -1
+        for (pl in allExistingPlaylists) {
+            val rows = database.playlistSongs(pl.id).first()
+            existingPlaylistSongIds[pl.id] = rows.mapTo(mutableSetOf()) { it.map.songId }
+            existingPlaylistMaxPos[pl.id] = rows.maxOfOrNull { it.map.position } ?: -1
         }
 
         val existingEventKeys =
@@ -1486,11 +1622,27 @@ object ForeignBackupImporter {
                     pl.browseId?.let { existingByBrowseId[it] }
                         ?: existingByName[pl.name.lowercase()]
 
+                val importedBookmarkedAt =
+                    pl.bookmarkedAtMs?.let(::epochToLocalDateTime)
+                        ?: pl.createdAtMs?.let(::epochToLocalDateTime)
+                        ?: LocalDateTime.now()
+
                 val targetPlaylistId: String
                 val isNewPlaylist: Boolean
+                var unhiddenExisting = false
                 if (existingPl != null) {
                     targetPlaylistId = existingPl.id
                     isNewPlaylist = false
+                    if (existingPl.bookmarkedAt == null) {
+                        val updatedPl = existingPl.copy(
+                            bookmarkedAt = importedBookmarkedAt,
+                            thumbnailUrl = existingPl.thumbnailUrl ?: pl.thumbnailUrl,
+                        )
+                        update(updatedPl)
+                        existingByName[updatedPl.name.lowercase()] = updatedPl
+                        updatedPl.browseId?.let { existingByBrowseId[it] = updatedPl }
+                        unhiddenExisting = true
+                    }
                 } else {
                     val safeBrowseId = pl.browseId?.takeIf { it !in existingByBrowseId }
                     var created = PlaylistEntity(
@@ -1500,6 +1652,7 @@ object ForeignBackupImporter {
                         createdAt = pl.createdAtMs?.let(::epochToLocalDateTime) ?: LocalDateTime.now(),
                         lastUpdateTime = pl.updatedAtMs?.let(::epochToLocalDateTime) ?: LocalDateTime.now(),
                         isEditable = pl.isEditable,
+                        bookmarkedAt = importedBookmarkedAt,
                         thumbnailUrl = pl.thumbnailUrl,
                     )
                     insert(created)
@@ -1538,7 +1691,7 @@ object ForeignBackupImporter {
                 }
                 existingPlaylistMaxPos[targetPlaylistId] = nextPos - 1
                 playlistTracksAdded += addedHere
-                if (!isNewPlaylist && addedHere > 0) playlistsMerged++
+                if (!isNewPlaylist && (addedHere > 0 || unhiddenExisting)) playlistsMerged++
             }
 
             for (play in library.plays) {

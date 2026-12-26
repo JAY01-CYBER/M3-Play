@@ -675,6 +675,9 @@ fun BackupAndRestore(
                     Text("• Liked songs merged: ${summary.likesMerged}")
                     Text("• Playlists updated/created: ${summary.playlistsMerged} (${summary.playlistTracksAdded} tracks)")
                     Text("• History events added: ${summary.historyEventsAdded}")
+                    if (!summary.accountImportedName.isNullOrBlank()) {
+                        Text("• Account imported: ${summary.accountImportedName}")
+                    }
                     if (summary.artistsBookmarked > 0) {
                         Text("• Bookmarked artists added: ${summary.artistsBookmarked}")
                     }
