@@ -15,6 +15,10 @@
 
 package com.j.m3play.viewmodels
 
+import com.j.m3play.backup.UnifiedPlaylistImporter
+
+import com.j.m3play.backup.PlaylistImportSummary
+
 import com.j.m3play.backup.UnsupportedForeignLibraryException
 
 import com.j.m3play.backup.ForeignImportSummary
@@ -174,6 +178,115 @@ class BackupRestoreViewModel @Inject constructor(
 
     fun clearForeignImportResult() {
         _foreignImportResult.value = null
+    }
+
+    private val _playlistImportResult = MutableStateFlow<PlaylistImportSummary?>(null)
+    val playlistImportResult: StateFlow<PlaylistImportSummary?> = _playlistImportResult.asStateFlow()
+
+    fun clearPlaylistImportResult() {
+        _playlistImportResult.value = null
+    }
+
+    fun importPlaylistFromLink(context: Context, url: String, customName: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing playlist"
+            try {
+                val summary =
+                    UnifiedPlaylistImporter.importFromLink(
+                        database = database,
+                        rawInput = url,
+                        customName = customName,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import playlist from link",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun importPlaylistFromFile(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing playlist file"
+            try {
+                val summary =
+                    UnifiedPlaylistImporter.importFromFile(
+                        context = context,
+                        database = database,
+                        uri = uri,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import playlist file",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun importPlaylistFromText(context: Context, rawText: String, playlistName: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing track list"
+            try {
+                val summary =
+                    UnifiedPlaylistImporter.importFromText(
+                        database = database,
+                        rawText = rawText,
+                        customName = playlistName,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import track list",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
     }
 
     fun importFromAnotherApp(context: Context, uri: Uri) {
