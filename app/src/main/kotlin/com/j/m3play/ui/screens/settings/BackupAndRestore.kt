@@ -234,7 +234,8 @@ fun BackupAndRestore(
     val backupRestoreProgress by viewModel.backupRestoreProgress.collectAsState()
     val foreignImportResult by viewModel.foreignImportResult.collectAsState()
     val playlistImportResult by viewModel.playlistImportResult.collectAsState()
-    var showImportLinkDialog by rememberSaveable { mutableStateOf(false) }
+    var activeLinkPlatform by rememberSaveable { mutableStateOf<String?>(null) }
+    var showFileOrTextDialog by rememberSaveable { mutableStateOf(false) }
     var importLinkUrl by rememberSaveable { mutableStateOf("") }
     var importLinkName by rememberSaveable { mutableStateOf("") }
     var showImportTextDialog by rememberSaveable { mutableStateOf(false) }
@@ -486,29 +487,59 @@ fun BackupAndRestore(
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BackupGroupedCard(
-                            title = "Import from link",
-                            description = "Paste a Spotify, Apple Music, YouTube Music, Deezer, Tidal, or Amazon Music playlist or album link.",
+                            title = "Spotify",
+                            description = "Paste a Spotify playlist or album link",
                             position = GroupedCardPosition.TOP,
                             enabled = !isBusy,
-                            onClick = { showImportLinkDialog = true },
+                            onClick = { activeLinkPlatform = "Spotify" },
                         )
 
                         BackupGroupedCard(
-                            title = "Import from file",
-                            description = "Import CSV, TSV, M3U, M3U8, JSON, or text playlist files and match songs on YouTube Music.",
+                            title = "Apple Music",
+                            description = "Paste an Apple Music playlist or album link",
                             position = GroupedCardPosition.MIDDLE,
                             enabled = !isBusy,
-                            onClick = {
-                                unifiedPlaylistFileLauncher.launch(arrayOf("*/*"))
-                            },
+                            onClick = { activeLinkPlatform = "Apple Music" },
                         )
 
                         BackupGroupedCard(
-                            title = "Paste track list",
-                            description = "Paste songs (Artist - Title, one per line) or YouTube links to create a playlist.",
+                            title = "YouTube Music",
+                            description = "Import public playlists from YouTube or YouTube Music links",
+                            position = GroupedCardPosition.MIDDLE,
+                            enabled = !isBusy,
+                            onClick = { activeLinkPlatform = "YouTube Music" },
+                        )
+
+                        BackupGroupedCard(
+                            title = "Deezer",
+                            description = "Paste a Deezer playlist or album link",
+                            position = GroupedCardPosition.MIDDLE,
+                            enabled = !isBusy,
+                            onClick = { activeLinkPlatform = "Deezer" },
+                        )
+
+                        BackupGroupedCard(
+                            title = "Tidal",
+                            description = "Paste a Tidal playlist or album link",
+                            position = GroupedCardPosition.MIDDLE,
+                            enabled = !isBusy,
+                            onClick = { activeLinkPlatform = "Tidal" },
+                        )
+
+                        BackupGroupedCard(
+                            title = "Amazon Music",
+                            description = "Paste an Amazon Music playlist or album link",
+                            position = GroupedCardPosition.MIDDLE,
+                            enabled = !isBusy,
+                            onClick = { activeLinkPlatform = "Amazon Music" },
+                        )
+
+                        BackupGroupedCard(
+                            title = "File or text",
+                            description = "Import playlist files (CSV, TSV, M3U, M3U8, JSON) or paste a track list",
                             position = GroupedCardPosition.BOTTOM,
                             enabled = !isBusy,
-                            onClick = { showImportTextDialog = true },
+                            onClick = { showFileOrTextDialog = true },
                         )
                     }
                 }
@@ -718,22 +749,32 @@ fun BackupAndRestore(
         )
     }
 
-    if (showImportLinkDialog) {
+    activeLinkPlatform?.let { platform ->
+        val placeholderUrl =
+            when (platform) {
+                "Spotify" -> "https://open.spotify.com/playlist/..."
+                "Apple Music" -> "https://music.apple.com/..."
+                "YouTube Music" -> "https://music.youtube.com/playlist?list=..."
+                "Deezer" -> "https://www.deezer.com/playlist/..."
+                "Tidal" -> "https://tidal.com/browse/playlist/..."
+                "Amazon Music" -> "https://music.amazon.com/playlists/..."
+                else -> "https://..."
+            }
         AlertDialog(
-            onDismissRequest = { showImportLinkDialog = false },
-            title = { Text("Import from link") },
+            onDismissRequest = { activeLinkPlatform = null },
+            title = { Text("Import from $platform") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Supports Spotify, Apple Music, YouTube Music, Deezer, Tidal, and Amazon Music links.",
+                        text = "Paste a public $platform playlist or album link to import it into M3Play.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     OutlinedTextField(
                         value = importLinkUrl,
                         onValueChange = { importLinkUrl = it },
-                        label = { Text("Playlist or album URL") },
-                        placeholder = { Text("https://open.spotify.com/playlist/...") },
+                        label = { Text("$platform link") },
+                        placeholder = { Text(placeholderUrl) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -752,7 +793,7 @@ fun BackupAndRestore(
                     onClick = {
                         val url = importLinkUrl.trim()
                         val custom = importLinkName.trim().takeIf(String::isNotBlank)
-                        showImportLinkDialog = false
+                        activeLinkPlatform = null
                         importLinkUrl = ""
                         importLinkName = ""
                         viewModel.importPlaylistFromLink(context, url, custom)
@@ -762,7 +803,47 @@ fun BackupAndRestore(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showImportLinkDialog = false }) {
+                TextButton(onClick = { activeLinkPlatform = null }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (showFileOrTextDialog) {
+        AlertDialog(
+            onDismissRequest = { showFileOrTextDialog = false },
+            title = { Text("File or text") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Import a playlist file (CSV, TSV, M3U, M3U8, JSON, TXT) or paste a list of tracks.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = {
+                            showFileOrTextDialog = false
+                            unifiedPlaylistFileLauncher.launch(arrayOf("*/*"))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Choose playlist file")
+                    }
+                    Button(
+                        onClick = {
+                            showFileOrTextDialog = false
+                            showImportTextDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Paste track list")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showFileOrTextDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
