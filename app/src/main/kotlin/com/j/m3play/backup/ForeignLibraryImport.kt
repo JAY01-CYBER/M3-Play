@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -32,7 +33,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.time.Instant
 import java.time.LocalDateTime
-import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.zip.ZipInputStream
 
@@ -105,6 +106,8 @@ data class ForeignImportSummary(
     val playlistTracksAdded: Int,
     val historyEventsAdded: Int,
     val artistsBookmarked: Int,
+    val totalSongsFound: Int = 0,
+    val totalPlaylistsFound: Int = 0,
 )
 
 class UnsupportedForeignLibraryException(
@@ -203,7 +206,7 @@ object ForeignBackupImporter {
             val lowerNames = files.keys.map { it.lowercase() }.toSet()
 
             // Metrolist portable backup markers
-            if ("manifest.json" in lowerNames || "settings.json" in lowerNames) return true
+            if ("backup.json" in lowerNames || "manifest.json" in lowerNames || "settings.json" in lowerNames) return true
 
             // M3Play native backup XML marker check
             val settingsXml = files.entries.firstOrNull { it.key.equals("settings.xml", ignoreCase = true) }?.value
@@ -216,7 +219,7 @@ object ForeignBackupImporter {
             val songDb = files["song.db"] ?: return true
 
             // Compare SQLite user_version (bytes 60..63 big-endian) against M3Play's live DB version
-            val currentDbVersion = readSqliteUserVersion(context.getDatabasePath("song.db")) ?: 22
+            val currentDbVersion = readSqliteUserVersion(context.getDatabasePath("song.db")) ?: 29
             val stagedDbVersion = readSqliteUserVersion(songDb) ?: 0
             if (stagedDbVersion > currentDbVersion) return true
 
@@ -449,7 +452,7 @@ object ForeignBackupImporter {
         return db.use { sqlite ->
             val tables = readTableColumns(sqlite)
             when (detectFamily(tables)) {
-                ForeignLibraryFamily.INNERTUNE -> readInnerTune(sqlite, tables)
+                ForeignLibraryFamily.INNERTUNE -> readInnerTune(sqlite, tables, companions)
                 ForeignLibraryFamily.VIMUSIC -> readViMusic(sqlite, ViMusicSchema.VIMUSIC, tables)
                 ForeignLibraryFamily.KREATE ->
                     if ("user_song" in tables) readKreate3(sqlite)
@@ -532,7 +535,7 @@ object ForeignBackupImporter {
     // ------------------------------------------------------------------
     // InnerTune / OuterTune / ArchiveTune / VIVI Music / Metrolist
     // ------------------------------------------------------------------
-    private fun readInnerTune(db: SQLiteDatabase, tables: Map<String, Set<String>>): ForeignLibrary {
+    private fun readInnerTune(db: SQLiteDatabase, tables: Map<String, Set<String>>, companions: Map<String, File>): ForeignLibrary {
         val songArtists = mutableMapOf<String, MutableList<ForeignArtist>>()
         if ("song_artist_map" in tables && "artist" in tables) {
             queryRows(
@@ -603,7 +606,122 @@ object ForeignBackupImporter {
         }
 
         val artists = readBookmarks(db, tables, "artist", "name", "thumbnailUrl", "bookmarkedAt")
-        return ForeignLibrary(ForeignLibraryFamily.INNERTUNE, songs, playlists, plays, artists)
+        val mergedSongs = mergeMetrolistLikedSongs(songs, companions)
+        return ForeignLibrary(ForeignLibraryFamily.INNERTUNE, mergedSongs, playlists, plays, artists)
+    }
+
+    private fun mergeMetrolistLikedSongs(
+        baseSongs: List<ForeignSong>,
+        companions: Map<String, File>,
+    ): List<ForeignSong> {
+        val settingsFile =
+            companions.entries
+                .firstOrNull { it.key.substringAfterLast('/').equals("settings.json", ignoreCase = true) }
+                ?.value
+                ?: return baseSongs
+        if (!settingsFile.isFile || settingsFile.length() > MAX_JSON_BYTES) return baseSongs
+
+        val likedJsonStr =
+            runCatching {
+                val rootEl = json.parseToJsonElement(settingsFile.readText(Charsets.UTF_8))
+                findJsonStringByKey(rootEl, "likedSongsJson")
+            }.getOrNull()
+                ?: return baseSongs
+
+        val likedItems =
+            runCatching { json.parseToJsonElement(likedJsonStr).jsonArray }.getOrNull()
+                ?: return baseSongs
+        if (likedItems.isEmpty()) return baseSongs
+
+        val byId = LinkedHashMap<String, ForeignSong>(baseSongs.size + likedItems.size)
+        for (s in baseSongs) byId[s.id] = s
+
+        val now = System.currentTimeMillis()
+        for (el in likedItems) {
+            val obj = el as? JsonObject ?: continue
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull?.trim() ?: continue
+            if (!isYouTubeVideoId(id)) continue
+
+            val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            val thumb = (obj["thumbnail"] ?: obj["thumbnailUrl"])?.jsonPrimitive?.contentOrNull.remoteArtwork()
+            val duration = obj["duration"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.takeIf { it > 0 }
+            val explicit = obj["explicit"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() == true
+            val albumObj = obj["album"] as? JsonObject
+            val albumName = albumObj?.get("name")?.jsonPrimitive?.contentOrNull
+                ?: albumObj?.get("title")?.jsonPrimitive?.contentOrNull
+            val albumId = albumObj?.get("id")?.jsonPrimitive?.contentOrNull
+            val artists =
+                (obj["artists"] as? JsonArray)?.mapNotNull { aEl ->
+                    val aObj = aEl as? JsonObject ?: return@mapNotNull null
+                    val aName = aObj["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+                        ?: return@mapNotNull null
+                    val aId = aObj["id"]?.jsonPrimitive?.contentOrNull?.youtubeChannelId()
+                    ForeignArtist(aId, aName)
+                }.orEmpty()
+
+            val prev = byId[id]
+            byId[id] =
+                if (prev == null) {
+                    ForeignSong(
+                        id = id,
+                        title = title.ifBlank { id },
+                        artists = artists,
+                        albumId = albumId,
+                        albumName = albumName,
+                        durationSeconds = duration,
+                        thumbnailUrl = thumb,
+                        explicit = explicit,
+                        liked = true,
+                        likedAtMs = now,
+                        inLibraryAtMs = now,
+                    )
+                } else {
+                    prev.copy(
+                        title = prev.title.ifBlank { title },
+                        artists = prev.artists.ifEmpty { artists },
+                        albumId = prev.albumId ?: albumId,
+                        albumName = prev.albumName ?: albumName,
+                        durationSeconds = prev.durationSeconds ?: duration,
+                        thumbnailUrl = prev.thumbnailUrl ?: thumb,
+                        explicit = prev.explicit || explicit,
+                        liked = true,
+                        likedAtMs = prev.likedAtMs ?: now,
+                        inLibraryAtMs = prev.inLibraryAtMs ?: now,
+                    )
+                }
+        }
+        return byId.values.toList()
+    }
+
+    private fun findJsonStringByKey(element: JsonElement, targetKey: String): String? {
+        when (element) {
+            is JsonObject -> {
+                val direct = element[targetKey]
+                if (direct is JsonPrimitive && direct.isString) {
+                    return direct.content
+                }
+                if (direct is JsonObject) {
+                    val nestedVal = direct["value"]
+                    if (nestedVal is JsonPrimitive && nestedVal.isString) return nestedVal.content
+                }
+                if (element["key"]?.jsonPrimitive?.contentOrNull == targetKey) {
+                    val v = element["value"]
+                    if (v is JsonPrimitive && v.isString) return v.content
+                }
+                for (child in element.values) {
+                    val found = findJsonStringByKey(child, targetKey)
+                    if (found != null) return found
+                }
+            }
+            is JsonArray -> {
+                for (child in element) {
+                    val found = findJsonStringByKey(child, targetKey)
+                    if (found != null) return found
+                }
+            }
+            else -> Unit
+        }
+        return null
     }
 
     // ------------------------------------------------------------------
@@ -1256,7 +1374,7 @@ object ForeignBackupImporter {
 
         onProgress("Merging ${validSongs.size} songs...", 65, false)
 
-        database.transaction {
+        database.withTransaction {
             for (song in validSongs) {
                 val existing = getSongByIdBlocking(song.id)
                 val importedLikedDate = song.likedAtMs?.let(::epochToLocalDateTime)
@@ -1462,6 +1580,8 @@ object ForeignBackupImporter {
             playlistTracksAdded = playlistTracksAdded,
             historyEventsAdded = historyEventsAdded,
             artistsBookmarked = artistsBookmarked,
+            totalSongsFound = validSongs.size,
+            totalPlaylistsFound = library.playlists.size,
         )
     }
 
@@ -1565,11 +1685,11 @@ object ForeignBackupImporter {
 
     private fun epochToLocalDateTime(raw: Long): LocalDateTime {
         val millis = if (raw in 1L..9_999_999_999L) raw * 1000L else raw
-        return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        return Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDateTime()
     }
 
     private fun eventKey(songId: String, ts: LocalDateTime): String =
-        "$songId@${ts.atZone(ZoneId.systemDefault()).toEpochSecond()}"
+        "$songId@${ts.atZone(ZoneOffset.UTC).toEpochSecond()}"
 
     private fun String?.playlistBrowseId(): String? =
         this?.removePrefix("VL")?.trim()?.takeIf(String::isNotBlank)

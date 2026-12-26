@@ -664,6 +664,13 @@ fun BackupAndRestore(
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    if (summary.totalSongsFound > 0 || summary.totalPlaylistsFound > 0) {
+                        Text(
+                            text = "Found ${summary.totalSongsFound} songs and ${summary.totalPlaylistsFound} playlists in backup",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text("• Songs merged: ${summary.songsMerged}")
                     Text("• Liked songs merged: ${summary.likesMerged}")
                     Text("• Playlists updated/created: ${summary.playlistsMerged} (${summary.playlistTracksAdded} tracks)")
