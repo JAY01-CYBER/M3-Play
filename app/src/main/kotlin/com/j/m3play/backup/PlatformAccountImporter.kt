@@ -116,12 +116,27 @@ object PlatformAccountImporter {
 
     fun loginUrlFor(platform: ImportPlatform, amazonHost: String = "music.amazon.in"): String =
         when (platform) {
-            ImportPlatform.SPOTIFY -> SpotifyAuth.LOGIN_URL
+            ImportPlatform.SPOTIFY -> "https://accounts.spotify.com/en/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
             ImportPlatform.APPLE_MUSIC -> "https://music.apple.com"
             ImportPlatform.DEEZER -> "https://www.deezer.com/"
             ImportPlatform.TIDAL -> "https://listen.tidal.com/login"
             ImportPlatform.AMAZON_MUSIC -> "https://$amazonHost"
             ImportPlatform.YOUTUBE_MUSIC -> "https://music.youtube.com"
+        }
+
+    fun cookieUrlsFor(platform: ImportPlatform, amazonHost: String = "music.amazon.in"): List<String> =
+        when (platform) {
+            ImportPlatform.SPOTIFY -> listOf(
+                "https://open.spotify.com/",
+                "https://open.spotify.com",
+                "https://accounts.spotify.com",
+                "https://spotify.com",
+            )
+            ImportPlatform.APPLE_MUSIC -> listOf("https://music.apple.com", "https://apple.com")
+            ImportPlatform.DEEZER -> listOf("https://www.deezer.com", "https://deezer.com")
+            ImportPlatform.TIDAL -> listOf("https://listen.tidal.com", "https://tidal.com")
+            ImportPlatform.AMAZON_MUSIC -> listOf("https://$amazonHost")
+            ImportPlatform.YOUTUBE_MUSIC -> listOf("https://music.youtube.com")
         }
 
     fun cookieUrlFor(platform: ImportPlatform, amazonHost: String = "music.amazon.in"): String =

@@ -860,141 +860,56 @@ fun BackupAndRestore(
                 "Amazon Music" -> "https://music.amazon.com/playlists/..."
                 else -> "https://..."
             }
-        AlertDialog(
-            onDismissRequest = { activeLinkPlatform = null },
-            title = { Text("Import from $platform") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "Paste a public $platform playlist or album link to import it into M3Play.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = importLinkUrl,
-                        onValueChange = { importLinkUrl = it },
-                        label = { Text("$platform link") },
-                        placeholder = { Text(placeholderUrl) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = importLinkName,
-                        onValueChange = { importLinkName = it },
-                        label = { Text("Playlist name (optional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+        PlatformLinkImportSheet(
+            platformName = platform,
+            placeholderUrl = placeholderUrl,
+            linkUrl = importLinkUrl,
+            onLinkUrlChange = { importLinkUrl = it },
+            playlistName = importLinkName,
+            onPlaylistNameChange = { importLinkName = it },
+            enabled = !isBusy,
+            onImport = {
+                val url = importLinkUrl.trim()
+                val custom = importLinkName.trim().takeIf(String::isNotBlank)
+                activeLinkPlatform = null
+                importLinkUrl = ""
+                importLinkName = ""
+                viewModel.importPlaylistFromLink(context, url, custom)
             },
-            confirmButton = {
-                Button(
-                    enabled = importLinkUrl.isNotBlank() && !isBusy,
-                    onClick = {
-                        val url = importLinkUrl.trim()
-                        val custom = importLinkName.trim().takeIf(String::isNotBlank)
-                        activeLinkPlatform = null
-                        importLinkUrl = ""
-                        importLinkName = ""
-                        viewModel.importPlaylistFromLink(context, url, custom)
-                    },
-                ) {
-                    Text("Import")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { activeLinkPlatform = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            onDismiss = { activeLinkPlatform = null },
         )
     }
 
     if (showFileOrTextDialog) {
-        AlertDialog(
-            onDismissRequest = { showFileOrTextDialog = false },
-            title = { Text("File or text") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Import a playlist file (CSV, TSV, M3U, M3U8, JSON, TXT) or paste a list of tracks.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = {
-                            showFileOrTextDialog = false
-                            unifiedPlaylistFileLauncher.launch(arrayOf("*/*"))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Choose playlist file")
-                    }
-                    Button(
-                        onClick = {
-                            showFileOrTextDialog = false
-                            showImportTextDialog = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Paste track list")
-                    }
-                }
+        FileOrTextImportSheet(
+            onChooseFile = {
+                showFileOrTextDialog = false
+                unifiedPlaylistFileLauncher.launch(arrayOf("*/*"))
             },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showFileOrTextDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+            onPasteText = {
+                showFileOrTextDialog = false
+                showImportTextDialog = true
             },
+            onDismiss = { showFileOrTextDialog = false },
         )
     }
 
     if (showImportTextDialog) {
-        AlertDialog(
-            onDismissRequest = { showImportTextDialog = false },
-            title = { Text("Paste track list") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = importTextName,
-                        onValueChange = { importTextName = it },
-                        label = { Text("Playlist name") },
-                        placeholder = { Text("My imported playlist") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = importRawText,
-                        onValueChange = { importRawText = it },
-                        label = { Text("Songs (one per line)") },
-                        placeholder = { Text("Artist - Song Title\nAnother Artist - Another Song") },
-                        minLines = 5,
-                        maxLines = 8,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                    )
-                }
+        PasteTrackListSheet(
+            playlistName = importTextName,
+            onPlaylistNameChange = { importTextName = it },
+            rawText = importRawText,
+            onRawTextChange = { importRawText = it },
+            enabled = !isBusy,
+            onImport = {
+                val text = importRawText
+                val name = importTextName.trim().takeIf(String::isNotBlank)
+                showImportTextDialog = false
+                importRawText = ""
+                importTextName = ""
+                viewModel.importPlaylistFromText(context, text, name)
             },
-            confirmButton = {
-                Button(
-                    enabled = importRawText.isNotBlank() && !isBusy,
-                    onClick = {
-                        val text = importRawText
-                        val name = importTextName.trim().takeIf(String::isNotBlank)
-                        showImportTextDialog = false
-                        importRawText = ""
-                        importTextName = ""
-                        viewModel.importPlaylistFromText(context, text, name)
-                    },
-                ) {
-                    Text("Import")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showImportTextDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            onDismiss = { showImportTextDialog = false },
         )
     }
 
@@ -1050,7 +965,7 @@ fun BackupAndRestore(
         }
     }
 
-    LoadingScreen(
+    ExpressiveImportProgressSheet(
         isVisible = backupRestoreProgress != null || isProgressStarted,
         value = backupRestoreProgress?.percent ?: progressPercentage,
         title = backupRestoreProgress?.title,
