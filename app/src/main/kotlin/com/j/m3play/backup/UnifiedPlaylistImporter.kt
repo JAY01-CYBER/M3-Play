@@ -135,6 +135,47 @@ object UnifiedPlaylistImporter {
         resolveAndSave(database, parsed, onProgress)
     }
 
+    suspend fun importParsedPlaylists(
+        database: MusicDatabase,
+        playlists: List<ParsedExternalPlaylist>,
+        onProgress: (step: String, percent: Int, indeterminate: Boolean) -> Unit,
+    ): PlaylistImportSummary = withContext(Dispatchers.IO) {
+        require(playlists.isNotEmpty()) { "No playlists selected." }
+        if (playlists.size == 1) {
+            return@withContext resolveAndSave(database, playlists.first(), onProgress)
+        }
+
+        var totalTracks = 0
+        var totalMatched = 0
+        val unmatched = mutableListOf<String>()
+        val importedNames = mutableListOf<String>()
+        val totalPlaylists = playlists.size
+
+        playlists.forEachIndexed { idx, parsed ->
+            val basePct = (idx * 100) / totalPlaylists
+            val spanPct = 100 / totalPlaylists
+            val summary =
+                resolveAndSave(database, parsed) { step, innerPct, ind ->
+                    val scaled = (basePct + (innerPct * spanPct) / 100).coerceIn(0, 99)
+                    onProgress("[${idx + 1}/$totalPlaylists] ${parsed.title}: $step", scaled, ind)
+                }
+            totalTracks += summary.totalTracks
+            totalMatched += summary.matchedTracks
+            unmatched += summary.unmatchedSample
+            importedNames += summary.playlistName
+        }
+
+        onProgress("Import complete", 100, false)
+        PlaylistImportSummary(
+            source = playlists.first().source,
+            playlistName = "${importedNames.size} playlists (${importedNames.take(3).joinToString(", ")}" +
+                if (importedNames.size > 3) "…)" else ")",
+            totalTracks = totalTracks,
+            matchedTracks = totalMatched,
+            unmatchedSample = unmatched.take(15),
+        )
+    }
+
     suspend fun importFromText(
         database: MusicDatabase,
         rawText: String,
@@ -383,6 +424,17 @@ object UnifiedPlaylistImporter {
         return null
     }
 
+
+    internal fun fetchAppleDeveloperToken(): String {
+        val browseHtml = httpGetText("https://music.apple.com/browse")
+        val bundlePath =
+            Regex("""/assets/index[^"'\s]*\.js""").find(browseHtml)?.value
+                ?: throw IllegalStateException("Could not initialize Apple Music catalog token.")
+        val jsBundle = httpGetText("https://music.apple.com$bundlePath")
+        return Regex("""eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""").find(jsBundle)?.value
+            ?: throw IllegalStateException("Apple Music developer token not found.")
+    }
+
     private fun fetchAppleMusic(
         storefront: String,
         id: String,
@@ -390,14 +442,7 @@ object UnifiedPlaylistImporter {
         onProgress: (step: String, percent: Int, indeterminate: Boolean) -> Unit,
     ): ParsedExternalPlaylist {
         onProgress("Connecting to Apple Music...", 15, true)
-        val browseHtml = httpGetText("https://music.apple.com/browse")
-        val bundlePath =
-            Regex("""/assets/index[^"'\s]*\.js""").find(browseHtml)?.value
-                ?: throw IllegalStateException("Could not initialize Apple Music catalog token.")
-        val jsBundle = httpGetText("https://music.apple.com$bundlePath")
-        val jwt =
-            Regex("""eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""").find(jsBundle)?.value
-                ?: throw IllegalStateException("Apple Music developer token not found.")
+        val jwt = fetchAppleDeveloperToken()
 
         val headers = mapOf(
             "Authorization" to "Bearer $jwt",
@@ -1092,7 +1137,7 @@ object UnifiedPlaylistImporter {
     // ------------------------------------------------------------------
     // HTTP & IO helpers
     // ------------------------------------------------------------------
-    private fun httpGetText(urlStr: String, headers: Map<String, String> = emptyMap()): String {
+    internal fun httpGetText(urlStr: String, headers: Map<String, String> = emptyMap()): String {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             instanceFollowRedirects = true

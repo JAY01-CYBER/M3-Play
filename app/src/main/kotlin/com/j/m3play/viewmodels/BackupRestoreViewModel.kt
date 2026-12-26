@@ -15,6 +15,18 @@
 
 package com.j.m3play.viewmodels
 
+import com.j.m3play.backup.RemotePlaylistItem
+
+import com.j.m3play.backup.PlatformSession
+
+import com.j.m3play.backup.PlatformAccountImporter
+
+import com.j.m3play.backup.ParsedExternalPlaylist
+
+import com.j.m3play.backup.ImportPlatform
+
+import android.webkit.CookieManager
+
 import com.j.m3play.backup.UnifiedPlaylistImporter
 
 import com.j.m3play.backup.PlaylistImportSummary
@@ -166,6 +178,13 @@ internal fun readCsvRecords(reader: Reader): Sequence<List<String>> =
         }
     }
 
+data class PlatformPickerUiState(
+    val platform: ImportPlatform,
+    val isLoading: Boolean = false,
+    val playlists: List<RemotePlaylistItem> = emptyList(),
+    val error: String? = null,
+)
+
 @HiltViewModel
 class BackupRestoreViewModel @Inject constructor(
     val database: MusicDatabase,
@@ -185,6 +204,127 @@ class BackupRestoreViewModel @Inject constructor(
 
     fun clearPlaylistImportResult() {
         _playlistImportResult.value = null
+    }
+
+    private val _connectedPlatforms = MutableStateFlow>(emptyMap())
+    val connectedPlatforms: StateFlow> = _connectedPlatforms.asStateFlow()
+
+    private val _platformPickerState = MutableStateFlow<PlatformPickerUiState?>(null)
+    val platformPickerState: StateFlow<PlatformPickerUiState?> = _platformPickerState.asStateFlow()
+
+    fun dismissPlatformPicker() {
+        _platformPickerState.value = null
+    }
+
+    fun disconnectPlatform(platform: ImportPlatform) {
+        val prev = _connectedPlatforms.value[platform]
+        _connectedPlatforms.value = _connectedPlatforms.value - platform
+        if (_platformPickerState.value?.platform == platform) {
+            _platformPickerState.value = null
+        }
+        runCatching {
+            val cm = CookieManager.getInstance()
+            val domainUrl = prev?.cookieDomainUrl ?: PlatformAccountImporter.cookieUrlFor(platform)
+            cm.getCookie(domainUrl)?.split(';')?.forEach { cookie ->
+                val name = cookie.substringBefore('=').trim()
+                if (name.isNotBlank()) {
+                    cm.setCookie(domainUrl, "$name=; Max-Age=0; Path=/")
+                }
+            }
+            cm.flush()
+        }
+    }
+
+    fun connectPlatformAccount(session: PlatformSession) {
+        val platform = session.platform
+        _platformPickerState.value = PlatformPickerUiState(platform = platform, isLoading = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val prepared = PlatformAccountImporter.prepareSession(session)
+                _connectedPlatforms.value = _connectedPlatforms.value + (platform to prepared)
+                val playlists = PlatformAccountImporter.loadUserPlaylists(prepared)
+                _platformPickerState.value =
+                    PlatformPickerUiState(
+                        platform = platform,
+                        isLoading = false,
+                        playlists = playlists,
+                    )
+            } catch (e: Exception) {
+                reportException(e)
+                _platformPickerState.value =
+                    PlatformPickerUiState(
+                        platform = platform,
+                        isLoading = false,
+                        error = e.message ?: "Failed to load ${platform.displayName} playlists",
+                    )
+            }
+        }
+    }
+
+    fun openConnectedPlatformPlaylists(platform: ImportPlatform) {
+        val session = _connectedPlatforms.value[platform] ?: return
+        connectPlatformAccount(session)
+    }
+
+    fun importSelectedPlatformPlaylists(
+        context: Context,
+        platform: ImportPlatform,
+        selected: List<RemotePlaylistItem>,
+    ) {
+        val session = _connectedPlatforms.value[platform]
+        if (session == null || selected.isEmpty()) return
+        _platformPickerState.value = null
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing from ${platform.displayName}"
+            try {
+                val parsedList = mutableListOf<ParsedExternalPlaylist>()
+                selected.forEachIndexed { idx, item ->
+                    emitProgress(
+                        title = title,
+                        step = "Fetching \"${item.name}\" (${idx + 1}/${selected.size})...",
+                        percent = ((idx * 25) / selected.size.coerceAtLeast(1)).coerceIn(2, 25),
+                        indeterminate = true,
+                    )
+                    val parsed =
+                        PlatformAccountImporter.loadPlaylistTracks(session, item) { loaded ->
+                            emitProgress(
+                                title = title,
+                                step = "Fetching \"${item.name}\" ($loaded tracks)...",
+                                percent = 15,
+                                indeterminate = true,
+                            )
+                        }
+                    parsedList += parsed
+                }
+
+                val summary =
+                    UnifiedPlaylistImporter.importParsedPlaylists(
+                        database = database,
+                        playlists = parsedList,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = (25 + (percent * 75) / 100).coerceIn(25, 100),
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (e: Exception) {
+                reportException(e)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        e.message ?: "Failed to import ${platform.displayName} playlists",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
     }
 
     fun importPlaylistFromLink(context: Context, url: String, customName: String? = null) {
