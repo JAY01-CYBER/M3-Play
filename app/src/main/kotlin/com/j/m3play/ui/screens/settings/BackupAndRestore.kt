@@ -228,6 +228,7 @@ fun BackupAndRestore(
     var pendingRestoreFile by remember { mutableStateOf<File?>(null) }
 
     val backupRestoreProgress by viewModel.backupRestoreProgress.collectAsState()
+    val foreignImportResult by viewModel.foreignImportResult.collectAsState()
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -251,6 +252,12 @@ fun BackupAndRestore(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 viewModel.restore(context, uri)
+            }
+        }
+    val foreignImportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                viewModel.importFromAnotherApp(context, uri)
             }
         }
     val importPlaylistFromCsv =
@@ -437,9 +444,19 @@ fun BackupAndRestore(
                         BackupGroupedCard(
                             title = "Restore",
                             description = "Restore an M3Play backup. The app will restart after a successful restore.",
-                            position = GroupedCardPosition.BOTTOM,
+                            position = GroupedCardPosition.MIDDLE,
                             enabled = !isBusy,
                             onClick = { showRestoreConfirmDialog = true },
+                        )
+
+                        BackupGroupedCard(
+                            title = "Import from another app",
+                            description = "Merge likes, playlists and history from ArchiveTune, VIVI Music, InnerTune, OuterTune, ViMusic, RiMusic, Kreate, SimpMusic, Prism and compatible apps. Import listening history from BitChord and compatible Replay JSON backups.",
+                            position = GroupedCardPosition.BOTTOM,
+                            enabled = !isBusy,
+                            onClick = {
+                                foreignImportLauncher.launch(arrayOf("*/*"))
+                            },
                         )
                     }
                 }
@@ -631,6 +648,34 @@ fun BackupAndRestore(
             dismissButton = {
                 TextButton(onClick = { pendingRestoreFile = null }) {
                     Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+
+    foreignImportResult?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { viewModel.clearForeignImportResult() },
+            title = { Text("Import complete") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Imported from ${summary.sourceName}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text("• Songs merged: ${summary.songsMerged}")
+                    Text("• Liked songs merged: ${summary.likesMerged}")
+                    Text("• Playlists updated/created: ${summary.playlistsMerged} (${summary.playlistTracksAdded} tracks)")
+                    Text("• History events added: ${summary.historyEventsAdded}")
+                    if (summary.artistsBookmarked > 0) {
+                        Text("• Bookmarked artists added: ${summary.artistsBookmarked}")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.clearForeignImportResult() }) {
+                    Text(stringResource(android.R.string.ok))
                 }
             },
         )

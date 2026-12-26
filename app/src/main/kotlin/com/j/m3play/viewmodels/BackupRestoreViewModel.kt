@@ -15,6 +15,12 @@
 
 package com.j.m3play.viewmodels
 
+import com.j.m3play.backup.UnsupportedForeignLibraryException
+
+import com.j.m3play.backup.ForeignImportSummary
+
+import com.j.m3play.backup.ForeignBackupImporter
+
 import java.io.File
 
 import com.j.m3play.backup.BackupArchiveHelper
@@ -162,6 +168,55 @@ class BackupRestoreViewModel @Inject constructor(
 ) : ViewModel() {
     private val _backupRestoreProgress = MutableStateFlow<BackupRestoreProgressUi?>(null)
     val backupRestoreProgress: StateFlow<BackupRestoreProgressUi?> = _backupRestoreProgress.asStateFlow()
+
+    private val _foreignImportResult = MutableStateFlow<ForeignImportSummary?>(null)
+    val foreignImportResult: StateFlow<ForeignImportSummary?> = _foreignImportResult.asStateFlow()
+
+    fun clearForeignImportResult() {
+        _foreignImportResult.value = null
+    }
+
+    fun importFromAnotherApp(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing library"
+            try {
+                val summary =
+                    ForeignBackupImporter.importFromUri(
+                        context = context,
+                        database = database,
+                        uri = uri,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _foreignImportResult.value = summary
+            } catch (exception: UnsupportedForeignLibraryException) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Unsupported backup format",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import from backup",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
 
     private fun emitProgress(
         title: String,
