@@ -473,11 +473,19 @@ fun Thumbnail(
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .padding(32.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
                 .align(Alignment.Center),
         ) {
             error?.let { playbackError ->
-                Text(stringResource(R.string.error_loading_media), color = Color.Red)
+                PlaybackError(
+                    error = playbackError,
+                    retry = {
+                        playerConnection.player.prepare()
+                        playerConnection.player.play()
+                    },
+                    mediaTitle = mediaMetadata?.title,
+                    mediaId = mediaMetadata?.id,
+                )
             }
         }
 

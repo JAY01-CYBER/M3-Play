@@ -18,15 +18,26 @@
 
 package com.j.m3play.ui.player
 
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -35,26 +46,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
-import android.widget.Toast
 import com.j.m3play.R
 
 @Composable
 fun PlaybackError(
     error: PlaybackException,
     retry: () -> Unit,
+    mediaTitle: String? = null,
+    mediaId: String? = null,
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val titleText = stringResource(R.string.error_loading_media)
     val fallbackUnknown = stringResource(R.string.error_unknown)
     val fallbackNoInternet = stringResource(R.string.error_no_internet)
     val fallbackTimeout = stringResource(R.string.error_timeout)
@@ -62,34 +77,46 @@ fun PlaybackError(
     val retryText = stringResource(R.string.retry)
     val copyText = stringResource(R.string.copy)
     val copiedText = stringResource(R.string.copied)
-    val httpCode = error.httpStatusCodeOrNull()
+
+    val httpCode = remember(error) { error.httpStatusCodeOrNull() }
+    val rootCauseMessage = remember(error) { error.mostInformativeCauseMessage() }
+
     val reason =
-        when {
-            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED -> fallbackNoInternet
-            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT -> fallbackTimeout
-            httpCode in setOf(403, 404, 410, 416) -> fallbackNoStream
-            error.errorCode in setOf(
-                PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-                PlaybackException.ERROR_CODE_DECODING_FAILED,
-                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-            ) -> "$fallbackUnknown (code ${error.errorCode})"
-            httpCode != null -> "$fallbackUnknown (HTTP $httpCode)"
-            else -> error.cause?.message?.takeIf { it.isNotBlank() }
-                ?: error.message?.takeIf { it.isNotBlank() }
-                ?: fallbackUnknown
+        remember(error, httpCode, rootCauseMessage) {
+            when {
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
+                    fallbackNoInternet
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                    fallbackTimeout
+                httpCode in setOf(403, 404, 410, 416) ->
+                    "$fallbackNoStream (HTTP $httpCode)"
+                httpCode != null ->
+                    rootCauseMessage?.let { "$it (HTTP $httpCode)" } ?: "$fallbackUnknown (HTTP $httpCode)"
+                error.errorCode in setOf(
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                    PlaybackException.ERROR_CODE_DECODING_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                ) -> rootCauseMessage ?: "$fallbackUnknown (${error.errorCodeName})"
+                rootCauseMessage != null ->
+                    rootCauseMessage
+                else ->
+                    error.message?.takeIf { it.isNotBlank() && !it.equals("Source error", ignoreCase = true) }
+                        ?: "$fallbackUnknown (${error.errorCodeName})"
+            }
         }
 
     val details =
-        remember(error, reason, httpCode) {
+        remember(error, reason, httpCode, mediaTitle, mediaId) {
             buildString {
-                appendLine(reason)
-                appendLine("Code: ${error.errorCode}")
-                if (httpCode != null) appendLine("HTTP: $httpCode")
+                if (!mediaTitle.isNullOrBlank()) appendLine("Track: $mediaTitle")
+                if (!mediaId.isNullOrBlank()) appendLine("Media ID: $mediaId")
+                appendLine("Reason: $reason")
+                appendLine("Error: ${error.errorCodeName} (${error.errorCode})")
+                if (httpCode != null) appendLine("HTTP Status: $httpCode")
 
                 val rootMessage = error.message?.trim().orEmpty()
                 if (rootMessage.isNotBlank() && rootMessage != reason) {
-                    appendLine()
                     appendLine("Message: $rootMessage")
                 }
 
@@ -98,8 +125,7 @@ fun PlaybackError(
                 while (t != null && depth < 6) {
                     val name = t.javaClass.simpleName.ifBlank { t.javaClass.name }
                     val msg = t.message?.trim().orEmpty()
-                    appendLine()
-                    appendLine("Cause: $name${if (msg.isNotBlank()) ": $msg" else ""}")
+                    appendLine("Cause ${depth + 1}: $name${if (msg.isNotBlank()) ": $msg" else ""}")
                     t = t.cause
                     depth++
                 }
@@ -107,33 +133,42 @@ fun PlaybackError(
         }
 
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.86f),
-        tonalElevation = 2.dp,
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+        tonalElevation = 4.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.info),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.12f)),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.info),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
-                        text = fallbackUnknown,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -142,48 +177,59 @@ fun PlaybackError(
                     Text(
                         text = reason,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        maxLines = 6,
-                        overflow = TextOverflow.Clip,
+                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
 
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.08f),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = details,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.92f),
-                    modifier = Modifier.padding(12.dp),
-                    maxLines = 12,
-                    overflow = TextOverflow.Clip,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 136.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(12.dp),
                 )
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
-                    onClick = retry,
+                    onClick = {
+                        clipboard.setText(AnnotatedString(details))
+                        Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.weight(1f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.35f)),
                     colors =
                         ButtonDefaults.outlinedButtonColors(
                             contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ),
                 ) {
-                    Text(text = retryText)
+                    Icon(
+                        painter = painterResource(R.drawable.select_all),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = copyText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Button(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(details))
-                        Toast.makeText(context, copiedText, Toast.LENGTH_SHORT).show()
-                    },
+                    onClick = retry,
+                    modifier = Modifier.weight(1f),
                     colors =
                         ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.onErrorContainer,
@@ -191,11 +237,12 @@ fun PlaybackError(
                         ),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.select_all),
+                        painter = painterResource(R.drawable.replay),
                         contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
-                    androidx.compose.foundation.layout.Spacer(Modifier.width(8.dp))
-                    Text(text = copyText)
+                    Spacer(Modifier.width(6.dp))
+                    Text(text = retryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -209,4 +256,20 @@ private fun PlaybackException.httpStatusCodeOrNull(): Int? {
         t = t.cause
     }
     return null
+}
+
+private fun PlaybackException.mostInformativeCauseMessage(): String? {
+    val ignored = setOf("source error", "unexpected runtime error")
+    var best: String? = null
+    var t: Throwable? = cause
+    var depth = 0
+    while (t != null && depth < 6) {
+        val msg = t.message?.trim()
+        if (!msg.isNullOrBlank() && msg.lowercase() !in ignored) {
+            best = msg
+        }
+        t = t.cause
+        depth++
+    }
+    return best
 }
