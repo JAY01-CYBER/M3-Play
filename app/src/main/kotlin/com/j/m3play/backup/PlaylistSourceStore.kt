@@ -43,14 +43,16 @@ enum class PlaylistSource(
     }
 }
 
+typealias PlaylistSourceMap = Map<String, String>
+
 object PlaylistSourceStore {
     private const val PREFS_NAME = "m3play_playlist_sources_v1"
 
     @Volatile
     private var appContext: Context? = null
 
-    private val _sources = MutableStateFlow>(emptyMap())
-    val sources: StateFlow> = _sources.asStateFlow()
+    private val _sources = MutableStateFlow<PlaylistSourceMap>(emptyMap())
+    val sources: StateFlow<PlaylistSourceMap> = _sources.asStateFlow()
 
     fun init(context: Context) {
         if (appContext != null) return
