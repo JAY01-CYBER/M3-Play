@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.component
 
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -75,4 +77,20 @@ fun ExpressiveLoadingIndicator(
             indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressivePullToRefreshIndicator(
+    isRefreshing: Boolean,
+    state: PullToRefreshState,
+    modifier: Modifier = Modifier,
+) {
+    PullToRefreshDefaults.LoadingIndicator(
+        isRefreshing = isRefreshing,
+        state = state,
+        containerColor = MaterialTheme.colorScheme.primaryContainer,
+        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier,
+    )
 }

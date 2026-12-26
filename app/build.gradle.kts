@@ -274,7 +274,6 @@ dependencies {
     implementation(project(":paxsenix"))
     implementation(libs.materialKolor)
     implementation(libs.compose.cloudy)
-    implementation(libs.lottie)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.okhttp)

@@ -5,6 +5,8 @@
 
 package com.j.m3play.ui.screens.library
 
+import com.j.m3play.ui.component.ExpressivePullToRefreshBox
+
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -45,7 +47,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -161,15 +162,12 @@ fun LibraryPodcastsScreen(
     val downloadedEpisodes = remember(allKnownEpisodes, downloads) {
         allKnownEpisodes.filter { ep -> downloads[ep.id]?.state == Download.STATE_COMPLETED }
     }
-
-    val pullRefreshState = rememberPullToRefreshState()
     val bottomPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
     Box(modifier = Modifier.fillMaxSize()) {
-        PullToRefreshBox(
+        ExpressivePullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = { viewModel.refresh() },
-            state = pullRefreshState,
             modifier = Modifier.fillMaxSize(),
         ) {
             LazyColumn(
