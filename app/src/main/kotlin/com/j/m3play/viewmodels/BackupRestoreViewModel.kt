@@ -15,6 +15,14 @@
 
 package com.j.m3play.viewmodels
 
+import kotlinx.serialization.json.Json
+
+import kotlinx.serialization.encodeToString
+
+import kotlinx.serialization.decodeFromString
+
+import com.j.m3play.backup.ConnectedPlatformAccount
+
 import com.j.m3play.backup.RemotePlaylistItem
 
 import com.j.m3play.backup.PlatformSession
@@ -178,10 +186,11 @@ internal fun readCsvRecords(reader: Reader): Sequence<List<String>> =
         }
     }
 
-typealias PlatformSessionMap = Map<ImportPlatform, PlatformSession>
+typealias PlatformAccountsMap = Map<ImportPlatform, List<ConnectedPlatformAccount>>
 
 data class PlatformPickerUiState(
     val platform: ImportPlatform,
+    val account: ConnectedPlatformAccount? = null,
     val isLoading: Boolean = false,
     val playlists: List<RemotePlaylistItem> = emptyList(),
     val error: String? = null,
@@ -208,77 +217,120 @@ class BackupRestoreViewModel @Inject constructor(
         _playlistImportResult.value = null
     }
 
-    private val _connectedPlatforms = MutableStateFlow<PlatformSessionMap>(emptyMap())
-    val connectedPlatforms: StateFlow<PlatformSessionMap> = _connectedPlatforms.asStateFlow()
+    private val accountsJson = Json { ignoreUnknownKeys = true; isLenient = true }
+    private var accountsLoaded = false
+
+    private val _connectedAccounts = MutableStateFlow<PlatformAccountsMap>(emptyMap())
+    val connectedAccounts: StateFlow<PlatformAccountsMap> = _connectedAccounts.asStateFlow()
 
     private val _platformPickerState = MutableStateFlow<PlatformPickerUiState?>(null)
     val platformPickerState: StateFlow<PlatformPickerUiState?> = _platformPickerState.asStateFlow()
+
+    fun loadSavedPlatformAccounts(context: Context) {
+        if (accountsLoaded) return
+        accountsLoaded = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = context.applicationContext.getSharedPreferences("m3play_platform_accounts_v1", Context.MODE_PRIVATE)
+            val raw = prefs.getString("accounts_json", null) ?: return@launch
+            val saved = runCatching {
+                accountsJson.decodeFromString<List<ConnectedPlatformAccount>>(raw)
+            }.getOrNull() ?: return@launch
+            _connectedAccounts.value = saved.groupBy { it.platform }
+        }
+    }
+
+    private fun persistAccounts(context: Context, map: PlatformAccountsMap) {
+        val encoded = runCatching { accountsJson.encodeToString(map.values.flatten()) }.getOrNull() ?: return
+        context.applicationContext
+            .getSharedPreferences("m3play_platform_accounts_v1", Context.MODE_PRIVATE)
+            .edit()
+            .putString("accounts_json", encoded)
+            .apply()
+    }
 
     fun dismissPlatformPicker() {
         _platformPickerState.value = null
     }
 
-    fun disconnectPlatform(platform: ImportPlatform) {
-        val prev = _connectedPlatforms.value[platform]
-        _connectedPlatforms.value = _connectedPlatforms.value - platform
-        if (_platformPickerState.value?.platform == platform) {
+    fun removeConnectedAccount(context: Context, account: ConnectedPlatformAccount) {
+        val remaining = _connectedAccounts.value[account.platform].orEmpty().filterNot { it.id == account.id }
+        val updated =
+            if (remaining.isEmpty()) _connectedAccounts.value - account.platform
+            else _connectedAccounts.value + (account.platform to remaining)
+        _connectedAccounts.value = updated
+        persistAccounts(context, updated)
+        if (_platformPickerState.value?.account?.id == account.id) {
             _platformPickerState.value = null
         }
-        runCatching {
-            val cm = CookieManager.getInstance()
-            val domainUrl = prev?.cookieDomainUrl ?: PlatformAccountImporter.cookieUrlFor(platform)
-            cm.getCookie(domainUrl)?.split(';')?.forEach { cookie ->
-                val name = cookie.substringBefore('=').trim()
-                if (name.isNotBlank()) {
-                    cm.setCookie(domainUrl, "$name=; Max-Age=0; Path=/")
+        if (remaining.isEmpty()) {
+            runCatching {
+                val cm = CookieManager.getInstance()
+                val domainUrl = account.cookieDomainUrl
+                cm.getCookie(domainUrl)?.split(';')?.forEach { cookie ->
+                    val name = cookie.substringBefore('=').trim()
+                    if (name.isNotBlank()) cm.setCookie(domainUrl, "$name=; Max-Age=0; Path=/")
                 }
+                cm.flush()
             }
-            cm.flush()
         }
     }
 
-    fun connectPlatformAccount(session: PlatformSession) {
+    fun connectPlatformAccount(context: Context, session: PlatformSession) {
         val platform = session.platform
-        _platformPickerState.value = PlatformPickerUiState(platform = platform, isLoading = true)
+        _platformPickerState.value = PlatformPickerUiState(platform = platform, account = null, isLoading = true)
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val prepared = PlatformAccountImporter.prepareSession(session)
-                _connectedPlatforms.value = _connectedPlatforms.value + (platform to prepared)
-                val playlists = PlatformAccountImporter.loadUserPlaylists(prepared)
-                _platformPickerState.value =
-                    PlatformPickerUiState(
-                        platform = platform,
-                        isLoading = false,
-                        playlists = playlists,
-                    )
+                val resolved = PlatformAccountImporter.resolveAccountProfile(session)
+                val existingList = _connectedAccounts.value[platform].orEmpty()
+                val prev = existingList.firstOrNull { it.id == resolved.id }
+                val merged = if (prev != null) resolved.copy(importedPlaylistIds = prev.importedPlaylistIds) else resolved
+                val updatedMap = _connectedAccounts.value + (platform to (existingList.filterNot { it.id == merged.id } + merged))
+                _connectedAccounts.value = updatedMap
+                persistAccounts(context, updatedMap)
+
+                _platformPickerState.value = PlatformPickerUiState(platform = platform, account = merged, isLoading = true)
+                val playlists = PlatformAccountImporter.loadUserPlaylists(merged)
+                _platformPickerState.value = PlatformPickerUiState(platform = platform, account = merged, isLoading = false, playlists = playlists)
             } catch (e: Exception) {
                 reportException(e)
-                _platformPickerState.value =
-                    PlatformPickerUiState(
-                        platform = platform,
-                        isLoading = false,
-                        error = e.message ?: "Failed to load ${platform.displayName} playlists",
-                    )
+                _platformPickerState.value = PlatformPickerUiState(
+                    platform = platform,
+                    account = _platformPickerState.value?.account,
+                    isLoading = false,
+                    error = e.message ?: "Failed to load ${platform.displayName} playlists",
+                )
             }
         }
     }
 
-    fun openConnectedPlatformPlaylists(platform: ImportPlatform) {
-        val session = _connectedPlatforms.value[platform] ?: return
-        connectPlatformAccount(session)
+    fun openAccountPlaylists(context: Context, account: ConnectedPlatformAccount) {
+        val latest = _connectedAccounts.value[account.platform]?.firstOrNull { it.id == account.id } ?: account
+        _platformPickerState.value = PlatformPickerUiState(platform = latest.platform, account = latest, isLoading = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val playlists = PlatformAccountImporter.loadUserPlaylists(latest)
+                _platformPickerState.value = PlatformPickerUiState(platform = latest.platform, account = latest, isLoading = false, playlists = playlists)
+            } catch (e: Exception) {
+                reportException(e)
+                _platformPickerState.value = PlatformPickerUiState(
+                    platform = latest.platform,
+                    account = latest,
+                    isLoading = false,
+                    error = e.message ?: "Failed to load ${latest.platform.displayName} playlists",
+                )
+            }
+        }
     }
 
     fun importSelectedPlatformPlaylists(
         context: Context,
-        platform: ImportPlatform,
+        account: ConnectedPlatformAccount,
         selected: List<RemotePlaylistItem>,
     ) {
-        val session = _connectedPlatforms.value[platform]
-        if (session == null || selected.isEmpty()) return
+        if (selected.isEmpty()) return
         _platformPickerState.value = null
-
         viewModelScope.launch(Dispatchers.IO) {
-            val title = "Importing from ${platform.displayName}"
+            val title = "Importing from ${account.platform.displayName}"
             try {
                 val parsedList = mutableListOf<ParsedExternalPlaylist>()
                 selected.forEachIndexed { idx, item ->
@@ -288,40 +340,42 @@ class BackupRestoreViewModel @Inject constructor(
                         percent = ((idx * 25) / selected.size.coerceAtLeast(1)).coerceIn(2, 25),
                         indeterminate = true,
                     )
-                    val parsed =
-                        PlatformAccountImporter.loadPlaylistTracks(session, item) { loaded ->
-                            emitProgress(
-                                title = title,
-                                step = "Fetching \"${item.name}\" ($loaded tracks)...",
-                                percent = 15,
-                                indeterminate = true,
-                            )
-                        }
-                    parsedList += parsed
+                    parsedList += PlatformAccountImporter.loadPlaylistTracks(account, item) { loaded ->
+                        emitProgress(
+                            title = title,
+                            step = "Fetching \"${item.name}\" ($loaded tracks)...",
+                            percent = 15,
+                            indeterminate = true,
+                        )
+                    }
                 }
-
-                val summary =
-                    UnifiedPlaylistImporter.importParsedPlaylists(
-                        database = database,
-                        playlists = parsedList,
-                        onProgress = { step, percent, indeterminate ->
-                            emitProgress(
-                                title = title,
-                                step = step,
-                                percent = (25 + (percent * 75) / 100).coerceIn(25, 100),
-                                indeterminate = indeterminate,
-                            )
-                        },
-                    )
+                val summary = UnifiedPlaylistImporter.importParsedPlaylists(
+                    database = database,
+                    playlists = parsedList,
+                    onProgress = { step, percent, indeterminate ->
+                        emitProgress(
+                            title = title,
+                            step = step,
+                            percent = (25 + (percent * 75) / 100).coerceIn(25, 100),
+                            indeterminate = indeterminate,
+                        )
+                    },
+                )
+                val importedIds = selected.map { it.id }.toSet()
+                val existingList = _connectedAccounts.value[account.platform].orEmpty()
+                if (existingList.isNotEmpty()) {
+                    val updatedList = existingList.map { acc ->
+                        if (acc.id == account.id) acc.copy(importedPlaylistIds = acc.importedPlaylistIds + importedIds) else acc
+                    }
+                    val updatedMap = _connectedAccounts.value + (account.platform to updatedList)
+                    _connectedAccounts.value = updatedMap
+                    persistAccounts(context, updatedMap)
+                }
                 _playlistImportResult.value = summary
             } catch (e: Exception) {
                 reportException(e)
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(
-                        context,
-                        e.message ?: "Failed to import ${platform.displayName} playlists",
-                        Toast.LENGTH_LONG,
-                    ).show()
+                    Toast.makeText(context, e.message ?: "Failed to import ${account.platform.displayName} playlists", Toast.LENGTH_LONG).show()
                 }
             } finally {
                 _backupRestoreProgress.value = null

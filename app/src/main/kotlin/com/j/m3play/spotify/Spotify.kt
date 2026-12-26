@@ -8,6 +8,14 @@
 
 package com.j.m3play.spotify
 
+import kotlinx.serialization.json.longOrNull
+
+import kotlinx.coroutines.sync.withLock
+
+import kotlinx.coroutines.sync.Mutex
+
+import java.util.UUID
+
 import com.j.m3play.spotify.models.SpotifyAlbum
 import com.j.m3play.spotify.models.SpotifyArtist
 import com.j.m3play.spotify.models.SpotifyImage
@@ -68,6 +76,52 @@ object Spotify {
     var accessToken: String? = null
 
     private const val GQL_URL = "https://api-partner.spotify.com/pathfinder/v2/query"
+    private const val CLIENT_TOKEN_URL = "https://clienttoken.spotify.com/v1/clienttoken"
+    private const val WEB_CLIENT_ID = "d8a5ed958d274c1e8ee71fcdc6a45831"
+    private const val WEB_APP_VERSION = "1.2.52.442.g0c659d59"
+    private val clientTokenMutex = Mutex()
+    @Volatile private var cachedClientToken: String? = null
+    @Volatile private var clientTokenExpiresAtMs: Long = 0L
+
+    private suspend fun fetchClientToken(): String? = clientTokenMutex.withLock {
+        val now = System.currentTimeMillis()
+        val current = cachedClientToken
+        if (current != null && now < clientTokenExpiresAtMs) return@withLock current
+        runCatching {
+            val payload =
+                buildJsonObject {
+                    putJsonObject("client_data") {
+                        put("client_version", WEB_APP_VERSION)
+                        put("client_id", WEB_CLIENT_ID)
+                        putJsonObject("js_sdk_data") {
+                            put("device_brand", "unknown")
+                            put("device_model", "unknown")
+                            put("os", "android")
+                            put("os_version", "unknown")
+                            put("device_id", UUID.randomUUID().toString())
+                            put("device_type", "computer")
+                        }
+                    }
+                }
+            val response =
+                gqlClient.post(CLIENT_TOKEN_URL) {
+                    setBody(
+                        TextContent(
+                            payload.toString(),
+                            ContentType.Application.Json.withParameter("charset", "UTF-8"),
+                        ),
+                    )
+                }
+            if (response.status.value !in 200..299) return@runCatching null
+            val root = json.parseToJsonElement(response.bodyAsText()).jsonObject
+            val granted = root["granted_token"]?.jsonObject ?: return@runCatching null
+            val token = granted["token"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
+            val ttlSec = granted["expires_after_seconds"]?.jsonPrimitive?.longOrNull ?: 1209600L
+            cachedClientToken = token
+            clientTokenExpiresAtMs = now + (ttlSec * 1000L) - 60_000L
+            token
+        }.getOrNull()
+    }
 
     private fun randomUserAgent(): String {
         val osOptions = arrayOf(
@@ -252,9 +306,11 @@ object Spotify {
                     if (attempt > 0) " [retry $attempt]" else "",
             )
 
+            val clientToken = fetchClientToken()
             val response =
                 gqlClient.post(GQL_URL) {
                     header("Authorization", "Bearer $token")
+                    clientToken?.let { header("client-token", it) }
                     setBody(
                         TextContent(
                             body.toString(),

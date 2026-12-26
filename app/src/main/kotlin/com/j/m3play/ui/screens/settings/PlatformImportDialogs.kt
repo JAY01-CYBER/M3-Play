@@ -10,6 +10,12 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.backup.ConnectedPlatformAccount
+
+import androidx.compose.ui.unit.Dp
+
+import androidx.compose.foundation.shape.CircleShape
+
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.view.ViewGroup
@@ -138,9 +144,10 @@ private fun MetrolistSheetHeader(
 @Composable
 internal fun PlatformImportOptionsDialog(
     platform: ImportPlatform,
-    isConnected: Boolean,
-    onConnectOrBrowse: () -> Unit,
-    onDisconnect: () -> Unit,
+    accounts: List<ConnectedPlatformAccount>,
+    onManageAccount: (ConnectedPlatformAccount) -> Unit,
+    onRemoveAccount: (ConnectedPlatformAccount) -> Unit,
+    onAddAccount: () -> Unit,
     onPasteLink: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -163,46 +170,156 @@ internal fun PlatformImportOptionsDialog(
             MetrolistSheetHeader(
                 title = platform.displayName,
                 supportingText =
-                    if (isConnected) {
-                        "Your ${platform.displayName} account is connected. Choose playlists to import or paste a link."
+                    if (accounts.isNotEmpty()) {
+                        "Manage playlists from your connected ${platform.displayName} accounts, add another account, or paste a link."
                     } else {
                         "Connect your ${platform.displayName} account to import private playlists and Liked Songs, or paste a public link."
                     },
             )
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick = onConnectOrBrowse,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) {
+
+            if (accounts.isNotEmpty()) {
                 Text(
-                    text =
-                        if (isConnected) "Choose ${platform.displayName} playlists"
-                        else "Connect ${platform.displayName} account",
-                    style = MaterialTheme.typography.titleSmall,
+                    text = if (accounts.size == 1) "Connected account" else "Connected accounts (${accounts.size})",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 4.dp),
                 )
-            }
-            FilledTonalButton(
-                onClick = onPasteLink,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Text(
-                    text = "Paste a ${platform.displayName} link",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-            }
-            if (isConnected) {
-                TextButton(
-                    onClick = onDisconnect,
-                    modifier = Modifier.align(Alignment.End),
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = "Disconnect account",
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    items(accounts, key = { it.id }) { account ->
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    AccountAvatar(
+                                        displayName = account.displayName,
+                                        avatarUrl = account.avatarUrl,
+                                        size = 44.dp,
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = account.displayName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val meta =
+                                            buildList {
+                                                account.subtitle?.takeIf(String::isNotBlank)?.let(::add)
+                                                if (account.importedPlaylistIds.isNotEmpty()) {
+                                                    add("${account.importedPlaylistIds.size} imported")
+                                                }
+                                            }.joinToString(" • ")
+                                        if (meta.isNotBlank()) {
+                                            Text(
+                                                text = meta,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Button(
+                                        onClick = { onManageAccount(account) },
+                                        modifier = Modifier.weight(1f).height(42.dp),
+                                        shape = RoundedCornerShape(14.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp),
+                                    ) {
+                                        Text("Manage playlists")
+                                    }
+                                    TextButton(
+                                        onClick = { onRemoveAccount(account) },
+                                        modifier = Modifier.height(42.dp),
+                                    ) {
+                                        Text("Remove", color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
+
+            Spacer(Modifier.height(2.dp))
+            if (accounts.isEmpty()) {
+                Button(
+                    onClick = onAddAccount,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Connect ${platform.displayName} account", style = MaterialTheme.typography.titleSmall)
+                }
+            } else {
+                FilledTonalButton(
+                    onClick = onAddAccount,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Add another ${platform.displayName} account", style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            OutlinedButton(
+                onClick = onPasteLink,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Text("Paste a ${platform.displayName} link", style = MaterialTheme.typography.titleSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountAvatar(
+    displayName: String,
+    avatarUrl: String?,
+    size: Dp = 42.dp,
+) {
+    val initial = displayName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Box(
+        modifier =
+            Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = initial,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        if (!avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -465,6 +582,7 @@ internal fun PasteTrackListSheet(
 internal fun PlatformWebLoginDialog(
     platform: ImportPlatform,
     amazonHost: String = "music.amazon.in",
+    clearExistingCookies: Boolean = false,
     onSessionCaptured: (PlatformSession) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -519,7 +637,8 @@ internal fun PlatformWebLoginDialog(
     }
 
     // Poll cookies for SPA logins that update cookies via JS without triggering a full navigation
-    LaunchedEffect(platform, amazonHost) {
+    LaunchedEffect(platform, amazonHost, clearExistingCookies) {
+        if (clearExistingCookies) delay(1500)
         while (!captured) {
             delay(1000)
             tryCapture(lastUrl, allowLooseAmazon = false)
@@ -704,7 +823,15 @@ internal fun PlatformWebLoginDialog(
                                         }
                                     }
 
-                                loadUrl(loginUrl)
+                                if (clearExistingCookies) {
+                                    cm.removeAllCookies {
+                                        cm.flush()
+                                        clearCache(true)
+                                        post { loadUrl(loginUrl) }
+                                    }
+                                } else {
+                                    loadUrl(loginUrl)
+                                }
                             }
                         },
                     )
@@ -754,12 +881,19 @@ internal fun PlatformWebLoginDialog(
 internal fun PlatformPlaylistPickerDialog(
     state: PlatformPickerUiState,
     onRetry: () -> Unit,
-    onImportSelected: (List<RemotePlaylistItem>) -> Unit,
+    onImportSelected: (ConnectedPlatformAccount, List<RemotePlaylistItem>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedIds by remember(state.playlists) { mutableStateOf<Set<String>>(emptySet()) }
-    val allSelected = state.playlists.isNotEmpty() && selectedIds.size == state.playlists.size
+    var selectedIds by remember(state.playlists, state.account?.id) { mutableStateOf<Set<String>>(emptySet()) }
+    var searchQuery by remember(state.account?.id) { mutableStateOf("") }
+
+    val filtered =
+        remember(state.playlists, searchQuery) {
+            val q = searchQuery.trim()
+            if (q.isBlank()) state.playlists else state.playlists.filter { it.name.contains(q, ignoreCase = true) }
+        }
+    val allVisibleSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -772,7 +906,7 @@ internal fun PlatformPlaylistPickerDialog(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
+                    .fillMaxHeight(0.9f)
                     .navigationBarsPadding(),
         ) {
             Column(
@@ -781,30 +915,97 @@ internal fun PlatformPlaylistPickerDialog(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
                         .padding(top = 20.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                MetrolistSheetHeader(
-                    title = "Choose ${state.platform.displayName} playlists",
-                    supportingText = "Select the playlists you want to import into M3Play.",
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Manage ${state.platform.displayName} playlists",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Choose playlists to import or sync into M3Play.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!state.isLoading && state.account != null) {
+                        IconButton(onClick = onRetry) {
+                            Icon(painter = painterResource(R.drawable.sync), contentDescription = "Refresh")
+                        }
+                    }
+                }
+
+                state.account?.let { acc ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AccountAvatar(displayName = acc.displayName, avatarUrl = acc.avatarUrl, size = 32.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = acc.displayName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                acc.subtitle?.takeIf(String::isNotBlank)?.let { sub ->
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!state.isLoading && state.error == null && state.playlists.size > 5) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search playlists...") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
                 if (!state.isLoading && state.error == null && state.playlists.isNotEmpty()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${selectedIds.size} selected",
+                            text = "${selectedIds.size} of ${state.playlists.size} selected",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         TextButton(
                             onClick = {
-                                selectedIds =
-                                    if (allSelected) emptySet()
-                                    else state.playlists.mapTo(linkedSetOf()) { it.id }
+                                val visibleIds = filtered.map { it.id }.toSet()
+                                selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
                             },
                         ) {
-                            Text(if (allSelected) "Clear" else "Select all")
+                            Text(if (allVisibleSelected) "Clear" else "Select all")
                         }
                     }
                 }
@@ -814,17 +1015,14 @@ internal fun PlatformPlaylistPickerDialog(
 
             when {
                 state.isLoading -> {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             ContainedLoadingIndicator()
                             Text(
-                                text = "Loading your ${state.platform.displayName} playlists...",
+                                text = "Loading ${state.account?.displayName ?: state.platform.displayName} playlists...",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -832,45 +1030,35 @@ internal fun PlatformPlaylistPickerDialog(
                     }
                 }
                 state.error != null -> {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp), contentAlignment = Alignment.Center) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = state.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                            Button(onClick = onRetry, shape = RoundedCornerShape(16.dp)) {
-                                Text("Retry")
-                            }
+                            Text(state.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                            Button(onClick = onRetry, shape = RoundedCornerShape(16.dp)) { Text("Retry") }
                         }
                     }
                 }
-                state.playlists.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                filtered.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "No playlists were found on this ${state.platform.displayName} account.",
+                            text = if (searchQuery.isNotBlank()) "No playlists match \"$searchQuery\"." else "No playlists found.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 else -> {
+                    val importedIds = state.account?.importedPlaylistIds.orEmpty()
                     LazyColumn(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        items(state.playlists, key = { it.id }) { pl ->
+                        items(filtered, key = { it.id }) { pl ->
                             val selected = pl.id in selectedIds
+                            val alreadyImported = pl.id in importedIds
                             val rowShape = MaterialTheme.shapes.large
                             Surface(
                                 shape = rowShape,
@@ -918,23 +1106,38 @@ internal fun PlatformPlaylistPickerDialog(
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
-                                        val subtitle =
-                                            when {
-                                                pl.isLikedSongs -> "Saved tracks"
-                                                pl.trackCount > 0 -> "${pl.trackCount} tracks"
-                                                else -> state.platform.displayName
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val subtitle =
+                                                when {
+                                                    pl.isLikedSongs -> "Saved tracks"
+                                                    pl.trackCount > 0 -> "${pl.trackCount} tracks"
+                                                    else -> state.platform.displayName
+                                                }
+                                            Text(
+                                                text = subtitle,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                            if (alreadyImported) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                                ) {
+                                                    Text(
+                                                        text = "Imported",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
                                             }
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
+                                        }
                                     }
-                                    Checkbox(
-                                        checked = selected,
-                                        onCheckedChange = null,
-                                    )
+                                    Checkbox(checked = selected, onCheckedChange = null)
                                 }
                             }
                         }
@@ -945,10 +1148,7 @@ internal fun PlatformPlaylistPickerDialog(
             HorizontalDivider()
 
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -960,18 +1160,15 @@ internal fun PlatformPlaylistPickerDialog(
                     Text(stringResource(android.R.string.cancel))
                 }
                 Button(
-                    enabled = !state.isLoading && selectedIds.isNotEmpty(),
+                    enabled = !state.isLoading && state.account != null && selectedIds.isNotEmpty(),
                     onClick = {
-                        val chosen = state.playlists.filter { it.id in selectedIds }
-                        onImportSelected(chosen)
+                        val acc = state.account ?: return@Button
+                        onImportSelected(acc, state.playlists.filter { it.id in selectedIds })
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(16.dp),
                 ) {
-                    Text(
-                        if (selectedIds.size <= 1) "Import"
-                        else "Import (${selectedIds.size})",
-                    )
+                    Text(if (selectedIds.size <= 1) "Import" else "Import (${selectedIds.size})")
                 }
             }
         }

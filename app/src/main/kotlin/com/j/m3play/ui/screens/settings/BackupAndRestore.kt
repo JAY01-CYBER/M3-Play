@@ -236,12 +236,17 @@ fun BackupAndRestore(
     val backupRestoreProgress by viewModel.backupRestoreProgress.collectAsState()
     val foreignImportResult by viewModel.foreignImportResult.collectAsState()
     val playlistImportResult by viewModel.playlistImportResult.collectAsState()
-    val connectedPlatforms by viewModel.connectedPlatforms.collectAsState()
+    val connectedAccounts by viewModel.connectedAccounts.collectAsState()
     val platformPickerState by viewModel.platformPickerState.collectAsState()
     var activeOptionsPlatform by rememberSaveable { mutableStateOf<String?>(null) }
     var activeWebLoginPlatform by rememberSaveable { mutableStateOf<String?>(null) }
+    var clearCookiesForNextLogin by rememberSaveable { mutableStateOf(false) }
     var showAmazonRegionPicker by rememberSaveable { mutableStateOf(false) }
     var selectedAmazonHost by rememberSaveable { mutableStateOf("music.amazon.in") }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadSavedPlatformAccounts(context)
+    }
     var activeLinkPlatform by rememberSaveable { mutableStateOf<String?>(null) }
     var showFileOrTextDialog by rememberSaveable { mutableStateOf(false) }
     var importLinkUrl by rememberSaveable { mutableStateOf("") }
@@ -494,14 +499,25 @@ fun BackupAndRestore(
                     BackupSectionHeader(title = "Playlist imports")
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        val accountSubtitle: (ImportPlatform, String) -> String = { platform, defaultText ->
+                            val list = connectedAccounts[platform].orEmpty()
+                            when (list.size) {
+                                0 -> defaultText
+                                1 -> "${list.first().displayName} • Manage playlists or add account"
+                                else -> {
+                                    val preview = list.take(2).joinToString(", ") { it.displayName }
+                                    val suffix = if (list.size > 2) " +${list.size - 2}" else ""
+                                    "${list.size} accounts ($preview$suffix) • Manage playlists"
+                                }
+                            }
+                        }
+
                         BackupGroupedCard(
                             title = "Spotify",
-                            description =
-                                if (ImportPlatform.SPOTIFY in connectedPlatforms) {
-                                    "Connected • Choose playlists or paste a Spotify link"
-                                } else {
-                                    "Connect your account or paste a Spotify link"
-                                },
+                            description = accountSubtitle(
+                                ImportPlatform.SPOTIFY,
+                                "Connect your account or paste a Spotify link",
+                            ),
                             position = GroupedCardPosition.TOP,
                             enabled = !isBusy,
                             onClick = { activeOptionsPlatform = ImportPlatform.SPOTIFY.name },
@@ -509,12 +525,10 @@ fun BackupAndRestore(
 
                         BackupGroupedCard(
                             title = "Apple Music",
-                            description =
-                                if (ImportPlatform.APPLE_MUSIC in connectedPlatforms) {
-                                    "Connected • Choose playlists or paste an Apple Music link"
-                                } else {
-                                    "Connect your account or paste an Apple Music link"
-                                },
+                            description = accountSubtitle(
+                                ImportPlatform.APPLE_MUSIC,
+                                "Connect your account or paste an Apple Music link",
+                            ),
                             position = GroupedCardPosition.MIDDLE,
                             enabled = !isBusy,
                             onClick = { activeOptionsPlatform = ImportPlatform.APPLE_MUSIC.name },
@@ -530,12 +544,10 @@ fun BackupAndRestore(
 
                         BackupGroupedCard(
                             title = "Deezer",
-                            description =
-                                if (ImportPlatform.DEEZER in connectedPlatforms) {
-                                    "Connected • Choose playlists or paste a Deezer link"
-                                } else {
-                                    "Connect your account or paste a Deezer link"
-                                },
+                            description = accountSubtitle(
+                                ImportPlatform.DEEZER,
+                                "Connect your account or paste a Deezer link",
+                            ),
                             position = GroupedCardPosition.MIDDLE,
                             enabled = !isBusy,
                             onClick = { activeOptionsPlatform = ImportPlatform.DEEZER.name },
@@ -543,12 +555,10 @@ fun BackupAndRestore(
 
                         BackupGroupedCard(
                             title = "Tidal",
-                            description =
-                                if (ImportPlatform.TIDAL in connectedPlatforms) {
-                                    "Connected • Choose playlists or paste a Tidal link"
-                                } else {
-                                    "Connect your account or paste a Tidal link"
-                                },
+                            description = accountSubtitle(
+                                ImportPlatform.TIDAL,
+                                "Connect your account or paste a Tidal link",
+                            ),
                             position = GroupedCardPosition.MIDDLE,
                             enabled = !isBusy,
                             onClick = { activeOptionsPlatform = ImportPlatform.TIDAL.name },
@@ -556,12 +566,10 @@ fun BackupAndRestore(
 
                         BackupGroupedCard(
                             title = "Amazon Music",
-                            description =
-                                if (ImportPlatform.AMAZON_MUSIC in connectedPlatforms) {
-                                    "Connected • Choose playlists or paste an Amazon Music link"
-                                } else {
-                                    "Connect your account or paste an Amazon Music link"
-                                },
+                            description = accountSubtitle(
+                                ImportPlatform.AMAZON_MUSIC,
+                                "Connect your account or paste an Amazon Music link",
+                            ),
                             position = GroupedCardPosition.MIDDLE,
                             enabled = !isBusy,
                             onClick = { activeOptionsPlatform = ImportPlatform.AMAZON_MUSIC.name },
@@ -785,23 +793,25 @@ fun BackupAndRestore(
     activeOptionsPlatform?.let { platformName ->
         val platform = runCatching { ImportPlatform.valueOf(platformName) }.getOrNull()
         if (platform != null) {
-            val isConnected = platform in connectedPlatforms
+            val accounts = connectedAccounts[platform].orEmpty()
             PlatformImportOptionsDialog(
                 platform = platform,
-                isConnected = isConnected,
-                onConnectOrBrowse = {
+                accounts = accounts,
+                onManageAccount = { account ->
                     activeOptionsPlatform = null
-                    if (isConnected) {
-                        viewModel.openConnectedPlatformPlaylists(platform)
-                    } else if (platform == ImportPlatform.AMAZON_MUSIC) {
+                    viewModel.openAccountPlaylists(context, account)
+                },
+                onRemoveAccount = { account ->
+                    viewModel.removeConnectedAccount(context, account)
+                },
+                onAddAccount = {
+                    activeOptionsPlatform = null
+                    clearCookiesForNextLogin = accounts.isNotEmpty()
+                    if (platform == ImportPlatform.AMAZON_MUSIC) {
                         showAmazonRegionPicker = true
                     } else {
                         activeWebLoginPlatform = platform.name
                     }
-                },
-                onDisconnect = {
-                    activeOptionsPlatform = null
-                    viewModel.disconnectPlatform(platform)
                 },
                 onPasteLink = {
                     activeOptionsPlatform = null
@@ -829,11 +839,16 @@ fun BackupAndRestore(
             PlatformWebLoginDialog(
                 platform = platform,
                 amazonHost = selectedAmazonHost,
+                clearExistingCookies = clearCookiesForNextLogin,
                 onSessionCaptured = { session ->
                     activeWebLoginPlatform = null
-                    viewModel.connectPlatformAccount(session)
+                    clearCookiesForNextLogin = false
+                    viewModel.connectPlatformAccount(context, session)
                 },
-                onDismiss = { activeWebLoginPlatform = null },
+                onDismiss = {
+                    activeWebLoginPlatform = null
+                    clearCookiesForNextLogin = false
+                },
             )
         }
     }
@@ -841,9 +856,13 @@ fun BackupAndRestore(
     platformPickerState?.let { pickerState ->
         PlatformPlaylistPickerDialog(
             state = pickerState,
-            onRetry = { viewModel.openConnectedPlatformPlaylists(pickerState.platform) },
-            onImportSelected = { chosen ->
-                viewModel.importSelectedPlatformPlaylists(context, pickerState.platform, chosen)
+            onRetry = {
+                pickerState.account?.let { acc ->
+                    viewModel.openAccountPlaylists(context, acc)
+                }
+            },
+            onImportSelected = { account, chosen ->
+                viewModel.importSelectedPlatformPlaylists(context, account, chosen)
             },
             onDismiss = { viewModel.dismissPlatformPicker() },
         )

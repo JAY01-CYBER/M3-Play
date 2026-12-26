@@ -5,9 +5,13 @@
 
 package com.j.m3play.backup
 
+import com.j.m3play.spotify.Spotify
 import com.j.m3play.spotify.SpotifyAuth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,6 +24,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.net.URLEncoder
 
+@Serializable
 enum class ImportPlatform(
     val displayName: String,
     val supportsAccount: Boolean,
@@ -31,6 +36,32 @@ enum class ImportPlatform(
     DEEZER("Deezer", true, "https://www.deezer.com/playlist/..."),
     TIDAL("Tidal", true, "https://tidal.com/browse/playlist/..."),
     AMAZON_MUSIC("Amazon Music", true, "https://music.amazon.com/playlists/..."),
+}
+
+@Serializable
+data class ConnectedPlatformAccount(
+    val id: String,
+    val platform: ImportPlatform,
+    val displayName: String,
+    val subtitle: String? = null,
+    val avatarUrl: String? = null,
+    val spDc: String? = null,
+    val spKey: String? = null,
+    val appleUserToken: String? = null,
+    val deezerArl: String? = null,
+    val tidalSessionId: String? = null,
+    val tidalUserId: String? = null,
+    val amazonCookies: String? = null,
+    val amazonHost: String? = null,
+    val importedPlaylistIds: Set<String> = emptySet(),
+    val addedAt: Long = System.currentTimeMillis(),
+) {
+    val cookieDomainUrl: String
+        get() =
+            when (platform) {
+                ImportPlatform.AMAZON_MUSIC -> "https://${amazonHost ?: "music.amazon.in"}"
+                else -> PlatformAccountImporter.cookieUrlFor(platform)
+            }
 }
 
 data class RemotePlaylistItem(
@@ -45,56 +76,40 @@ sealed interface PlatformSession {
     val platform: ImportPlatform
     val cookieDomainUrl: String
 
-    data class Spotify(
-        val spDc: String,
-        val spKey: String = "",
-        val accessToken: String = "",
-    ) : PlatformSession {
+    data class Spotify(val spDc: String, val spKey: String = "") : PlatformSession {
         override val platform = ImportPlatform.SPOTIFY
         override val cookieDomainUrl = "https://open.spotify.com/"
     }
 
-    data class AppleMusic(
-        val userToken: String,
-    ) : PlatformSession {
+    data class AppleMusic(val userToken: String) : PlatformSession {
         override val platform = ImportPlatform.APPLE_MUSIC
         override val cookieDomainUrl = "https://music.apple.com"
     }
 
-    data class Deezer(
-        val arl: String,
-    ) : PlatformSession {
+    data class Deezer(val arl: String) : PlatformSession {
         override val platform = ImportPlatform.DEEZER
         override val cookieDomainUrl = "https://www.deezer.com"
     }
 
-    data class Tidal(
-        val sessionId: String,
-        val userId: String,
-    ) : PlatformSession {
+    data class Tidal(val sessionId: String, val userId: String) : PlatformSession {
         override val platform = ImportPlatform.TIDAL
         override val cookieDomainUrl = "https://listen.tidal.com"
     }
 
-    data class AmazonMusic(
-        val cookies: String,
-        val host: String,
-    ) : PlatformSession {
+    data class AmazonMusic(val cookies: String, val host: String) : PlatformSession {
         override val platform = ImportPlatform.AMAZON_MUSIC
         override val cookieDomainUrl = "https://$host"
     }
 }
 
-data class AmazonMarketplace(
-    val label: String,
-    val host: String,
-)
+data class AmazonMarketplace(val label: String, val host: String)
 
 object PlatformAccountImporter {
     private const val MAX_TRACKS = 2000
     private const val LIKED_ID = "__liked__"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val spotifyMutex = Mutex()
 
     val amazonMarketplaces = listOf(
         AmazonMarketplace("India", "music.amazon.in"),
@@ -176,137 +191,293 @@ object PlatformAccountImporter {
                 PlatformSession.Tidal(sessionId = sid, userId = uid)
             }
             ImportPlatform.AMAZON_MUSIC -> {
-                val hasAuthCookie =
+                val hasAuth =
                     Regex("""(?:^|;\s*)(?:at-main|at-acb[a-z]{2}|x-main|x-acb[a-z]{2}|session-token)=""")
                         .containsMatchIn(cookieHeader)
-                val hasLooseCookie =
+                val hasLoose =
                     allowLooseAmazon &&
                         (cookieHeader.contains("session-id=") || cookieHeader.contains("ubid-"))
-                if (hasAuthCookie || hasLooseCookie) {
-                    PlatformSession.AmazonMusic(cookies = cookieHeader, host = amazonHost)
-                } else {
-                    null
-                }
+                if (hasAuth || hasLoose) PlatformSession.AmazonMusic(cookies = cookieHeader, host = amazonHost) else null
             }
             ImportPlatform.YOUTUBE_MUSIC -> null
         }
     }
 
-    private fun cookieValue(header: String?, name: String): String? {
-        if (header.isNullOrBlank()) return null
-        return header.split(';')
-            .asSequence()
-            .map { it.trim() }
-            .firstOrNull { it.startsWith("$name=") }
+    private fun cookieValue(header: String?, name: String): String? =
+        header
+            ?.split(';')
+            ?.asSequence()
+            ?.map { it.trim() }
+            ?.firstOrNull { it.startsWith("$name=") }
             ?.substringAfter('=')
             ?.trim()
             ?.takeIf(String::isNotBlank)
-    }
 
-    suspend fun prepareSession(session: PlatformSession): PlatformSession = withContext(Dispatchers.IO) {
-        when (session) {
-            is PlatformSession.Spotify -> {
-                val token = SpotifyAuth.fetchAccessToken(session.spDc, session.spKey).getOrThrow()
-                session.copy(accessToken = token.accessToken)
+    suspend fun resolveAccountProfile(session: PlatformSession): ConnectedPlatformAccount =
+        withContext(Dispatchers.IO) {
+            when (session) {
+                is PlatformSession.Spotify -> resolveSpotifyProfile(session)
+                is PlatformSession.AppleMusic -> resolveAppleProfile(session)
+                is PlatformSession.Deezer -> resolveDeezerProfile(session)
+                is PlatformSession.Tidal -> resolveTidalProfile(session)
+                is PlatformSession.AmazonMusic -> resolveAmazonProfile(session)
             }
-            else -> session
         }
+
+    private suspend fun resolveSpotifyProfile(session: PlatformSession.Spotify): ConnectedPlatformAccount {
+        val token = SpotifyAuth.fetchAccessToken(session.spDc, session.spKey).getOrThrow()
+        val user =
+            spotifyMutex.withLock {
+                Spotify.accessToken = token.accessToken
+                Spotify.me().getOrNull()
+            }
+        val uid = user?.id?.takeIf(String::isNotBlank) ?: session.spDc.hashCode().toUInt().toString(16)
+        val display = user?.displayName?.takeIf(String::isNotBlank) ?: user?.id?.takeIf(String::isNotBlank) ?: "Spotify Account"
+        val handle = user?.id?.takeIf { it.isNotBlank() && !it.equals(display, ignoreCase = true) }?.let { "@$it" }
+        val avatar = user?.images?.firstOrNull()?.url?.takeIf(String::isNotBlank)
+        return ConnectedPlatformAccount(
+            id = "spotify:$uid",
+            platform = ImportPlatform.SPOTIFY,
+            displayName = display,
+            subtitle = handle ?: "Spotify",
+            avatarUrl = avatar,
+            spDc = session.spDc,
+            spKey = session.spKey,
+        )
     }
 
-    suspend fun loadUserPlaylists(session: PlatformSession): List<RemotePlaylistItem> = withContext(Dispatchers.IO) {
-        when (session) {
-            is PlatformSession.Spotify -> loadSpotifyPlaylists(session)
-            is PlatformSession.AppleMusic -> loadApplePlaylists(session)
-            is PlatformSession.Deezer -> loadDeezerPlaylists(session)
-            is PlatformSession.Tidal -> loadTidalPlaylists(session)
-            is PlatformSession.AmazonMusic -> loadAmazonPlaylists(session)
+    private fun resolveAppleProfile(session: PlatformSession.AppleMusic): ConnectedPlatformAccount {
+        val devToken = UnifiedPlaylistImporter.fetchAppleDeveloperToken()
+        val headers = mapOf(
+            "Authorization" to "Bearer $devToken",
+            "Music-User-Token" to session.userToken,
+            "Origin" to "https://music.apple.com",
+            "Referer" to "https://music.apple.com/",
+        )
+        var displayName: String? = null
+        var subtitle: String? = null
+        var avatarUrl: String? = null
+        var profileId: String? = null
+
+        runCatching {
+            val body = UnifiedPlaylistImporter.httpGetText("https://api.music.apple.com/v1/me/social/profiles", headers)
+            val obj = (json.parseToJsonElement(body).jsonObject["data"] as? JsonArray)?.firstOrNull()?.jsonObject
+            profileId = obj?.get("id")?.jsonPrimitive?.contentOrNull
+            val attrs = obj?.get("attributes")?.jsonObject
+            displayName = attrs?.get("name")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+            subtitle = attrs?.get("handle")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+                ?.let { if (it.startsWith("@")) it else "@$it" }
+            avatarUrl = (attrs?.get("artwork") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+                ?.replace("{w}", "200")?.replace("{h}", "200")
         }
+
+        val storefrontName = runCatching {
+            val body = UnifiedPlaylistImporter.httpGetText("https://api.music.apple.com/v1/me/storefront", headers)
+            val attrs = (json.parseToJsonElement(body).jsonObject["data"] as? JsonArray)
+                ?.firstOrNull()?.jsonObject?.get("attributes")?.jsonObject
+            attrs?.get("name")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+        }.getOrNull()
+
+        if (displayName.isNullOrBlank()) {
+            runCatching {
+                val body = UnifiedPlaylistImporter.httpGetText("https://api.music.apple.com/v1/me/library/playlists?limit=5", headers)
+                val arr = json.parseToJsonElement(body).jsonObject["data"] as? JsonArray
+                displayName = arr?.firstNotNullOfOrNull { el ->
+                    (el as? JsonObject)?.get("attributes")?.jsonObject
+                        ?.get("curatorName")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+                }
+            }
+        }
+
+        val finalName = displayName ?: storefrontName?.let { "Apple Music ($it)" } ?: "Apple Music Account"
+        val uid = profileId ?: session.userToken.hashCode().toUInt().toString(16)
+        return ConnectedPlatformAccount(
+            id = "apple:$uid",
+            platform = ImportPlatform.APPLE_MUSIC,
+            displayName = finalName,
+            subtitle = subtitle ?: storefrontName ?: "Apple Music",
+            avatarUrl = avatarUrl,
+            appleUserToken = session.userToken,
+        )
     }
+
+    private fun resolveDeezerProfile(session: PlatformSession.Deezer): ConnectedPlatformAccount {
+        val headers = mapOf("Cookie" to "arl=${session.arl}")
+        val url = deezerWithToken("https://api.deezer.com/user/me", session.arl)
+        val root = runCatching { json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(url, headers)).jsonObject }.getOrNull()
+        val uid = root?.get("id")?.jsonPrimitive?.contentOrNull ?: session.arl.hashCode().toUInt().toString(16)
+        val name = root?.get("name")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank) ?: "Deezer Account"
+        val avatar = (root?.get("picture_medium") ?: root?.get("picture"))?.jsonPrimitive?.contentOrNull
+        return ConnectedPlatformAccount(
+            id = "deezer:$uid",
+            platform = ImportPlatform.DEEZER,
+            displayName = name,
+            subtitle = "Deezer",
+            avatarUrl = avatar,
+            deezerArl = session.arl,
+        )
+    }
+
+    private fun resolveTidalProfile(session: PlatformSession.Tidal): ConnectedPlatformAccount {
+        val headers = mapOf("x-tidal-session-id" to session.sessionId)
+        val root = runCatching {
+            json.parseToJsonElement(
+                UnifiedPlaylistImporter.httpGetText("https://api.tidal.com/v1/users/${session.userId}", headers),
+            ).jsonObject
+        }.getOrNull()
+        val first = root?.get("firstName")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val last = root?.get("lastName")?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val fullName = listOf(first, last).filter(String::isNotBlank).joinToString(" ").takeIf(String::isNotBlank)
+        val username = root?.get("username")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
+        val display = fullName ?: username ?: "Tidal Account"
+        val rawPic = root?.get("picture")?.jsonPrimitive?.contentOrNull
+        val avatar = rawPic?.let {
+            if (it.startsWith("http")) it else "https://resources.tidal.com/images/${it.replace('-', '/')}/320x320.jpg"
+        }
+        return ConnectedPlatformAccount(
+            id = "tidal:${session.userId}",
+            platform = ImportPlatform.TIDAL,
+            displayName = display,
+            subtitle = username?.takeIf { it != display } ?: "Tidal",
+            avatarUrl = avatar,
+            tidalSessionId = session.sessionId,
+            tidalUserId = session.userId,
+        )
+    }
+
+    private fun resolveAmazonProfile(session: PlatformSession.AmazonMusic): ConnectedPlatformAccount {
+        val regionLabel = amazonMarketplaces.firstOrNull { it.host.equals(session.host, ignoreCase = true) }?.label ?: session.host
+        val uid = "${session.host}:${session.cookies.hashCode().toUInt().toString(16)}"
+        return ConnectedPlatformAccount(
+            id = "amazon:$uid",
+            platform = ImportPlatform.AMAZON_MUSIC,
+            displayName = "Amazon Music ($regionLabel)",
+            subtitle = session.host,
+            amazonCookies = session.cookies,
+            amazonHost = session.host,
+        )
+    }
+
+    suspend fun loadUserPlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> =
+        withContext(Dispatchers.IO) {
+            when (account.platform) {
+                ImportPlatform.SPOTIFY -> loadSpotifyPlaylists(account)
+                ImportPlatform.APPLE_MUSIC -> loadApplePlaylists(account)
+                ImportPlatform.DEEZER -> loadDeezerPlaylists(account)
+                ImportPlatform.TIDAL -> loadTidalPlaylists(account)
+                ImportPlatform.AMAZON_MUSIC -> loadAmazonPlaylists(account)
+                ImportPlatform.YOUTUBE_MUSIC -> emptyList()
+            }
+        }
 
     suspend fun loadPlaylistTracks(
-        session: PlatformSession,
+        account: ConnectedPlatformAccount,
         playlist: RemotePlaylistItem,
         onProgress: (loaded: Int) -> Unit = {},
-    ): ParsedExternalPlaylist = withContext(Dispatchers.IO) {
-        when (session) {
-            is PlatformSession.Spotify -> loadSpotifyTracks(session, playlist, onProgress)
-            is PlatformSession.AppleMusic -> loadAppleTracks(session, playlist, onProgress)
-            is PlatformSession.Deezer -> loadDeezerTracks(session, playlist, onProgress)
-            is PlatformSession.Tidal -> loadTidalTracks(session, playlist, onProgress)
-            is PlatformSession.AmazonMusic -> loadAmazonTracks(session, playlist, onProgress)
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // Spotify Account Library
-    // ------------------------------------------------------------------
-    private suspend fun loadSpotifyPlaylists(session: PlatformSession.Spotify): List<RemotePlaylistItem> {
-        val token = session.accessToken.ifBlank { SpotifyAuth.fetchAccessToken(session.spDc, session.spKey).getOrThrow().accessToken }
-        val headers = mapOf("Authorization" to "Bearer $token", "Accept" to "application/json")
-        val playlists = mutableListOf(
-            RemotePlaylistItem(id = LIKED_ID, name = "Liked Songs", trackCount = 0, imageUrl = null, isLikedSongs = true),
-        )
-        var nextUrl: String? = "https://api.spotify.com/v1/me/playlists?limit=50"
-        val visited = HashSet<String>()
-        while (!nextUrl.isNullOrBlank() && playlists.size < 500 && visited.add(nextUrl)) {
-            val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(nextUrl, headers)).jsonObject
-            val items = root["items"] as? JsonArray ?: break
-            for (el in items) {
-                val obj = el as? JsonObject ?: continue
-                val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
-                val name = obj["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank) ?: continue
-                val count = (obj["tracks"] as? JsonObject)?.get("total")?.jsonPrimitive?.intOrNull ?: 0
-                val img = (obj["images"] as? JsonArray)?.firstOrNull()?.jsonObject?.get("url")?.jsonPrimitive?.contentOrNull
-                playlists += RemotePlaylistItem(id = id, name = name, trackCount = count, imageUrl = img)
+    ): ParsedExternalPlaylist =
+        withContext(Dispatchers.IO) {
+            when (account.platform) {
+                ImportPlatform.SPOTIFY -> loadSpotifyTracks(account, playlist, onProgress)
+                ImportPlatform.APPLE_MUSIC -> loadAppleTracks(account, playlist, onProgress)
+                ImportPlatform.DEEZER -> loadDeezerTracks(account, playlist, onProgress)
+                ImportPlatform.TIDAL -> loadTidalTracks(account, playlist, onProgress)
+                ImportPlatform.AMAZON_MUSIC -> loadAmazonTracks(account, playlist, onProgress)
+                ImportPlatform.YOUTUBE_MUSIC -> throw IllegalStateException("Unsupported account platform")
             }
-            nextUrl = root["next"]?.jsonPrimitive?.contentOrNull
         }
-        return playlists
+
+    private suspend fun loadSpotifyPlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> {
+        val spDc = account.spDc?.takeIf(String::isNotBlank) ?: error("Spotify session missing. Sign in again.")
+        val token = SpotifyAuth.fetchAccessToken(spDc, account.spKey.orEmpty()).getOrThrow()
+        return spotifyMutex.withLock {
+            Spotify.accessToken = token.accessToken
+            val playlists = mutableListOf(
+                RemotePlaylistItem(id = LIKED_ID, name = "Liked Songs", trackCount = 0, imageUrl = null, isLikedSongs = true),
+            )
+            var offset = 0
+            val limit = 50
+            val seen = HashSet<String>()
+            while (playlists.size < 500) {
+                val page = Spotify.myPlaylists(limit = limit, offset = offset).getOrThrow()
+                if (page.items.isEmpty()) break
+                for (pl in page.items) {
+                    val id = pl.id.ifBlank { continue }
+                    if (!seen.add(id)) continue
+                    playlists += RemotePlaylistItem(
+                        id = id,
+                        name = pl.name.ifBlank { "Spotify Playlist" },
+                        trackCount = pl.tracks?.total ?: 0,
+                        imageUrl = pl.images.firstOrNull()?.url?.takeIf(String::isNotBlank),
+                    )
+                }
+                offset += page.items.size
+                if (offset >= page.total || page.items.size < limit) break
+            }
+            playlists
+        }
     }
 
     private suspend fun loadSpotifyTracks(
-        session: PlatformSession.Spotify,
+        account: ConnectedPlatformAccount,
         playlist: RemotePlaylistItem,
         onProgress: (Int) -> Unit,
     ): ParsedExternalPlaylist {
-        val token = session.accessToken.ifBlank { SpotifyAuth.fetchAccessToken(session.spDc, session.spKey).getOrThrow().accessToken }
-        val headers = mapOf("Authorization" to "Bearer $token", "Accept" to "application/json")
-        val tracks = mutableListOf<ImportTrackCandidate>()
-        var nextUrl: String? =
-            if (playlist.isLikedSongs) "https://api.spotify.com/v1/me/tracks?limit=50"
-            else "https://api.spotify.com/v1/playlists/${playlist.id}/tracks?limit=100"
-        val visited = HashSet<String>()
-
-        while (!nextUrl.isNullOrBlank() && tracks.size < MAX_TRACKS && visited.add(nextUrl)) {
-            val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(nextUrl, headers)).jsonObject
-            val items = root["items"] as? JsonArray ?: break
-            for (el in items) {
-                val tr = (el as? JsonObject)?.get("track") as? JsonObject ?: continue
-                val title = tr["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf(String::isNotBlank) ?: continue
-                val artists =
-                    (tr["artists"] as? JsonArray)
-                        ?.mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull?.trim() }
-                        ?.joinToString(", ")
-                        .orEmpty()
-                val album = (tr["album"] as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
-                val dur = tr["duration_ms"]?.jsonPrimitive?.longOrNull?.let { (it / 1000L).toInt() }?.takeIf { it > 0 }
-                tracks += ImportTrackCandidate(title = title, artist = artists, album = album, durationSeconds = dur)
+        val spDc = account.spDc?.takeIf(String::isNotBlank) ?: error("Spotify session missing. Sign in again.")
+        val token = SpotifyAuth.fetchAccessToken(spDc, account.spKey.orEmpty()).getOrThrow()
+        val tracks = spotifyMutex.withLock {
+            Spotify.accessToken = token.accessToken
+            val collected = mutableListOf<ImportTrackCandidate>()
+            if (playlist.isLikedSongs) {
+                var offset = 0
+                while (collected.size < MAX_TRACKS) {
+                    val page = Spotify.likedSongs(limit = 50, offset = offset).getOrThrow()
+                    if (page.items.isEmpty()) break
+                    for (saved in page.items) {
+                        val tr = saved.track
+                        if (tr.name.isBlank()) continue
+                        collected += ImportTrackCandidate(
+                            title = tr.name,
+                            artist = tr.artists.mapNotNull { it.name.takeIf(String::isNotBlank) }.joinToString(", "),
+                            album = tr.album?.name,
+                            durationSeconds = (tr.durationMs / 1000).takeIf { it > 0 },
+                        )
+                    }
+                    onProgress(collected.size)
+                    offset += page.items.size
+                    if (offset >= page.total || page.items.size < 50) break
+                }
+            } else {
+                var offset = 0
+                while (collected.size < MAX_TRACKS) {
+                    val page = Spotify.playlistTracks(playlistId = playlist.id, limit = 100, offset = offset).getOrThrow()
+                    if (page.items.isEmpty()) break
+                    for (item in page.items) {
+                        val tr = item.track ?: continue
+                        if (tr.name.isBlank()) continue
+                        collected += ImportTrackCandidate(
+                            title = tr.name,
+                            artist = tr.artists.mapNotNull { it.name.takeIf(String::isNotBlank) }.joinToString(", "),
+                            album = tr.album?.name,
+                            durationSeconds = (tr.durationMs / 1000).takeIf { it > 0 },
+                        )
+                    }
+                    onProgress(collected.size)
+                    offset += page.items.size
+                    if (offset >= page.total || page.items.size < 100) break
+                }
             }
-            onProgress(tracks.size)
-            nextUrl = root["next"]?.jsonPrimitive?.contentOrNull
+            collected
         }
         require(tracks.isNotEmpty()) { "No tracks found in \"${playlist.name}\"." }
         return ParsedExternalPlaylist(source = "Spotify", title = playlist.name, coverUrl = playlist.imageUrl, tracks = tracks)
     }
 
-    // ------------------------------------------------------------------
-    // Apple Music Account Library
-    // ------------------------------------------------------------------
-    private fun loadApplePlaylists(session: PlatformSession.AppleMusic): List<RemotePlaylistItem> {
+    private fun loadApplePlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> {
+        val userToken = account.appleUserToken?.takeIf(String::isNotBlank) ?: error("Apple Music session missing.")
         val devToken = UnifiedPlaylistImporter.fetchAppleDeveloperToken()
         val headers = mapOf(
             "Authorization" to "Bearer $devToken",
-            "Music-User-Token" to session.userToken,
+            "Music-User-Token" to userToken,
             "Origin" to "https://music.apple.com",
             "Referer" to "https://music.apple.com/",
         )
@@ -336,14 +507,15 @@ object PlatformAccountImporter {
     }
 
     private fun loadAppleTracks(
-        session: PlatformSession.AppleMusic,
+        account: ConnectedPlatformAccount,
         playlist: RemotePlaylistItem,
         onProgress: (Int) -> Unit,
     ): ParsedExternalPlaylist {
+        val userToken = account.appleUserToken?.takeIf(String::isNotBlank) ?: error("Apple Music session missing.")
         val devToken = UnifiedPlaylistImporter.fetchAppleDeveloperToken()
         val headers = mapOf(
             "Authorization" to "Bearer $devToken",
-            "Music-User-Token" to session.userToken,
+            "Music-User-Token" to userToken,
             "Origin" to "https://music.apple.com",
             "Referer" to "https://music.apple.com/",
         )
@@ -352,7 +524,6 @@ object PlatformAccountImporter {
             if (playlist.isLikedSongs) "https://api.music.apple.com/v1/me/library/songs?limit=100"
             else "https://api.music.apple.com/v1/me/library/playlists/${playlist.id}/tracks?limit=100"
         val visited = HashSet<String>()
-
         while (!nextUrl.isNullOrBlank() && tracks.size < MAX_TRACKS) {
             val resolved = if (nextUrl.startsWith("/")) "https://api.music.apple.com$nextUrl" else nextUrl
             if (!visited.add(resolved)) break
@@ -373,16 +544,14 @@ object PlatformAccountImporter {
         return ParsedExternalPlaylist(source = "Apple Music", title = playlist.name, coverUrl = playlist.imageUrl, tracks = tracks)
     }
 
-    // ------------------------------------------------------------------
-    // Deezer Account Library
-    // ------------------------------------------------------------------
     private fun deezerWithToken(url: String, arl: String): String {
         val sep = if ('?' in url) '&' else '?'
         return "$url${sep}access_token=${URLEncoder.encode(arl, "UTF-8")}"
     }
 
-    private fun loadDeezerPlaylists(session: PlatformSession.Deezer): List<RemotePlaylistItem> {
-        val headers = mapOf("Cookie" to "arl=${session.arl}")
+    private fun loadDeezerPlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> {
+        val arl = account.deezerArl?.takeIf(String::isNotBlank) ?: error("Deezer session missing.")
+        val headers = mapOf("Cookie" to "arl=$arl")
         val playlists = mutableListOf(
             RemotePlaylistItem(id = LIKED_ID, name = "Liked Songs", trackCount = 0, imageUrl = null, isLikedSongs = true),
         )
@@ -391,7 +560,7 @@ object PlatformAccountImporter {
         while (!nextUrl.isNullOrBlank() && playlists.size < 500) {
             val resolved = if (nextUrl.startsWith("/")) "https://api.deezer.com$nextUrl" else nextUrl
             if (!visited.add(resolved)) break
-            val reqUrl = if ("access_token=" in resolved) resolved else deezerWithToken(resolved, session.arl)
+            val reqUrl = if ("access_token=" in resolved) resolved else deezerWithToken(resolved, arl)
             val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(reqUrl, headers)).jsonObject
             if (root.containsKey("error")) throw IllegalStateException("Deezer session expired. Please sign in again.")
             val data = root["data"] as? JsonArray ?: break
@@ -409,11 +578,12 @@ object PlatformAccountImporter {
     }
 
     private fun loadDeezerTracks(
-        session: PlatformSession.Deezer,
+        account: ConnectedPlatformAccount,
         playlist: RemotePlaylistItem,
         onProgress: (Int) -> Unit,
     ): ParsedExternalPlaylist {
-        val headers = mapOf("Cookie" to "arl=${session.arl}")
+        val arl = account.deezerArl?.takeIf(String::isNotBlank) ?: error("Deezer session missing.")
+        val headers = mapOf("Cookie" to "arl=$arl")
         val tracks = mutableListOf<ImportTrackCandidate>()
         var nextUrl: String? =
             if (playlist.isLikedSongs) "https://api.deezer.com/user/me/tracks"
@@ -422,7 +592,7 @@ object PlatformAccountImporter {
         while (!nextUrl.isNullOrBlank() && tracks.size < MAX_TRACKS) {
             val resolved = if (nextUrl.startsWith("/")) "https://api.deezer.com$nextUrl" else nextUrl
             if (!visited.add(resolved)) break
-            val reqUrl = if ("access_token=" in resolved) resolved else deezerWithToken(resolved, session.arl)
+            val reqUrl = if ("access_token=" in resolved) resolved else deezerWithToken(resolved, arl)
             val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(reqUrl, headers)).jsonObject
             if (root.containsKey("error")) throw IllegalStateException("Could not load Deezer tracks.")
             val data = root["data"] as? JsonArray ?: break
@@ -441,18 +611,16 @@ object PlatformAccountImporter {
         return ParsedExternalPlaylist(source = "Deezer", title = playlist.name, coverUrl = playlist.imageUrl, tracks = tracks)
     }
 
-    // ------------------------------------------------------------------
-    // Tidal Account Library
-    // ------------------------------------------------------------------
-    private fun loadTidalPlaylists(session: PlatformSession.Tidal): List<RemotePlaylistItem> {
-        val headers = mapOf("x-tidal-session-id" to session.sessionId)
+    private fun loadTidalPlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> {
+        val sid = account.tidalSessionId?.takeIf(String::isNotBlank) ?: error("Tidal session missing.")
+        val uid = account.tidalUserId?.takeIf(String::isNotBlank) ?: error("Tidal user ID missing.")
+        val headers = mapOf("x-tidal-session-id" to sid)
         val playlists = mutableListOf(
             RemotePlaylistItem(id = LIKED_ID, name = "Liked Songs", trackCount = 0, imageUrl = null, isLikedSongs = true),
         )
         var offset = 0
-        val limit = 50
         while (playlists.size < 500) {
-            val url = "https://api.tidal.com/v1/users/${session.userId}/playlists?offset=$offset&limit=$limit"
+            val url = "https://api.tidal.com/v1/users/$uid/playlists?offset=$offset&limit=50"
             val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(url, headers)).jsonObject
             if (root.containsKey("errorCode")) throw IllegalStateException("Tidal session expired. Please sign in again.")
             val items = root["items"] as? JsonArray ?: break
@@ -468,26 +636,25 @@ object PlatformAccountImporter {
                 }
                 playlists += RemotePlaylistItem(id = id, name = name, trackCount = count, imageUrl = imgUrl)
             }
-            if (items.size < limit) break
-            offset += limit
+            if (items.size < 50) break
+            offset += 50
         }
         return playlists
     }
 
     private fun loadTidalTracks(
-        session: PlatformSession.Tidal,
+        account: ConnectedPlatformAccount,
         playlist: RemotePlaylistItem,
         onProgress: (Int) -> Unit,
     ): ParsedExternalPlaylist {
-        val headers = mapOf("x-tidal-session-id" to session.sessionId)
-        val path =
-            if (playlist.isLikedSongs) "users/${session.userId}/favorites/tracks"
-            else "playlists/${playlist.id}/tracks"
+        val sid = account.tidalSessionId?.takeIf(String::isNotBlank) ?: error("Tidal session missing.")
+        val uid = account.tidalUserId?.takeIf(String::isNotBlank) ?: error("Tidal user ID missing.")
+        val headers = mapOf("x-tidal-session-id" to sid)
+        val path = if (playlist.isLikedSongs) "users/$uid/favorites/tracks" else "playlists/${playlist.id}/tracks"
         val tracks = mutableListOf<ImportTrackCandidate>()
         var offset = 0
-        val limit = 50
         while (tracks.size < MAX_TRACKS) {
-            val url = "https://api.tidal.com/v1/$path?offset=$offset&limit=$limit"
+            val url = "https://api.tidal.com/v1/$path?offset=$offset&limit=50"
             val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(url, headers)).jsonObject
             if (root.containsKey("errorCode")) throw IllegalStateException("Could not load Tidal tracks.")
             val items = root["items"] as? JsonArray ?: break
@@ -507,19 +674,18 @@ object PlatformAccountImporter {
                 tracks += ImportTrackCandidate(title = title, artist = artists, album = album, durationSeconds = dur)
             }
             onProgress(tracks.size)
-            if (items.size < limit) break
-            offset += limit
+            if (items.size < 50) break
+            offset += 50
         }
         require(tracks.isNotEmpty()) { "No tracks found in \"${playlist.name}\"." }
         return ParsedExternalPlaylist(source = "Tidal", title = playlist.name, coverUrl = playlist.imageUrl, tracks = tracks)
     }
 
-    // ------------------------------------------------------------------
-    // Amazon Music Account Library
-    // ------------------------------------------------------------------
-    private fun loadAmazonPlaylists(session: PlatformSession.AmazonMusic): List<RemotePlaylistItem> {
-        val headers = mapOf("Cookie" to session.cookies, "Accept" to "application/json")
-        val url = "https://${session.host}/api/library/playlists?adjustedTracks=true&maxResults=500&sortColumn=default&sortDirection=ASC"
+    private fun loadAmazonPlaylists(account: ConnectedPlatformAccount): List<RemotePlaylistItem> {
+        val cookies = account.amazonCookies?.takeIf(String::isNotBlank) ?: error("Amazon Music session missing.")
+        val host = account.amazonHost?.takeIf(String::isNotBlank) ?: "music.amazon.in"
+        val headers = mapOf("Cookie" to cookies, "Accept" to "application/json")
+        val url = "https://$host/api/library/playlists?adjustedTracks=true&maxResults=500&sortColumn=default&sortDirection=ASC"
         val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(url, headers)).jsonObject
         val playlists = mutableListOf(
             RemotePlaylistItem(id = LIKED_ID, name = "Liked Songs", trackCount = 0, imageUrl = null, isLikedSongs = true),
@@ -537,15 +703,17 @@ object PlatformAccountImporter {
     }
 
     private fun loadAmazonTracks(
-        session: PlatformSession.AmazonMusic,
+        account: ConnectedPlatformAccount,
         playlist: RemotePlaylistItem,
         onProgress: (Int) -> Unit,
     ): ParsedExternalPlaylist {
-        val headers = mapOf("Cookie" to session.cookies, "Accept" to "application/json")
+        val cookies = account.amazonCookies?.takeIf(String::isNotBlank) ?: error("Amazon Music session missing.")
+        val host = account.amazonHost?.takeIf(String::isNotBlank) ?: "music.amazon.in"
+        val headers = mapOf("Cookie" to cookies, "Accept" to "application/json")
         val path =
             if (playlist.isLikedSongs) "tracks?maxResults=500&sortColumn=default&sortDirection=ASC"
             else "playlists/${playlist.id}/tracks?maxResults=500"
-        val url = "https://${session.host}/api/library/$path"
+        val url = "https://$host/api/library/$path"
         val root = json.parseToJsonElement(UnifiedPlaylistImporter.httpGetText(url, headers)).jsonObject
         val arr = root["tracks"] as? JsonArray ?: throw IllegalStateException("Could not load Amazon Music tracks.")
         val ratingSuffix = Regex("""\s*\[(Explicit|Clean)\]$""", RegexOption.IGNORE_CASE)
