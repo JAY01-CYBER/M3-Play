@@ -178,6 +178,8 @@ internal fun readCsvRecords(reader: Reader): Sequence<List<String>> =
         }
     }
 
+typealias PlatformSessionMap = Map<ImportPlatform, PlatformSession>
+
 data class PlatformPickerUiState(
     val platform: ImportPlatform,
     val isLoading: Boolean = false,
@@ -206,8 +208,8 @@ class BackupRestoreViewModel @Inject constructor(
         _playlistImportResult.value = null
     }
 
-    private val _connectedPlatforms = MutableStateFlow>(emptyMap())
-    val connectedPlatforms: StateFlow> = _connectedPlatforms.asStateFlow()
+    private val _connectedPlatforms = MutableStateFlow<PlatformSessionMap>(emptyMap())
+    val connectedPlatforms: StateFlow<PlatformSessionMap> = _connectedPlatforms.asStateFlow()
 
     private val _platformPickerState = MutableStateFlow<PlatformPickerUiState?>(null)
     val platformPickerState: StateFlow<PlatformPickerUiState?> = _platformPickerState.asStateFlow()
