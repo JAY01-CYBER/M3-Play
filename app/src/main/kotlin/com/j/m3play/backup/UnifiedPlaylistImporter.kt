@@ -1069,8 +1069,9 @@ object UnifiedPlaylistImporter {
             }
         }
 
-        if (track.durationSeconds != null && item.duration != null && item.duration > 0) {
-            val diff = abs(track.durationSeconds - item.duration)
+        val itemDuration = item.duration
+        if (track.durationSeconds != null && itemDuration != null && itemDuration > 0) {
+            val diff = abs(track.durationSeconds - itemDuration)
             when {
                 diff <= 3 -> score += 20
                 diff <= 8 -> score += 10
