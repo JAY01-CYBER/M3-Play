@@ -17,6 +17,10 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.Material3SettingsItem
+
+import com.j.m3play.ui.component.Material3SettingsGroup
+
 import androidx.compose.foundation.layout.height
 
 
@@ -388,28 +392,24 @@ fun BackupAndRestore(
                 .windowInsetsPadding(
                     LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)
                 ),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
                 top = innerPadding.calculateTopPadding() + 8.dp,
                 bottom = bottomInsets + 40.dp,
             ),
         ) {
             // 1. Automatic backup
             item(key = "automatic_backup_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BackupSectionHeader(
-                        title = "Automatic backup",
-                        subtitle = "Backups stay on this device. Android may defer scheduled runs to save battery.",
-                    )
-
-                    val hasLocalCopies = localBackups.isNotEmpty()
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BackupGroupedCard(
-                            title = "Automatic backup",
-                            description = "Save a local backup automatically and keep the 10 most recent copies.",
-                            position = if (autoBackupEnabled || hasLocalCopies) GroupedCardPosition.TOP else GroupedCardPosition.SINGLE,
+                val hasLocalCopies = localBackups.isNotEmpty()
+                val autoItems = buildList {
+                    add(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.sync),
+                            title = { Text("Automatic backup") },
+                            description = {
+                                Text("Save a local backup automatically and keep the 10 most recent copies.")
+                            },
+                            isHighlighted = autoBackupEnabled,
                             enabled = !isBusy,
                             onClick = { updateAutoBackup(!autoBackupEnabled, autoBackupFrequency) },
                             trailingContent = {
@@ -431,177 +431,235 @@ fun BackupAndRestore(
                                 )
                             },
                         )
+                    )
 
-                        if (autoBackupEnabled) {
-                            val freqDescription =
-                                if (lastAutoBackupMillis > 0L) {
-                                    val rel = DateUtils.getRelativeTimeSpanString(
-                                        lastAutoBackupMillis,
-                                        System.currentTimeMillis(),
-                                        DateUtils.MINUTE_IN_MILLIS,
-                                    )
-                                    "${autoBackupFrequency.label} • Last backup $rel"
-                                } else {
-                                    autoBackupFrequency.label
-                                }
-                            BackupGroupedCard(
-                                title = "Backup frequency",
-                                description = freqDescription,
-                                position = if (hasLocalCopies) GroupedCardPosition.MIDDLE else GroupedCardPosition.BOTTOM,
+                    if (autoBackupEnabled) {
+                        val freqDescription =
+                            if (lastAutoBackupMillis > 0L) {
+                                val rel = DateUtils.getRelativeTimeSpanString(
+                                    lastAutoBackupMillis,
+                                    System.currentTimeMillis(),
+                                    DateUtils.MINUTE_IN_MILLIS,
+                                )
+                                "${autoBackupFrequency.label} • Last backup $rel"
+                            } else {
+                                autoBackupFrequency.label
+                            }
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.ic_backup_schedule),
+                                title = { Text("Backup frequency") },
+                                description = { Text(freqDescription) },
                                 enabled = !isBusy,
+                                showChevron = true,
                                 onClick = { showFrequencyDialog = true },
                             )
-                        }
+                        )
+                    }
 
-                        if (hasLocalCopies) {
-                            BackupGroupedCard(
-                                title = "Saved automatic backups",
-                                description = "${localBackups.size} local copy(s) ready to restore or share",
-                                position = GroupedCardPosition.BOTTOM,
+                    if (hasLocalCopies) {
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.ic_backup_folder),
+                                title = { Text("Saved automatic backups") },
+                                description = {
+                                    Text("${localBackups.size} local copy(s) ready to restore or share")
+                                },
                                 enabled = !isBusy,
+                                showChevron = true,
                                 onClick = { showLocalBackupsDialog = true },
                             )
-                        }
+                        )
                     }
+                }
+
+                Column {
+                    Material3SettingsGroup(
+                        title = "AUTOMATIC BACKUP",
+                        items = autoItems,
+                    )
+                    Text(
+                        text = "Backups stay on this device. Android may defer scheduled runs to save battery.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
+                    )
                 }
             }
 
             // 2. Backup & import
             item(key = "backup_and_restore_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BackupSectionHeader(title = "Backup & import")
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        BackupGroupedCard(
-                            title = "Back up",
-                            description = "Export settings, library database, playlists, likes, and history to a zip file",
-                            position = GroupedCardPosition.TOP,
+                Material3SettingsGroup(
+                    title = "BACKUP & IMPORT",
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.backup),
+                            title = { Text("Back up") },
+                            description = {
+                                Text("Export settings, library database, playlists, likes, and history to a zip file")
+                            },
                             enabled = !isBusy,
+                            showChevron = true,
                             onClick = {
                                 backupLauncher.launch(BackupArchiveHelper.defaultBackupFilename("M3Play"))
                             },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Share backup",
-                            description = "Create a backup and send it straight to another app",
-                            position = GroupedCardPosition.MIDDLE,
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.share),
+                            title = { Text("Share backup") },
+                            description = {
+                                Text("Create a backup and send it straight to another app")
+                            },
                             enabled = !isBusy,
+                            showChevron = true,
                             onClick = { viewModel.shareBackup(context) },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Restore",
-                            description = "Restore an M3Play backup. The app will restart after a successful restore.",
-                            position = GroupedCardPosition.MIDDLE,
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.restore),
+                            title = { Text("Restore") },
+                            description = {
+                                Text("Restore an M3Play backup. The app will restart after a successful restore.")
+                            },
                             enabled = !isBusy,
+                            showChevron = true,
                             onClick = { showRestoreConfirmDialog = true },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Import from another app",
-                            description = "Merge likes, playlists and history from Metrolist, ArchiveTune, VIVI Music, InnerTune, OuterTune, ViMusic, RiMusic, Kreate, SimpMusic, Prism and compatible apps. Import listening history from BitChord and compatible Replay JSON backups.",
-                            position = GroupedCardPosition.BOTTOM,
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_backup_swap),
+                            title = { Text("Import from another app") },
+                            description = {
+                                Text("Merge likes, playlists and history from Metrolist, ArchiveTune, VIVI Music, InnerTune, OuterTune, ViMusic, RiMusic, Kreate, SimpMusic, Prism and compatible apps. Import listening history from BitChord and compatible Replay JSON backups.")
+                            },
                             enabled = !isBusy,
+                            showChevron = true,
                             onClick = {
                                 foreignImportLauncher.launch(arrayOf("*/*"))
                             },
-                        )
-                    }
-                }
+                        ),
+                    ),
+                )
             }
 
             // 3. Playlist imports
             item(key = "playlist_imports_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BackupSectionHeader(title = "Playlist imports")
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val accountSubtitle: (ImportPlatform, String) -> String = { platform, defaultText ->
-                            val list = connectedAccounts[platform].orEmpty()
-                            when (list.size) {
-                                0 -> defaultText
-                                1 -> "${list.first().displayName} • Manage playlists or add account"
-                                else -> {
-                                    val preview = list.take(2).joinToString(", ") { it.displayName }
-                                    val suffix = if (list.size > 2) " +${list.size - 2}" else ""
-                                    "${list.size} accounts ($preview$suffix) • Manage playlists"
-                                }
-                            }
+                val accountSubtitle: (ImportPlatform, String) -> String = { platform, defaultText ->
+                    val list = connectedAccounts[platform].orEmpty()
+                    when (list.size) {
+                        0 -> defaultText
+                        1 -> "${list.first().displayName} • Manage playlists or add account"
+                        else -> {
+                            val preview = list.take(2).joinToString(", ") { it.displayName }
+                            val suffix = if (list.size > 2) " +${list.size - 2}" else ""
+                            "${list.size} accounts ($preview$suffix) • Manage playlists"
                         }
-
-                        BackupGroupedCard(
-                            title = "Spotify",
-                            description = accountSubtitle(
-                                ImportPlatform.SPOTIFY,
-                                "Connect your account or paste a Spotify link",
-                            ),
-                            position = GroupedCardPosition.TOP,
-                            enabled = !isBusy,
-                            onClick = { activeOptionsPlatform = ImportPlatform.SPOTIFY.name },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Apple Music",
-                            description = accountSubtitle(
-                                ImportPlatform.APPLE_MUSIC,
-                                "Connect your account or paste an Apple Music link",
-                            ),
-                            position = GroupedCardPosition.MIDDLE,
-                            enabled = !isBusy,
-                            onClick = { activeOptionsPlatform = ImportPlatform.APPLE_MUSIC.name },
-                        )
-
-                        BackupGroupedCard(
-                            title = "YouTube Music",
-                            description = "Import public playlists from YouTube or YouTube Music links",
-                            position = GroupedCardPosition.MIDDLE,
-                            enabled = !isBusy,
-                            onClick = { activeLinkPlatform = "YouTube Music" },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Deezer",
-                            description = accountSubtitle(
-                                ImportPlatform.DEEZER,
-                                "Connect your account or paste a Deezer link",
-                            ),
-                            position = GroupedCardPosition.MIDDLE,
-                            enabled = !isBusy,
-                            onClick = { activeOptionsPlatform = ImportPlatform.DEEZER.name },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Tidal",
-                            description = accountSubtitle(
-                                ImportPlatform.TIDAL,
-                                "Connect your account or paste a Tidal link",
-                            ),
-                            position = GroupedCardPosition.MIDDLE,
-                            enabled = !isBusy,
-                            onClick = { activeOptionsPlatform = ImportPlatform.TIDAL.name },
-                        )
-
-                        BackupGroupedCard(
-                            title = "Amazon Music",
-                            description = accountSubtitle(
-                                ImportPlatform.AMAZON_MUSIC,
-                                "Connect your account or paste an Amazon Music link",
-                            ),
-                            position = GroupedCardPosition.MIDDLE,
-                            enabled = !isBusy,
-                            onClick = { activeOptionsPlatform = ImportPlatform.AMAZON_MUSIC.name },
-                        )
-
-                        BackupGroupedCard(
-                            title = "File or text",
-                            description = "Import playlist files (CSV, TSV, M3U, M3U8, JSON)",
-                            position = GroupedCardPosition.BOTTOM,
-                            enabled = !isBusy,
-                            onClick = { showFileOrTextDialog = true },
-                        )
                     }
                 }
+
+                Material3SettingsGroup(
+                    title = "PLAYLIST IMPORTS",
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_platform_spotify),
+                            title = { Text("Spotify") },
+                            description = {
+                                Text(
+                                    accountSubtitle(
+                                        ImportPlatform.SPOTIFY,
+                                        "Connect your account or paste a Spotify link",
+                                    )
+                                )
+                            },
+                            isHighlighted = connectedAccounts[ImportPlatform.SPOTIFY].orEmpty().isNotEmpty(),
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { activeOptionsPlatform = ImportPlatform.SPOTIFY.name },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_platform_apple_music),
+                            title = { Text("Apple Music") },
+                            description = {
+                                Text(
+                                    accountSubtitle(
+                                        ImportPlatform.APPLE_MUSIC,
+                                        "Connect your account or paste an Apple Music link",
+                                    )
+                                )
+                            },
+                            isHighlighted = connectedAccounts[ImportPlatform.APPLE_MUSIC].orEmpty().isNotEmpty(),
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { activeOptionsPlatform = ImportPlatform.APPLE_MUSIC.name },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_platform_youtube_music),
+                            title = { Text("YouTube Music") },
+                            description = {
+                                Text("Import public playlists from YouTube or YouTube Music links")
+                            },
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { activeLinkPlatform = "YouTube Music" },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_platform_deezer),
+                            title = { Text("Deezer") },
+                            description = {
+                                Text(
+                                    accountSubtitle(
+                                        ImportPlatform.DEEZER,
+                                        "Connect your account or paste a Deezer link",
+                                    )
+                                )
+                            },
+                            isHighlighted = connectedAccounts[ImportPlatform.DEEZER].orEmpty().isNotEmpty(),
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { activeOptionsPlatform = ImportPlatform.DEEZER.name },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_platform_tidal),
+                            title = { Text("Tidal") },
+                            description = {
+                                Text(
+                                    accountSubtitle(
+                                        ImportPlatform.TIDAL,
+                                        "Connect your account or paste a Tidal link",
+                                    )
+                                )
+                            },
+                            isHighlighted = connectedAccounts[ImportPlatform.TIDAL].orEmpty().isNotEmpty(),
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { activeOptionsPlatform = ImportPlatform.TIDAL.name },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_platform_amazon_music),
+                            title = { Text("Amazon Music") },
+                            description = {
+                                Text(
+                                    accountSubtitle(
+                                        ImportPlatform.AMAZON_MUSIC,
+                                        "Connect your account or paste an Amazon Music link",
+                                    )
+                                )
+                            },
+                            isHighlighted = connectedAccounts[ImportPlatform.AMAZON_MUSIC].orEmpty().isNotEmpty(),
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { activeOptionsPlatform = ImportPlatform.AMAZON_MUSIC.name },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_backup_file),
+                            title = { Text("File or text") },
+                            description = {
+                                Text("Import playlist files (CSV, TSV, M3U, M3U8, JSON)")
+                            },
+                            enabled = !isBusy,
+                            showChevron = true,
+                            onClick = { showFileOrTextDialog = true },
+                        ),
+                    ),
+                )
             }
         }
     }

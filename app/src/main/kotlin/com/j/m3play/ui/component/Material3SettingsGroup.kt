@@ -197,7 +197,7 @@ fun Material3SettingsGroupedItemCard(
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (!useLowContrast) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                MaterialTheme.colorScheme.surfaceContainer
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },
