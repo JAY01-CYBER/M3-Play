@@ -15,6 +15,8 @@
 
 package com.j.m3play.ui.theme
 
+import androidx.compose.ui.graphics.lerp
+
 import com.materialkolor.score.Score
 
 import androidx.compose.ui.platform.LocalContext
@@ -105,17 +107,14 @@ fun M3PlayTheme(
                     paletteStyle = paletteStyle,
                     contrastLevel = contrast,
                 )
-            } else if (isWallpaperDynamic && paletteStyle == ThemePaletteStyle.TONAL_SPOT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val generated = {
-                    spec2025ColorScheme(
-                        seedColor = effectiveSeedColor,
-                        isDark = darkTheme,
-                        paletteStyle = paletteStyle,
-                        contrastLevel = contrast,
-                        seedFromArtwork = false,
-                    )
-                }
-                systemDynamicColorScheme(context, darkTheme).orIfIllegible { generated() }
+            } else if (isWallpaperDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                spec2025ColorScheme(
+                    seedColor = effectiveSeedColor,
+                    isDark = darkTheme,
+                    paletteStyle = paletteStyle,
+                    contrastLevel = contrast,
+                    seedFromArtwork = false,
+                )
             } else {
                 spec2025ColorScheme(
                     seedColor = effectiveSeedColor,
@@ -414,7 +413,13 @@ fun Bitmap.extractGradientColors(): List<Color> {
 fun ColorScheme.pureBlack(apply: Boolean) =
     if (apply) copy(
         surface = Color.Black,
-        background = Color.Black
+        background = Color.Black,
+        surfaceDim = Color.Black,
+        surfaceContainerLowest = Color.Black,
+        surfaceContainerLow = lerp(Color.Black, surfaceContainerLow, 0.45f),
+        surfaceContainer = lerp(Color.Black, surfaceContainer, 0.58f),
+        surfaceContainerHigh = lerp(Color.Black, surfaceContainerHigh, 0.72f),
+        surfaceContainerHighest = lerp(Color.Black, surfaceContainerHighest, 0.84f),
     ) else this
 
 val ColorSaver = object : Saver<Color, Int> {

@@ -1,6 +1,5 @@
 package com.j.m3play.ui.screens.settings
 
-import androidx.compose.ui.graphics.lerp
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -54,7 +53,7 @@ fun SettingsProfileHeader(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp), // GLOSSY M3 ROUNDING
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -64,8 +63,8 @@ fun SettingsProfileHeader(modifier: Modifier = Modifier) {
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
+                            Color.Transparent,
                         ),
                     ),
                 )

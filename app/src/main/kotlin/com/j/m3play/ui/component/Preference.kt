@@ -15,7 +15,6 @@
 
 package com.j.m3play.ui.component
 
-import androidx.compose.ui.graphics.lerp
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -144,10 +143,10 @@ fun PreferenceEntry(
                         .align(Alignment.CenterVertically)
                         .size(42.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onPrimaryContainer)) {
+                    ProvideTextStyle(MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSecondaryContainer)) {
                         icon()
                     }
                 }
@@ -187,7 +186,7 @@ fun PreferenceEntry(
         Card(
             shape = RoundedCornerShape(32.dp),
             colors = CardDefaults.cardColors(
-                containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.30f),
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = modifier
@@ -226,7 +225,7 @@ fun <T> ListPreference(
             onDismissRequest = { showDialog = false },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.30f),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
             dragHandle = {
                 Column(
@@ -745,7 +744,7 @@ fun PreferenceGroup(
         Card(
             shape = RoundedCornerShape(32.dp),
             colors = CardDefaults.cardColors(
-                containerColor = lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.30f),
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             modifier = Modifier.fillMaxWidth(),

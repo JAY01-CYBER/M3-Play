@@ -19,7 +19,6 @@ package com.j.m3play.ui.screens.settings
 
 import androidx.compose.foundation.layout.height
 
-import androidx.compose.ui.graphics.lerp
 
 import androidx.compose.material3.rememberModalBottomSheetState
 
@@ -189,14 +188,7 @@ private fun BackupGroupedCard(
     val shape = groupedCardShape(position)
     Surface(
         shape = shape,
-        color = when (position) {
-            GroupedCardPosition.SINGLE, GroupedCardPosition.TOP ->
-                lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.36f)
-            GroupedCardPosition.MIDDLE ->
-                lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.24f)
-            GroupedCardPosition.BOTTOM ->
-                lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.secondaryContainer, 0.32f)
-        },
+        color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()

@@ -1,6 +1,5 @@
 package com.j.m3play.ui.component
 
-import androidx.compose.ui.graphics.lerp
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -55,23 +54,11 @@ fun Material3SettingsGroup(
                     modifier = Modifier.fillMaxWidth().animateContentSize(),
                     shape = shape,
                     colors = CardDefaults.cardColors(
-                        containerColor = if (index % 2 == 0) {
-                            lerp(
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.primaryContainer,
-                                if (!useLowContrast) 0.34f else 0.18f,
-                            )
-                        } else {
-                            lerp(
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.secondaryContainer,
-                                if (!useLowContrast) 0.30f else 0.16f,
-                            )
-                        },
+                        containerColor = if (!useLowContrast) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                     ),
                     elevation = CardDefaults.cardElevation(0.dp)
                 ) {
-                    Material3SettingsItemRow(item = item, index = index)
+                    Material3SettingsItemRow(item = item)
                 }
             }
         }
@@ -79,7 +66,7 @@ fun Material3SettingsGroup(
 }
 
 @Composable
-private fun Material3SettingsItemRow(item: Material3SettingsItem, index: Int = 0) {
+private fun Material3SettingsItemRow(item: Material3SettingsItem) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -94,16 +81,15 @@ private fun Material3SettingsItemRow(item: Material3SettingsItem, index: Int = 0
             item.leadingContent.invoke()
             Spacer(modifier = Modifier.width(16.dp))
         } else if (item.icon != null) {
-            val useSecondaryAccent = !item.isHighlighted && index % 2 == 1
             val iconContainerColor = when {
                 !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                useSecondaryAccent -> MaterialTheme.colorScheme.secondaryContainer
-                else -> MaterialTheme.colorScheme.primaryContainer
+                item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
             }
             val iconTintColor = when {
                 !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                useSecondaryAccent -> MaterialTheme.colorScheme.onSecondaryContainer
-                else -> MaterialTheme.colorScheme.onPrimaryContainer
+                item.isHighlighted -> MaterialTheme.colorScheme.onPrimaryContainer
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
             }
             Box(
                 modifier = Modifier
