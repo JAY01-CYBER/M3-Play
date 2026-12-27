@@ -17,6 +17,22 @@
 
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.graphics.lerp
+
+import androidx.compose.material3.rememberModalBottomSheetState
+
+import androidx.compose.material3.OutlinedButton
+
+import androidx.compose.material3.ModalBottomSheet
+
+import androidx.compose.material3.FilledTonalButton
+
+import androidx.compose.foundation.verticalScroll
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.layout.navigationBarsPadding
+
 import com.j.m3play.backup.ImportPlatform
 
 import androidx.compose.foundation.layout.heightIn
@@ -171,8 +187,15 @@ private fun BackupGroupedCard(
     val shape = groupedCardShape(position)
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        tonalElevation = 1.dp,
+        color = when (position) {
+            GroupedCardPosition.SINGLE, GroupedCardPosition.TOP ->
+                lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.36f)
+            GroupedCardPosition.MIDDLE ->
+                lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.24f)
+            GroupedCardPosition.BOTTOM ->
+                lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.secondaryContainer, 0.32f)
+        },
+        tonalElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
@@ -590,81 +613,163 @@ fun BackupAndRestore(
     }
 
     if (showFrequencyDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showFrequencyDialog = false },
-            title = { Text("Backup frequency") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Backup frequency",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Choose how often M3Play saves an automatic local backup.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AutoBackupFrequency.entries.forEach { freq ->
-                        Row(
+                        val selected = autoBackupFrequency == freq
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .selectable(
-                                    selected = autoBackupFrequency == freq,
+                                    selected = selected,
                                     role = Role.RadioButton,
                                     onClick = {
                                         updateAutoBackup(true, freq)
                                         showFrequencyDialog = false
                                     },
-                                )
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                ),
                         ) {
-                            RadioButton(
-                                selected = autoBackupFrequency == freq,
-                                onClick = null,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = freq.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = selected, onClick = null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = freq.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showFrequencyDialog = false }) {
+                OutlinedButton(
+                    onClick = { showFrequencyDialog = false },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            },
-        )
+            }
+        }
     }
 
     if (showRestoreConfirmDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showRestoreConfirmDialog = false },
-            title = { Text("Restore backup?") },
-            text = {
-                Text("Restoring replaces your current library, playlists, and settings, then restarts M3Play.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showRestoreConfirmDialog = false
-                        restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
-                    },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = "Restore backup?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Restoring replaces your current library, playlists, and settings, then restarts M3Play.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Restore")
+                    OutlinedButton(
+                        onClick = { showRestoreConfirmDialog = false },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                    Button(
+                        onClick = {
+                            showRestoreConfirmDialog = false
+                            restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text("Restore")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRestoreConfirmDialog = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
+            }
+        }
     }
 
     if (showLocalBackupsDialog) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showLocalBackupsDialog = false },
-            title = { Text("Saved automatic backups") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Saved automatic backups",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (localBackups.isEmpty()) {
-                        Text("No automatic backups saved yet.")
+                        Text(
+                            text = "No automatic backups saved yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     } else {
                         localBackups.take(10).forEach { file ->
                             val relTime = DateUtils.getRelativeTimeSpanString(
@@ -674,21 +779,18 @@ fun BackupAndRestore(
                             )
                             val sizeLabel = Formatter.formatShortFileSize(context, file.length())
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             text = file.name,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -698,97 +800,162 @@ fun BackupAndRestore(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    TextButton(
-                                        onClick = {
-                                            showLocalBackupsDialog = false
-                                            viewModel.shareExistingBackupFile(context, file)
-                                        },
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text("Share")
-                                    }
-                                    TextButton(
-                                        onClick = {
-                                            showLocalBackupsDialog = false
-                                            pendingRestoreFile = file
-                                        },
-                                    ) {
-                                        Text("Restore")
+                                        FilledTonalButton(
+                                            onClick = {
+                                                showLocalBackupsDialog = false
+                                                viewModel.shareExistingBackupFile(context, file)
+                                            },
+                                            modifier = Modifier.weight(1f).height(40.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                        ) {
+                                            Text("Share")
+                                        }
+                                        Button(
+                                            onClick = {
+                                                showLocalBackupsDialog = false
+                                                pendingRestoreFile = file
+                                            },
+                                            modifier = Modifier.weight(1f).height(40.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp),
+                                        ) {
+                                            Text("Restore")
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLocalBackupsDialog = false }) {
+                OutlinedButton(
+                    onClick = { showLocalBackupsDialog = false },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     Text(stringResource(android.R.string.ok))
                 }
-            },
-        )
+            }
+        }
     }
 
     pendingRestoreFile?.let { file ->
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { pendingRestoreFile = null },
-            title = { Text("Restore automatic backup?") },
-            text = {
-                Text("Restore ${file.name}? Your current library and settings will be replaced and M3Play will restart.")
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pendingRestoreFile = null
-                        viewModel.restore(context, Uri.fromFile(file))
-                    },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = "Restore automatic backup?",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Restore ${file.name}? Your current library and settings will be replaced and M3Play will restart.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("Restore")
+                    OutlinedButton(
+                        onClick = { pendingRestoreFile = null },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                    Button(
+                        onClick = {
+                            pendingRestoreFile = null
+                            viewModel.restore(context, Uri.fromFile(file))
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text("Restore")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRestoreFile = null }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-        )
+            }
+        }
     }
 
     foreignImportResult?.let { summary ->
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { viewModel.clearForeignImportResult() },
-            title = { Text("Import complete") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Imported from ${summary.sourceName}",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    if (summary.totalSongsFound > 0 || summary.totalPlaylistsFound > 0) {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Import complete",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = "Found ${summary.totalSongsFound} songs and ${summary.totalPlaylistsFound} playlists in backup",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "Imported from ${summary.sourceName}",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                    }
-                    Text("• Songs merged: ${summary.songsMerged}")
-                    Text("• Liked songs merged: ${summary.likesMerged}")
-                    Text("• Playlists updated/created: ${summary.playlistsMerged} (${summary.playlistTracksAdded} tracks)")
-                    Text("• History events added: ${summary.historyEventsAdded}")
-                    if (!summary.accountImportedName.isNullOrBlank()) {
-                        Text("• Account imported: ${summary.accountImportedName}")
-                    }
-                    if (summary.artistsBookmarked > 0) {
-                        Text("• Bookmarked artists added: ${summary.artistsBookmarked}")
+                        if (summary.totalSongsFound > 0 || summary.totalPlaylistsFound > 0) {
+                            Text(
+                                text = "Found ${summary.totalSongsFound} songs and ${summary.totalPlaylistsFound} playlists in backup",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text("• Songs merged: ${summary.songsMerged}")
+                        Text("• Liked songs merged: ${summary.likesMerged}")
+                        Text("• Playlists updated/created: ${summary.playlistsMerged} (${summary.playlistTracksAdded} tracks)")
+                        Text("• History events added: ${summary.historyEventsAdded}")
+                        if (!summary.accountImportedName.isNullOrBlank()) {
+                            Text("• Account imported: ${summary.accountImportedName}")
+                        }
+                        if (summary.artistsBookmarked > 0) {
+                            Text("• Bookmarked artists added: ${summary.artistsBookmarked}")
+                        }
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.clearForeignImportResult() }) {
+                Button(
+                    onClick = { viewModel.clearForeignImportResult() },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     Text(stringResource(android.R.string.ok))
                 }
-            },
-        )
+            }
+        }
     }
 
     activeOptionsPlatform?.let { platformName ->
@@ -934,34 +1101,60 @@ fun BackupAndRestore(
     }
 
     playlistImportResult?.let { summary ->
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { viewModel.clearPlaylistImportResult() },
-            title = { Text("Playlist imported") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${summary.playlistName} (${summary.source})",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text("• Matched: ${summary.matchedTracks} / ${summary.totalTracks} tracks")
-                    if (summary.unmatchedSample.isNotEmpty()) {
-                        val missed = summary.totalTracks - summary.matchedTracks
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Playlist imported",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = "Unmatched ($missed): ${summary.unmatchedSample.take(5).joinToString(", ")}" +
-                                if (missed > 5) "…" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = "${summary.playlistName} (${summary.source})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary,
                         )
+                        Text("• Matched: ${summary.matchedTracks} / ${summary.totalTracks} tracks")
+                        if (summary.unmatchedSample.isNotEmpty()) {
+                            val missed = summary.totalTracks - summary.matchedTracks
+                            Text(
+                                text = "Unmatched ($missed): ${summary.unmatchedSample.take(5).joinToString(", ")}" +
+                                    if (missed > 5) "…" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.clearPlaylistImportResult() }) {
+                Button(
+                    onClick = { viewModel.clearPlaylistImportResult() },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
                     Text(stringResource(android.R.string.ok))
                 }
-            },
-        )
+            }
+        }
     }
 
     AddToPlaylistDialogOnline(
