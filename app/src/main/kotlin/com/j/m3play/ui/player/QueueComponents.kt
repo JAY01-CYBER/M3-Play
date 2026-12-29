@@ -1109,8 +1109,12 @@ fun QueueCollapsedContentV4(
                 modifier = Modifier
                     .height(buttonSize)
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
-                    .background(textBackgroundColor.copy(alpha = 0.1f))
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier else Modifier.frostedControl())
+                    .background(
+                        if (textBackgroundColor == Color.White) Color.White.copy(alpha = 0.14f)
+                        else textBackgroundColor.copy(alpha = 0.1f)
+                    )
                     .clickable { onExpandQueue() },
                 contentAlignment = Alignment.Center
             ) {
@@ -1183,8 +1187,12 @@ fun QueueCollapsedContentV4(
                 modifier = Modifier
                     .height(buttonSize)
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
-                    .background(textBackgroundColor.copy(alpha = 0.1f))
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier else Modifier.frostedControl())
+                    .background(
+                        if (textBackgroundColor == Color.White) Color.White.copy(alpha = 0.14f)
+                        else textBackgroundColor.copy(alpha = 0.1f)
+                    )
                     .clickable { onShowLyrics() },
                 contentAlignment = Alignment.Center
             ) {

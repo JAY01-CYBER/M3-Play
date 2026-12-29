@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.M3PlayCanvasKey
+
 import com.j.m3play.constants.SwipeThumbnailKey
 
 import com.j.m3play.constants.PlayerThumbnailStyleKey
@@ -284,6 +286,7 @@ fun BottomSheetPlayer(
         defaultValue = PlayerThumbnailStyle.COMPACT,
     )
     val fullscreenSwipeEnabled by rememberPreference(SwipeThumbnailKey, true)
+    val fullscreenCanvasEnabled by rememberPreference(M3PlayCanvasKey, false)
     val isFullscreenThumbnail =
         playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
@@ -1069,9 +1072,15 @@ fun BottomSheetPlayer(
         if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5) {
             if (isFullscreenThumbnail) {
                 FullscreenArtworkBackground(
-                    thumbnailUrl = mediaMetadata?.thumbnailUrl,
+                    thumbnailUrl = enrichedMetadata?.thumbnailUrl ?: mediaMetadata?.thumbnailUrl,
                     isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
                     textBounds = fullscreenControlsBounds,
+                    canvasEnabled = fullscreenCanvasEnabled,
+                    mediaId = enrichedMetadata?.id ?: mediaMetadata?.id,
+                    songTitle = enrichedMetadata?.title ?: mediaMetadata?.title,
+                    artistName = (enrichedMetadata ?: mediaMetadata)?.artists?.joinToString(", ") { it.name },
+                    albumName = (enrichedMetadata ?: mediaMetadata)?.album?.title,
+                    isPlaying = isPlaying,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {

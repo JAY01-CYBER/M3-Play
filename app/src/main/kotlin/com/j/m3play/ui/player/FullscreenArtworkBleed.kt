@@ -7,6 +7,14 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.canvas.MonochromeApiCanvas
+
+import com.j.m3play.canvas.MonochromeAlbumCanvas
+
+import com.j.m3play.canvas.CanvasArtwork
+
+import androidx.compose.foundation.layout.fillMaxHeight
+
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -116,7 +124,7 @@ private const val SCRIM_STOPS = 12
 private const val BLEED_SOURCE = 0.18f
 private const val CROSSFADE_ROWS = 48
 
-private const val COVER_HEIGHT_FRACTION = 0.64f
+private const val COVER_HEIGHT_FRACTION = 0.65f
 private const val MAX_COVER_ZOOM = 1.6f
 private const val TOP_BLUR_RATE = 3f
 
@@ -159,7 +167,7 @@ private class BleedLayout(
 ) {
     val inset = topInset.coerceIn(0, (viewport.height / 4).coerceAtLeast(0))
     private val coverHeight = viewport.width * artHeight / artWidth.toFloat()
-    private val zoom = ((viewport.height * COVER_HEIGHT_FRACTION - inset) / coverHeight).coerceIn(1f, MAX_COVER_ZOOM)
+    private val zoom = ((viewport.height * COVER_HEIGHT_FRACTION - inset) / coverHeight).coerceIn(1.10f, MAX_COVER_ZOOM)
     val displayWidth = (viewport.width * zoom).roundToInt().coerceAtLeast(1)
     val displayArtHeight = (displayWidth * artHeight / artWidth.toFloat()).roundToInt().coerceAtLeast(1)
     val renderScale = min(1f, REFERENCE_WIDTH / maxOf(displayWidth, viewport.height, displayArtHeight).coerceAtLeast(1))
@@ -176,14 +184,79 @@ private class BleedLayout(
 private fun fullscreenTextTop(textBounds: Rect?, height: Float): Float =
     textBounds?.takeUnless { it.isEmpty }?.top ?: (height * COVER_HEIGHT_FRACTION)
 
+private fun normalizeFullscreenCanvasSongTitle(raw: String): String =
+    raw.replace(Regex("\\s*\\[[^]]*]"), "")
+        .replace(Regex("\\s*\\((?:feat\\.?|ft\\.?|featuring|with)\\b[^)]*\\)", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("\\s*\\((?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)[^)]*\\)", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("\\s*-\\s*(?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)\\b.*$", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .trim('-')
+        .trim()
+
+private fun normalizeFullscreenCanvasArtistName(raw: String): String =
+    raw.split(Regex("(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)", RegexOption.IGNORE_CASE), limit = 2)
+        .firstOrNull()
+        .orEmpty()
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
 @Composable
 fun FullscreenArtworkBackground(
     thumbnailUrl: String?,
     isLandscape: Boolean,
     textBounds: Rect?,
+    canvasEnabled: Boolean = false,
+    mediaId: String? = null,
+    songTitle: String? = null,
+    artistName: String? = null,
+    albumName: String? = null,
+    isPlaying: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val statusBarFadeHeight = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + 56.dp
+    val statusBarFadeHeight = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + 16.dp
+
+    var canvasArtwork by remember(mediaId, canvasEnabled) {
+        mutableStateOf(
+            if (canvasEnabled && !mediaId.isNullOrBlank()) CanvasArtworkPlaybackCache.get(mediaId) else null
+        )
+    }
+
+    LaunchedEffect(mediaId, canvasEnabled, songTitle, artistName, albumName) {
+        if (!canvasEnabled || mediaId.isNullOrBlank()) {
+            canvasArtwork = null
+            return@LaunchedEffect
+        }
+        CanvasArtworkPlaybackCache.get(mediaId)?.let { cached ->
+            canvasArtwork = cached
+            return@LaunchedEffect
+        }
+        val fetched = withContext(Dispatchers.IO) {
+            val cleanTitle = normalizeFullscreenCanvasSongTitle(songTitle.orEmpty())
+            val cleanArtist = normalizeFullscreenCanvasArtistName(artistName.orEmpty())
+            val cleanAlbum = albumName.orEmpty().trim()
+            var result: CanvasArtwork? = null
+            if (cleanAlbum.isNotBlank()) {
+                result = runCatching {
+                    MonochromeAlbumCanvas.getByAlbumArtist(album = cleanAlbum, artist = cleanArtist)
+                }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
+            }
+            if (result == null && cleanTitle.isNotBlank()) {
+                result = runCatching {
+                    MonochromeApiCanvas.getBySongArtist(
+                        song = cleanTitle,
+                        artist = cleanArtist,
+                        album = cleanAlbum.takeIf { it.isNotBlank() },
+                    )
+                }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
+            }
+            result
+        }
+        canvasArtwork = fetched
+        if (fetched != null) {
+            CanvasArtworkPlaybackCache.put(mediaId, fetched)
+        }
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -221,6 +294,61 @@ fun FullscreenArtworkBackground(
                     textBounds = textBounds.takeIf { currentUrl == thumbnailUrl },
                     maxHeightDp = maxHeight,
                 )
+            }
+        }
+
+        val activeCanvas = canvasArtwork
+        if (canvasEnabled && activeCanvas != null) {
+            if (isLandscape) {
+                CanvasArtworkPlayer(
+                    primaryUrl = activeCanvas.animated,
+                    fallbackUrl = activeCanvas.videoUrl,
+                    isPlaying = isPlaying,
+                    modifier = Modifier
+                        .fillMaxWidth(0.58f)
+                        .fillMaxHeight()
+                        .align(Alignment.CenterStart),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                0.0f to Color.Black.copy(alpha = 0.10f),
+                                0.34f to Color.Black.copy(alpha = 0.22f),
+                                0.56f to Color.Black.copy(alpha = 0.92f),
+                                1.0f to Color.Black.copy(alpha = 0.96f),
+                            )
+                        ),
+                )
+            } else {
+                CanvasArtworkPlayer(
+                    primaryUrl = activeCanvas.animated,
+                    fallbackUrl = activeCanvas.videoUrl,
+                    isPlaying = isPlaying,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Canvas(Modifier.fillMaxSize()) {
+                    val textTop = fullscreenTextTop(textBounds, size.height)
+                    val fadeTop = textTop - size.height * SCRIM_FADE
+                    drawRect(
+                        easedScrim(Color.Black, fadeTop, textTop, 0f, SCRIM_TEXT_ALPHA),
+                        topLeft = Offset(0f, fadeTop),
+                        size = Size(size.width, size.height * SCRIM_FADE),
+                    )
+                    drawRect(
+                        easedScrim(Color.Black, textTop, size.height, SCRIM_TEXT_ALPHA, SCRIM_BOTTOM_ALPHA),
+                        topLeft = Offset(0f, textTop),
+                        size = Size(size.width, (size.height - textTop).coerceAtLeast(0f)),
+                    )
+                    val topFade = topInset * SCRIM_TOP_REACH
+                    if (topFade > 0f) {
+                        drawRect(
+                            easedScrim(Color.Black, 0f, topFade, SCRIM_TOP_ALPHA, 0f),
+                            size = Size(size.width, topFade),
+                        )
+                    }
+                }
             }
         }
     }
