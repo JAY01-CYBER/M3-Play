@@ -795,9 +795,12 @@ object MetrolistArtworkService {
             val reqBuilder = Request.Builder()
                 .url(url)
                 .header("User-Agent", userAgent)
-                .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .post(jsonBody.toByteArray(Charsets.UTF_8).toRequestBody("application/json".toMediaType()))
             headers.forEach { (k, v) -> reqBuilder.header(k, v) }
             httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.d(SPOTIFY_LOG_TAG, "POST $url -> HTTP ${resp.code}")
+                }
                 resp.code to if (resp.isSuccessful) resp.body?.string() else null
             }
         } catch (e: CancellationException) {
