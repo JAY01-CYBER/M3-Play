@@ -1,5 +1,13 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.constants.RoundedRectPlayButtonKey
+
+import com.j.m3play.constants.PlayerActionsAtBottomKey
+
+import com.j.m3play.constants.MonochromePlayerControlsKey
+
+import com.j.m3play.constants.ImmersivePlayerKey
+
 import com.j.m3play.constants.PlayerThumbnailStyleKey
 
 import com.j.m3play.constants.PlayerThumbnailStyle
@@ -111,6 +119,10 @@ fun AppearanceSettings(
     val (useNewLibraryDesign, onUseNewLibraryDesignChange) = rememberPreference(com.j.m3play.constants.UseNewLibraryDesignKey, false)
     val (hidePlayerThumbnail, onHidePlayerThumbnailChange) = rememberPreference(HidePlayerThumbnailKey, false)
     val (playerThumbnailStyle, onPlayerThumbnailStyleChange) = rememberEnumPreference(PlayerThumbnailStyleKey, PlayerThumbnailStyle.COMPACT)
+    val (playerActionsAtBottom, onPlayerActionsAtBottomChange) = rememberPreference(PlayerActionsAtBottomKey, true)
+    val (useRoundedRectPlayButton, onUseRoundedRectPlayButtonChange) = rememberPreference(RoundedRectPlayButtonKey, false)
+    val (monochromePlayerControls, onMonochromePlayerControlsChange) = rememberPreference(MonochromePlayerControlsKey, true)
+    val (immersivePlayer, onImmersivePlayerChange) = rememberPreference(ImmersivePlayerKey, false)
     val (archiveTuneCanvasEnabled, onM3PlayCanvasEnabledChange) = rememberPreference(M3PlayCanvasKey, false)
     val (thumbnailCornerRadius, onThumbnailCornerRadiusChange) = rememberPreference(ThumbnailCornerRadiusKey, 16f)
     val (cropThumbnailToSquare, onCropThumbnailToSquareChange) = rememberPreference(CropThumbnailToSquareKey, false)
@@ -247,7 +259,7 @@ fun AppearanceSettings(
             title = stringResource(R.string.player_design_style),
             current = playerDesignStyle,
             values = PlayerDesignStyle.values().toList(),
-            valueText = { it.name }
+            valueText = { if (it == PlayerDesignStyle.MODERN) "Modern (Metrolist)" else it.name }
         )
     }
 
@@ -551,7 +563,7 @@ fun AppearanceSettings(
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.palette),
                             title = { Text(stringResource(R.string.player_design_style)) },
-                            description = { Text(playerDesignStyle.name) },
+                            description = { Text(if (playerDesignStyle == PlayerDesignStyle.MODERN) "Modern (Metrolist)" else playerDesignStyle.name) },
                             onClick = { showPlayerDesignDialog = true }
                         ))
                         add(Material3SettingsItem(
@@ -585,6 +597,33 @@ fun AppearanceSettings(
                             },
                             showChevron = true,
                             onClick = { showPlayerThumbnailStyleDialog = true }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.tune),
+                            title = { Text("Player actions at the bottom") },
+                            description = { Text("Move collapse into the bottom controls, within reach of your thumb") },
+                            trailingContent = { Switch(checked = playerActionsAtBottom, onCheckedChange = onPlayerActionsAtBottomChange, thumbContent = { Icon(painterResource(if (playerActionsAtBottom) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                            onClick = { onPlayerActionsAtBottomChange(!playerActionsAtBottom) }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.play),
+                            title = { Text("Rounded rectangle play button") },
+                            trailingContent = { Switch(checked = useRoundedRectPlayButton, onCheckedChange = onUseRoundedRectPlayButtonChange, thumbContent = { Icon(painterResource(if (useRoundedRectPlayButton) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                            onClick = { onUseRoundedRectPlayButtonChange(!useRoundedRectPlayButton) }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.palette),
+                            title = { Text("Monochrome player controls") },
+                            description = { Text("Use white buttons on dark/artwork backdrops and black buttons in light mode") },
+                            trailingContent = { Switch(checked = monochromePlayerControls, onCheckedChange = onMonochromePlayerControlsChange, thumbContent = { Icon(painterResource(if (monochromePlayerControls) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                            onClick = { onMonochromePlayerControlsChange(!monochromePlayerControls) }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.fullscreen),
+                            title = { Text("Immersive player") },
+                            description = { Text("Hide system bars while the player is expanded") },
+                            trailingContent = { Switch(checked = immersivePlayer, onCheckedChange = onImmersivePlayerChange, thumbContent = { Icon(painterResource(if (immersivePlayer) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                            onClick = { onImmersivePlayerChange(!immersivePlayer) }
                         ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.hide_image),

@@ -89,6 +89,10 @@ enum class PlayerThumbnailStyle {
 }
 
 val PlayerThumbnailStyleKey = stringPreferencesKey("playerThumbnailStyle")
+val PlayerActionsAtBottomKey = booleanPreferencesKey("playerActionsAtBottom")
+val RoundedRectPlayButtonKey = booleanPreferencesKey("useRoundedRectPlayButton")
+val MonochromePlayerControlsKey = booleanPreferencesKey("monochromePlayerControls")
+val ImmersivePlayerKey = booleanPreferencesKey("immersivePlayer")
 val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val DisableBlurKey = booleanPreferencesKey("disableBlur")
 val MiniPlayerLastAnchorKey = intPreferencesKey("miniPlayerLastAnchor")
@@ -466,6 +470,7 @@ enum class PlayerButtonsStyle {
 }
 
 enum class PlayerDesignStyle {
+    MODERN,
     V1,
     V2,
     V3,

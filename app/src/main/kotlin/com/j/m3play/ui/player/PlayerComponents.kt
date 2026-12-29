@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.RoundedRectPlayButtonKey
+
+import com.j.m3play.constants.MonochromePlayerControlsKey
+
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+
 import androidx.compose.material3.LoadingIndicator
 
 
@@ -324,6 +330,86 @@ fun PlayerTopActions(
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
 
     when (playerDesignStyle) {
+        PlayerDesignStyle.MODERN -> {
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+            val inactiveContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+            }
+            val inactiveContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            val likedContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val likedContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+            val shareShape = RoundedCornerShape(
+                topStart = 22.dp, bottomStart = 22.dp,
+                topEnd = 8.dp, bottomEnd = 8.dp
+            )
+            val likeShape = RoundedCornerShape(
+                topStart = 8.dp, bottomStart = 8.dp,
+                topEnd = 22.dp, bottomEnd = 22.dp
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 46.dp, height = 40.dp)
+                        .clip(shareShape)
+                        .background(inactiveContainer)
+                        .clickable {
+                            val intent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "https://music.youtube.com/watch?v=${mediaMetadata.id}"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(intent, null))
+                        },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.share),
+                        contentDescription = stringResource(R.string.share),
+                        tint = inactiveContent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 46.dp, height = 40.dp)
+                        .clip(likeShape)
+                        .background(if (currentSongLiked) likedContainer else inactiveContainer)
+                        .clickable(onClick = playerConnection::toggleLike),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (currentSongLiked) R.drawable.favorite else R.drawable.favorite_border
+                        ),
+                        contentDescription = null,
+                        tint = if (currentSongLiked) likedContent else inactiveContent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
         PlayerDesignStyle.V2 -> {
             val shareShape = RoundedCornerShape(
                 topStart = 50.dp, bottomStart = 50.dp,
@@ -958,6 +1044,134 @@ fun PlayerPlaybackControls(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
 
     when (playerDesignStyle) {
+        PlayerDesignStyle.MODERN -> {
+            val useRoundedRect by rememberPreference(RoundedRectPlayButtonKey, false)
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+
+            val sideContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+            }
+            val sideContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            val centerContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val centerContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+
+            val playInteraction = remember { MutableInteractionSource() }
+            val isPlayPressed by playInteraction.collectIsPressedAsState()
+            val playCorner by animateDpAsState(
+                targetValue = when {
+                    isPlayPressed -> 12.dp
+                    useRoundedRect -> 18.dp
+                    isPlaying -> 20.dp
+                    else -> 36.dp
+                },
+                animationSpec = tween(durationMillis = 160),
+                label = "modernPlayCorner",
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PlayerHorizontalPadding),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(sideContainer)
+                        .alpha(if (canSkipPrevious) 1f else 0.45f)
+                        .clickable(enabled = canSkipPrevious, onClick = playerConnection::seekToPrevious),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.skip_previous),
+                        contentDescription = null,
+                        tint = sideContent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(64.dp)
+                        .clip(RoundedCornerShape(playCorner))
+                        .background(centerContainer)
+                        .clickable(
+                            interactionSource = playInteraction,
+                            indication = null,
+                            onClick = {
+                                if (playbackState == STATE_ENDED) {
+                                    playerConnection.player.seekTo(0, 0)
+                                    playerConnection.player.playWhenReady = true
+                                } else {
+                                    playerConnection.player.togglePlayPause()
+                                }
+                            },
+                        ),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                when {
+                                    playbackState == STATE_ENDED -> R.drawable.replay
+                                    isPlaying -> R.drawable.pause
+                                    else -> R.drawable.play
+                                }
+                            ),
+                            contentDescription = null,
+                            tint = centerContent,
+                            modifier = Modifier.size(26.dp),
+                        )
+                        Text(
+                            text = if (isPlaying) "Pause" else "Play",
+                            color = centerContent,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(sideContainer)
+                        .alpha(if (canSkipNext) 1f else 0.45f)
+                        .clickable(enabled = canSkipNext, onClick = playerConnection::seekToNext),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.skip_next),
+                        contentDescription = null,
+                        tint = sideContent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+            }
+        }
+
         PlayerDesignStyle.V2 -> {
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth()

@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.utils.rememberPreference
+
+import com.j.m3play.constants.PlayerActionsAtBottomKey
+
+import com.j.m3play.constants.MonochromePlayerControlsKey
+
 import androidx.compose.runtime.mutableStateOf
 
 import androidx.compose.animation.core.Spring
@@ -657,7 +663,8 @@ fun QueueCollapsedContentV2(
             Box(
                 modifier = Modifier
                     .size(buttonSize)
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable { onSleepTimerClick() },
                 contentAlignment = Alignment.Center
@@ -693,7 +700,8 @@ fun QueueCollapsedContentV2(
             Box(
                 modifier = Modifier
                     .size(buttonSize)
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable { onShowLyrics() },
                 contentAlignment = Alignment.Center
@@ -813,7 +821,8 @@ fun QueueCollapsedContentV3(
             // Queue button
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onExpandQueue() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -840,7 +849,8 @@ fun QueueCollapsedContentV3(
             // Sleep timer button
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onSleepTimerClick() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -870,7 +880,8 @@ fun QueueCollapsedContentV3(
             // Lyrics button
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onShowLyrics() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -898,7 +909,8 @@ fun QueueCollapsedContentV3(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(16.dp)).frostedControl()
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onMenuClick() },
                 contentAlignment = Alignment.Center
             ) {
@@ -1396,6 +1408,199 @@ fun QueueCollapsedContentV9(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+/**
+ * Metrolist Modern collapsed bottom action bar:
+ * Optional Collapse button + Connected (Queue, Shuffle, Lyrics, Repeat) pill group + More button.
+ */
+@Composable
+fun QueueCollapsedContentModern(
+    showCodecOnPlayer: Boolean,
+    currentFormat: FormatEntity?,
+    textBackgroundColor: Color,
+    shuffleModeEnabled: Boolean,
+    repeatMode: Int,
+    onCollapseClick: () -> Unit,
+    onExpandQueue: () -> Unit,
+    onShuffleClick: () -> Unit,
+    onShowLyrics: () -> Unit,
+    onRepeatModeClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val actionsAtBottom by rememberPreference(PlayerActionsAtBottomKey, true)
+    val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+    val isDarkBackdrop = textBackgroundColor == Color.White
+
+    val inactiveContainer = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+    }
+    val inactiveContent = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val activeContainer = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val activeContent = if (monochromeControls) {
+        if (isDarkBackdrop) Color.Black else Color.White
+    } else {
+        MaterialTheme.colorScheme.onPrimary
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showCodecOnPlayer && currentFormat != null) {
+            val codec = currentFormat.mimeType.substringAfter("/").uppercase()
+            val bitrate = "${currentFormat.bitrate / 1000} kbps"
+            CodecInfoRow(
+                codec = codec,
+                bitrate = bitrate,
+                fileSize = "",
+                textColor = textBackgroundColor.copy(alpha = 0.6f),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    ),
+                ),
+        ) {
+            val controlSize = 42.dp
+            val iconSize = 21.dp
+
+            if (actionsAtBottom) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(controlSize)
+                        .clip(CircleShape)
+                        .background(inactiveContainer)
+                        .clickable(onClick = onCollapseClick),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand_more),
+                        contentDescription = null,
+                        tint = inactiveContent,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val leadingShape = RoundedCornerShape(topStart = 21.dp, bottomStart = 21.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+                val middleShape = RoundedCornerShape(8.dp)
+                val trailingShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 21.dp, bottomEnd = 21.dp)
+
+                // Queue
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = controlSize)
+                        .clip(leadingShape)
+                        .background(inactiveContainer)
+                        .clickable(onClick = onExpandQueue),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.queue_music),
+                        contentDescription = stringResource(id = R.string.queue),
+                        tint = inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+
+                // Shuffle
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = controlSize)
+                        .clip(middleShape)
+                        .background(if (shuffleModeEnabled) activeContainer else inactiveContainer)
+                        .clickable(onClick = onShuffleClick),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.shuffle),
+                        contentDescription = null,
+                        tint = if (shuffleModeEnabled) activeContent else inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+
+                // Lyrics
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = controlSize)
+                        .clip(middleShape)
+                        .background(inactiveContainer)
+                        .clickable(onClick = onShowLyrics),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.lyrics),
+                        contentDescription = stringResource(id = R.string.lyrics),
+                        tint = inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+
+                // Repeat
+                val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 48.dp, height = controlSize)
+                        .clip(trailingShape)
+                        .background(if (repeatActive) activeContainer else inactiveContainer)
+                        .clickable(onClick = onRepeatModeClick),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = when (repeatMode) {
+                                Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                else -> R.drawable.repeat
+                            }
+                        ),
+                        contentDescription = null,
+                        tint = if (repeatActive) activeContent else inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+            }
+
+            // More menu
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(controlSize)
+                    .clip(CircleShape)
+                    .background(inactiveContainer)
+                    .clickable(onClick = onMenuClick),
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.more_vert),
+                    contentDescription = null,
+                    tint = inactiveContent,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
     }

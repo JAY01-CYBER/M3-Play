@@ -18,6 +18,10 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.PlayerActionsAtBottomKey
+
+import com.j.m3play.constants.ImmersivePlayerKey
+
 import com.j.m3play.constants.M3PlayCanvasKey
 
 import com.j.m3play.constants.SwipeThumbnailKey
@@ -287,6 +291,8 @@ fun BottomSheetPlayer(
     )
     val fullscreenSwipeEnabled by rememberPreference(SwipeThumbnailKey, true)
     val fullscreenCanvasEnabled by rememberPreference(M3PlayCanvasKey, false)
+    val playerActionsAtBottom by rememberPreference(PlayerActionsAtBottomKey, true)
+    val immersivePlayer by rememberPreference(ImmersivePlayerKey, false)
     val isFullscreenThumbnail =
         playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
@@ -436,10 +442,11 @@ fun BottomSheetPlayer(
     val view = androidx.compose.ui.platform.LocalView.current
     val window = (context as? android.app.Activity)?.window
 
-    LaunchedEffect(isFullScreen) {
+    val shouldHideSystemBars = isFullScreen || (immersivePlayer && state.isExpanded)
+    LaunchedEffect(shouldHideSystemBars) {
         window?.let { win ->
             val insetsController = androidx.core.view.WindowCompat.getInsetsController(win, view)
-            if (isFullScreen) {
+            if (shouldHideSystemBars) {
                 insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
                 insetsController.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             } else {
@@ -1081,6 +1088,7 @@ fun BottomSheetPlayer(
                     artistName = (enrichedMetadata ?: mediaMetadata)?.artists?.joinToString(", ") { it.name },
                     albumName = (enrichedMetadata ?: mediaMetadata)?.album?.title,
                     isPlaying = isPlaying,
+                    actionsAtBottom = playerActionsAtBottom,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {

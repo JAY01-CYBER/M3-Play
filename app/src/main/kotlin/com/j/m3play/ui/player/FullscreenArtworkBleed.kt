@@ -124,7 +124,7 @@ private const val SCRIM_STOPS = 12
 private const val BLEED_SOURCE = 0.18f
 private const val CROSSFADE_ROWS = 48
 
-private const val COVER_HEIGHT_FRACTION = 0.65f
+private const val COVER_HEIGHT_FRACTION = 0.64f
 private const val MAX_COVER_ZOOM = 1.6f
 private const val TOP_BLUR_RATE = 3f
 
@@ -167,7 +167,7 @@ private class BleedLayout(
 ) {
     val inset = topInset.coerceIn(0, (viewport.height / 4).coerceAtLeast(0))
     private val coverHeight = viewport.width * artHeight / artWidth.toFloat()
-    private val zoom = ((viewport.height * COVER_HEIGHT_FRACTION - inset) / coverHeight).coerceIn(1.10f, MAX_COVER_ZOOM)
+    private val zoom = ((viewport.height * COVER_HEIGHT_FRACTION - inset) / coverHeight).coerceIn(1f, MAX_COVER_ZOOM)
     val displayWidth = (viewport.width * zoom).roundToInt().coerceAtLeast(1)
     val displayArtHeight = (displayWidth * artHeight / artWidth.toFloat()).roundToInt().coerceAtLeast(1)
     val renderScale = min(1f, REFERENCE_WIDTH / maxOf(displayWidth, viewport.height, displayArtHeight).coerceAtLeast(1))
@@ -212,9 +212,10 @@ fun FullscreenArtworkBackground(
     artistName: String? = null,
     albumName: String? = null,
     isPlaying: Boolean = false,
+    actionsAtBottom: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val statusBarFadeHeight = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + 16.dp
+    val statusBarFadeHeight = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + if (actionsAtBottom) 0.dp else 56.dp
 
     var canvasArtwork by remember(mediaId, canvasEnabled) {
         mutableStateOf(
