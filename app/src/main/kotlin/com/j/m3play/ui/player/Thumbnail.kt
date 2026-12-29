@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import android.util.Log
+
 import com.j.m3play.utils.MetrolistArtworkService
 
 import com.j.m3play.utils.ArtworkFetchConfig
@@ -422,6 +424,25 @@ fun Thumbnail(
     val artworkSourcesOrderCsv by rememberPreference(ArtworkSourcesOrderKey, MetrolistArtworkService.DEFAULT_SOURCE_ORDER)
     val artworkSourcesEnabledCsv by rememberPreference(ArtworkSourcesEnabledKey, MetrolistArtworkService.DEFAULT_SOURCES_ENABLED)
     val youtubeCanvasQuality by rememberEnumPreference(YouTubeCanvasQualityKey, YouTubeCanvasQuality.P1080)
+    val thumbnailArtworkConfig = remember(
+        archiveTuneCanvasEnabled,
+        animatedCoversEnabled,
+        disableAnimatedOnMobileData,
+        animatedCoverResolution,
+        artworkSourcesOrderCsv,
+        artworkSourcesEnabledCsv,
+        youtubeCanvasQuality,
+    ) {
+        ArtworkFetchConfig(
+            canvasEnabled = archiveTuneCanvasEnabled,
+            animatedCoversEnabled = animatedCoversEnabled,
+            disableOnMobileData = disableAnimatedOnMobileData,
+            animatedCoverResolution = animatedCoverResolution,
+            sourceOrder = MetrolistArtworkService.parseSourceOrder(artworkSourcesOrderCsv),
+            enabledSources = MetrolistArtworkService.parseEnabledSources(artworkSourcesEnabledCsv),
+            youtubeCanvasQuality = youtubeCanvasQuality,
+        )
+    }
     
     val rawPlayerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -596,7 +617,12 @@ fun Thumbnail(
                                 isLandscape = isLandscape,
                                 currentMediaId = mediaMetadata?.id,
                                 currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
-                                archiveTuneCanvasEnabled = archiveTuneCanvasEnabled
+                                archiveTuneCanvasEnabled = archiveTuneCanvasEnabled,
+                                artworkConfig = thumbnailArtworkConfig,
+                                disableAnimatedOnMobileData = disableAnimatedOnMobileData,
+                                currentMediaTitle = mediaMetadata?.title,
+                                currentMediaArtist = mediaMetadata?.artists?.joinToString(", ") { it.name },
+                                currentMediaAlbum = mediaMetadata?.album?.title,
                             )
                         }
                     }
@@ -681,7 +707,12 @@ private fun ThumbnailItem(
     isLandscape: Boolean = false,
     currentMediaId: String? = null,
     currentMediaThumbnail: String? = null,
-    archiveTuneCanvasEnabled: Boolean
+    archiveTuneCanvasEnabled: Boolean,
+    artworkConfig: ArtworkFetchConfig? = null,
+    disableAnimatedOnMobileData: Boolean = false,
+    currentMediaTitle: String? = null,
+    currentMediaArtist: String? = null,
+    currentMediaAlbum: String? = null,
 ) {
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val incrementalSeekSkipEnabled by rememberPreference(SeekExtraSeconds, defaultValue = false)
@@ -765,54 +796,56 @@ private fun ThumbnailItem(
                 )
             }
             
-            val shouldAnimateCanvas = archiveTuneCanvasEnabled && item.mediaId.isNotBlank() && item.mediaId == currentMediaId
-            
-            if (shouldAnimateCanvas) {
-                var canvasArtwork by remember(item.mediaId) { mutableStateOf<CanvasArtwork?>(null) }
-                var canvasFetchInFlight by remember(item.mediaId) { mutableStateOf(false) }
+            val effectiveArtworkConfig = artworkConfig ?: remember(archiveTuneCanvasEnabled, disableAnimatedOnMobileData) {
+                ArtworkFetchConfig(
+                    canvasEnabled = archiveTuneCanvasEnabled,
+                    animatedCoversEnabled = false,
+                    disableOnMobileData = disableAnimatedOnMobileData,
+                    animatedCoverResolution = AnimatedCoverResolution.HIGH_1080,
+                    sourceOrder = MetrolistArtworkService.parseSourceOrder(MetrolistArtworkService.DEFAULT_SOURCE_ORDER),
+                    enabledSources = MetrolistArtworkService.parseEnabledSources(MetrolistArtworkService.DEFAULT_SOURCES_ENABLED),
+                    youtubeCanvasQuality = YouTubeCanvasQuality.P1080,
+                )
+            }
+            val shouldAnimateCanvas = effectiveArtworkConfig.isAnyEnabled && item.mediaId.isNotBlank() && item.mediaId == currentMediaId
 
-                LaunchedEffect(item.mediaId) {
-                    CanvasArtworkPlaybackCache.get(item.mediaId)?.let { cached ->
-                        canvasArtwork = cached
+            if (shouldAnimateCanvas) {
+                var canvasArtwork by remember(item.mediaId, effectiveArtworkConfig.cacheKey, disableAnimatedOnMobileData) {
+                    mutableStateOf<CanvasArtwork?>(null)
+                }
+
+                LaunchedEffect(
+                    item.mediaId,
+                    currentMediaTitle,
+                    currentMediaArtist,
+                    currentMediaAlbum,
+                    effectiveArtworkConfig.cacheKey,
+                    disableAnimatedOnMobileData,
+                ) {
+                    if (disableAnimatedOnMobileData && MetrolistArtworkService.isOnMobileData(context)) {
+                        canvasArtwork = null
                         return@LaunchedEffect
                     }
+                    val songTitleRaw = currentMediaTitle?.takeIf { it.isNotBlank() }
+                        ?: item.mediaMetadata.title?.toString().orEmpty()
+                    val artistNameRaw = currentMediaArtist?.takeIf { it.isNotBlank() }
+                        ?: item.mediaMetadata.artist?.toString().orEmpty()
+                    val albumNameRaw = currentMediaAlbum?.takeIf { it.isNotBlank() }
+                        ?: item.mediaMetadata.albumTitle?.toString()
 
-                    if (canvasFetchInFlight) return@LaunchedEffect
-                    canvasFetchInFlight = true
-
-                    val fetched = withContext(Dispatchers.IO) {
-                        val songTitleRaw = item.mediaMetadata.title?.toString() ?: ""
-                        val artistNameRaw = item.mediaMetadata.artist?.toString() ?: ""
-                        val albumNameRaw = item.mediaMetadata.albumTitle?.toString() ?: ""
-                        
-                        val songTitle = normalizeCanvasSongTitle(songTitleRaw)
-                        val artistName = normalizeCanvasArtistName(artistNameRaw)
-                        
-                        var result: CanvasArtwork? = null
-
-                        if (albumNameRaw.isNotBlank()) {
-                            result = MonochromeAlbumCanvas.getByAlbumArtist(
-                                album = albumNameRaw,
-                                artist = artistName
-                            )?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
-                        }
-                        
-                        if (result == null) {
-                            result = MonochromeApiCanvas.getBySongArtist(
-                                song = songTitle,
-                                artist = artistName,
-                                album = albumNameRaw.takeIf { it.isNotBlank() }
-                            )?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
-                        }
-
-                        result
-                    }
-                    
+                    val fetched = MetrolistArtworkService.resolveTrackArtwork(
+                        context = context,
+                        mediaId = item.mediaId,
+                        songTitle = songTitleRaw,
+                        artistName = artistNameRaw,
+                        albumName = albumNameRaw,
+                        preferTall = false,
+                        config = effectiveArtworkConfig,
+                    )
                     canvasArtwork = fetched
                     if (fetched != null) {
                         CanvasArtworkPlaybackCache.put(item.mediaId, fetched)
                     }
-                    canvasFetchInFlight = false
                 }
 
                 canvasArtwork?.let { artwork ->
@@ -945,7 +978,8 @@ internal fun CanvasArtworkPlayer(
     DisposableEffect(exoPlayer, primary, fallback) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                val next = if (currentUrl == primary) fallback else null
+                Log.w("SpotifyCanvas", "CanvasArtworkPlayer error (${error.errorCodeName}) for $currentUrl", error)
+                val next = if (currentUrl == primary && fallback != primary) fallback else null
                 if (!next.isNullOrBlank()) { currentUrl = next; isVideoReady = false }
             }
             override fun onRenderedFirstFrame() { isVideoReady = true }
@@ -962,12 +996,7 @@ internal fun CanvasArtworkPlayer(
     LaunchedEffect(currentUrl, exoPlayer) {
         val normalized = currentUrl.trim()
         val lowerUrl = normalized.lowercase()
-        val mimeType = when {
-            lowerUrl.contains(".m3u8") -> MimeTypes.APPLICATION_M3U8
-            lowerUrl.contains("webm") -> MimeTypes.VIDEO_WEBM
-            lowerUrl.contains("mp4") -> MimeTypes.VIDEO_MP4
-            else -> null
-        }
+        val mimeType = if (lowerUrl.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null
         exoPlayer.stop()
         val mediaItem = MediaItem.Builder().setUri(normalized).apply {
             if (mimeType != null) setMimeType(mimeType)

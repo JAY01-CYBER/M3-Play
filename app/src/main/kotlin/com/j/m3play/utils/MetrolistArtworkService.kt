@@ -191,7 +191,6 @@ object MetrolistArtworkService {
 
                 ArtworkSource.SPOTIFY_CANVAS -> {
                     fetchSpotifyCanvas(cleanTitle, cleanArtist, cleanAlbum, artistName)
-                        ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
                 }
 
                 ArtworkSource.APPLE_MUSIC -> {
@@ -201,7 +200,9 @@ object MetrolistArtworkService {
                         album = cleanAlbum,
                         preferTall = preferTall,
                         resolution = config.animatedCoverResolution,
-                    ) ?: fetchExistingMonochromeAlbumCanvas(cleanAlbum, cleanArtist)
+                    )
+                        ?: fetchExistingMonochromeAlbumCanvas(cleanAlbum, cleanArtist)
+                        ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
                 }
             }
             if (resolved != null && (!resolved.animated.isNullOrBlank() || !resolved.videoUrl.isNullOrBlank())) {
@@ -209,14 +210,9 @@ object MetrolistArtworkService {
             }
         }
 
-        if (resolved == null && config.canvasEnabled) {
-            val allowMonochromeFallback =
-                ArtworkSource.SPOTIFY_CANVAS in config.enabledSources ||
-                    ArtworkSource.APPLE_MUSIC in config.enabledSources
-            if (allowMonochromeFallback) {
-                resolved = fetchExistingMonochromeAlbumCanvas(cleanAlbum, cleanArtist)
-                    ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
-            }
+        if (resolved == null && config.canvasEnabled && ArtworkSource.APPLE_MUSIC in config.enabledSources) {
+            resolved = fetchExistingMonochromeAlbumCanvas(cleanAlbum, cleanArtist)
+                ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
         }
 
         if (trackCache.size > 96) {
@@ -373,7 +369,9 @@ object MetrolistArtworkService {
 
         for (candidateAlbum in listOf(album.takeIf { it.isNotBlank() }, null).distinct()) {
             for (track in candidates) {
-                val trackId = (track["id"] as? JsonPrimitive)?.content ?: continue
+                val trackId = (track["id"] as? JsonPrimitive)?.content
+                    ?: (track["uri"] as? JsonPrimitive)?.content?.substringAfter("spotify:track:")
+                    ?: continue
                 if (!trackId.matches(Regex("[A-Za-z0-9]{22}"))) continue
 
                 val foundTitle = (track["name"] as? JsonPrimitive)?.content
@@ -524,6 +522,16 @@ object MetrolistArtworkService {
     private suspend fun fetchSpotifyAnonAccessToken(): Pair<String, Long>? {
         val builtInCode = generateMetrolistSpotifyTotp(System.currentTimeMillis())
         fetchSpotifyTokenWithTotp(builtInCode, SPOTIFY_TOTP_VERSION)?.let { return it }
+
+        val serverTimeSecForBuiltIn = httpGetText(SPOTIFY_SERVER_TIME_URL, userAgent = SPOTIFY_UA)?.let { st ->
+            runCatching {
+                json.parseToJsonElement(st).jsonObject["serverTime"]?.jsonPrimitive?.content?.toLongOrNull()
+            }.getOrNull()
+        }
+        if (serverTimeSecForBuiltIn != null) {
+            val serverBuiltInCode = generateMetrolistSpotifyTotp(serverTimeSecForBuiltIn * 1000L)
+            fetchSpotifyTokenWithTotp(serverBuiltInCode, SPOTIFY_TOTP_VERSION)?.let { return it }
+        }
 
         val gistToken = runCatching {
             val gistBody = httpGetText(SPOTIFY_NUANCE_GIST_URL, userAgent = SPOTIFY_UA) ?: return@runCatching null
