@@ -8,6 +8,8 @@
 
 package com.j.m3play.utils
 
+import android.util.Log
+
 import javax.crypto.spec.SecretKeySpec
 
 import javax.crypto.Mac
@@ -188,7 +190,7 @@ object MetrolistArtworkService {
                 }
 
                 ArtworkSource.SPOTIFY_CANVAS -> {
-                    fetchSpotifyCanvas(cleanTitle, cleanArtist, cleanAlbum)
+                    fetchSpotifyCanvas(cleanTitle, cleanArtist, cleanAlbum, artistName)
                         ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
                 }
 
@@ -265,6 +267,8 @@ object MetrolistArtworkService {
 
 
     // ── Metrolist Direct Spotify Canvas Engine (logged-in + anonymous TOTP) ──
+    private const val SPOTIFY_LOG_TAG = "SpotifyCanvas"
+    private const val SPOTIFY_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:153.0) Gecko/20100101 Firefox/153.0"
     private const val SPOTIFY_TOKEN_URL = "https://open.spotify.com/api/token"
     private const val SPOTIFY_CLIENT_TOKEN_URL = "https://clienttoken.spotify.com/v1/clienttoken"
     private const val SPOTIFY_PATHFINDER_URL = "https://api-partner.spotify.com/pathfinder/v2/query"
@@ -293,12 +297,18 @@ object MetrolistArtworkService {
         title: String,
         artist: String,
         album: String,
+        rawArtist: String = artist,
     ): CanvasArtwork? {
         if (title.isBlank() || artist.isBlank()) return null
-        val session = ensureSpotifyAuth(forceRefresh = false) ?: return null
+        val session = ensureSpotifyAuth(forceRefresh = false)
+        if (session == null) {
+            Log.d(SPOTIFY_LOG_TAG, "Auth failed for '$title' - '$artist'")
+            return null
+        }
 
+        val queryText = "$title $artist".trim()
         val variables = buildJsonObject {
-            put("query", "$title $artist")
+            put("query", queryText)
             put("limit", 10)
             put("offset", 0)
             put("numberOfTopResults", 10)
@@ -322,26 +332,47 @@ object MetrolistArtworkService {
             hash = SPOTIFY_SEARCH_HASH,
             variables = variables,
             session = session,
-        ) ?: return null
+        )
+        if (searchRoot == null) {
+            Log.d(SPOTIFY_LOG_TAG, "Pathfinder search returned null for query='$queryText'")
+            return null
+        }
 
-        val items = (searchRoot["data"] as? JsonObject)
+        val searchV2 = (searchRoot["data"] as? JsonObject)
             ?.get("searchV2")?.let { it as? JsonObject }
+        val topItems = searchV2
             ?.get("topResultsV2")?.let { it as? JsonObject }
             ?.get("itemsV2")?.let { it as? JsonArray }
             .orEmpty()
+        val trackItems = searchV2
+            ?.get("tracksV2")?.let { it as? JsonObject }
+            ?.get("items")?.let { it as? JsonArray }
+            .orEmpty()
 
+        val candidates = ArrayList<JsonObject>(topItems.size + trackItems.size)
+        for (el in topItems.take(10)) {
+            val data = (el as? JsonObject)
+                ?.get("item")?.let { it as? JsonObject }
+                ?.get("data")?.let { it as? JsonObject }
+                ?: continue
+            if ((data["__typename"] as? JsonPrimitive)?.content == "Track") {
+                candidates.add(data)
+            }
+        }
+        for (el in trackItems.take(10)) {
+            val data = (el as? JsonObject)
+                ?.get("item")?.let { it as? JsonObject }
+                ?.get("data")?.let { it as? JsonObject }
+                ?: continue
+            candidates.add(data)
+        }
+
+        Log.d(SPOTIFY_LOG_TAG, "Query='$queryText' -> ${candidates.size} track candidates")
         val attemptedIds = mutableSetOf<String>()
         val loggedInToken = Spotify.accessToken?.takeIf { it.isNotBlank() }
 
         for (candidateAlbum in listOf(album.takeIf { it.isNotBlank() }, null).distinct()) {
-            for (el in items.take(10)) {
-                val track = (el as? JsonObject)
-                    ?.get("item")?.let { it as? JsonObject }
-                    ?.get("data")?.let { it as? JsonObject }
-                    ?: continue
-                val typename = (track["__typename"] as? JsonPrimitive)?.content
-                if (typename != "Track") continue
-
+            for (track in candidates) {
                 val trackId = (track["id"] as? JsonPrimitive)?.content ?: continue
                 if (!trackId.matches(Regex("[A-Za-z0-9]{22}"))) continue
 
@@ -363,11 +394,12 @@ object MetrolistArtworkService {
                 if (!matchesSpotifyTrack(
                         title = title,
                         artist = artist,
+                        rawArtist = rawArtist,
                         album = candidateAlbum,
                         foundTitle = foundTitle,
                         foundArtist = foundArtists,
+                        foundArtistNames = artistNames,
                         foundAlbum = foundAlbum,
-                        foundPrimaryArtist = artistNames.firstOrNull(),
                     )
                 ) {
                     continue
@@ -380,6 +412,10 @@ object MetrolistArtworkService {
                     null
                 }
                 val canvasUrl = directUrl ?: fetchPublicSpotifyCanvas(trackId)
+                Log.d(
+                    SPOTIFY_LOG_TAG,
+                    "Matched id=$trackId ('$foundTitle' by '$foundArtists') -> ${if (canvasUrl != null) "CANVAS FOUND" else "NONE"}",
+                )
                 if (isTrustedSpotifyCanvasUrl(canvasUrl)) {
                     return CanvasArtwork(
                         name = foundTitle ?: title,
@@ -391,6 +427,7 @@ object MetrolistArtworkService {
                 }
             }
         }
+        Log.d(SPOTIFY_LOG_TAG, "No canvas found for '$title' - '$artist' (tried ${attemptedIds.size} matched IDs)")
         return null
     }
 
@@ -400,11 +437,13 @@ object MetrolistArtworkService {
         session: SpotifyAnonSession,
     ): String? {
         val loggedSession = session.copy(accessToken = accessToken)
+        // Do not retry logged-in canvas queries with an anonymous token on 401; fall through to public indexes.
         val resp = spotifyPathfinderQuery(
             operation = "canvas",
             hash = SPOTIFY_CANVAS_HASH,
             variables = buildJsonObject { put("trackUri", "spotify:track:$trackId") },
             session = loggedSession,
+            allowRetry = false,
         ) ?: return null
 
         return (resp["data"] as? JsonObject)
@@ -416,7 +455,11 @@ object MetrolistArtworkService {
     }
 
     private suspend fun fetchPublicSpotifyCanvas(trackId: String): String? {
-        val spicyBody = httpGetText("https://regional.canvasstore.slnode.spicylyrics.org/provider/canvaslist/$trackId")
+        val spicyBody = httpGetText(
+            url = "https://regional.canvasstore.slnode.spicylyrics.org/provider/canvaslist/$trackId",
+            headers = mapOf("Accept" to "application/json"),
+            userAgent = SPOTIFY_UA,
+        )
         if (!spicyBody.isNullOrBlank()) {
             val url = runCatching {
                 (json.parseToJsonElement(spicyBody) as? JsonObject)
@@ -434,7 +477,11 @@ object MetrolistArtworkService {
             .addQueryParameter("trackId", trackId)
             .build()
             .toString()
-        val auraBody = httpGetText(auraUrl)
+        val auraBody = httpGetText(
+            url = auraUrl,
+            headers = mapOf("Accept" to "application/json"),
+            userAgent = SPOTIFY_UA,
+        )
         if (!auraBody.isNullOrBlank()) {
             val url = runCatching {
                 (json.parseToJsonElement(auraBody) as? JsonObject)
@@ -478,9 +525,8 @@ object MetrolistArtworkService {
         val builtInCode = generateMetrolistSpotifyTotp(System.currentTimeMillis())
         fetchSpotifyTokenWithTotp(builtInCode, SPOTIFY_TOTP_VERSION)?.let { return it }
 
-        // Fallback to dynamic TOTP secret from community gist if built-in version rotates
         val gistToken = runCatching {
-            val gistBody = httpGetText(SPOTIFY_NUANCE_GIST_URL) ?: return@runCatching null
+            val gistBody = httpGetText(SPOTIFY_NUANCE_GIST_URL, userAgent = SPOTIFY_UA) ?: return@runCatching null
             val files = (json.parseToJsonElement(gistBody).jsonObject["files"] as? JsonObject) ?: return@runCatching null
             val content = files.values.firstOrNull()?.jsonObject?.get("content")?.jsonPrimitive?.content ?: return@runCatching null
             val nuances = json.parseToJsonElement(content).jsonArray
@@ -489,7 +535,7 @@ object MetrolistArtworkService {
                 ?: return@runCatching null
             val secret = latest["s"]?.jsonPrimitive?.content ?: return@runCatching null
             val ver = latest["v"]?.jsonPrimitive?.content?.toIntOrNull() ?: return@runCatching null
-            val serverTimeSec = httpGetText(SPOTIFY_SERVER_TIME_URL)?.let { st ->
+            val serverTimeSec = httpGetText(SPOTIFY_SERVER_TIME_URL, userAgent = SPOTIFY_UA)?.let { st ->
                 runCatching {
                     json.parseToJsonElement(st).jsonObject["serverTime"]?.jsonPrimitive?.content?.toLongOrNull()
                 }.getOrNull()
@@ -509,6 +555,7 @@ object MetrolistArtworkService {
                 "Accept" to "*/*",
                 "Referer" to "https://open.spotify.com/",
             ),
+            userAgent = SPOTIFY_UA,
         ) ?: return null
         val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         val token = obj["accessToken"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return null
@@ -546,6 +593,7 @@ object MetrolistArtworkService {
                 "Origin" to "https://open.spotify.com",
                 "Referer" to "https://open.spotify.com/",
             ),
+            userAgent = SPOTIFY_UA,
         ) ?: return null
 
         return runCatching {
@@ -594,6 +642,7 @@ object MetrolistArtworkService {
                 "Origin" to "https://open.spotify.com",
                 "Referer" to "https://open.spotify.com/",
             ),
+            userAgent = SPOTIFY_UA,
         ) ?: return null
 
         if (result.first == 401 && allowRetry) {
@@ -650,59 +699,94 @@ object MetrolistArtworkService {
         return parsed.isHttps && (parsed.host == "scdn.co" || parsed.host.endsWith(".scdn.co"))
     }
 
+    private fun stripSpotifyTitleNoise(raw: String): String =
+        raw.replace(
+            Regex(
+                """\s*\((?:from|feat\.?|ft\.?|featuring|with|official\s*(?:music\s*)?(?:video|mv|audio|lyric(?:s)?|visualizer)|music\s*video|lyric(?:s)?(?:\s*video)?|audio|visualizer|full\s*(?:song|video)|original\s+motion\s+picture\s+soundtrack|ost)[^)]*\)""",
+                RegexOption.IGNORE_CASE,
+            ),
+            "",
+        )
+            .replace(
+                Regex(
+                    """\s*\[(?:from|feat\.?|ft\.?|featuring|with|official|music\s*video|lyric(?:s)?|audio|visualizer|full\s*(?:song|video)|ost)[^]]*]""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                "",
+            )
+            .replace(
+                Regex(
+                    """\s*-\s*(?:from|official|music\s*video|lyric(?:s)?|audio|visualizer|full\s*(?:song|video)|original\s+motion\s+picture\s+soundtrack)\b.*$""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                "",
+            )
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
     private fun matchesSpotifyTrack(
         title: String,
         artist: String,
+        rawArtist: String,
         album: String?,
         foundTitle: String?,
         foundArtist: String?,
+        foundArtistNames: List<String>,
         foundAlbum: String?,
-        foundPrimaryArtist: String?,
     ): Boolean {
         fun words(value: String?): Set<String> =
             Normalizer.normalize(value.orEmpty(), Normalizer.Form.NFKD)
                 .replace(Regex("\\p{M}+"), "")
                 .lowercase(Locale.ROOT)
                 .split(Regex("[^\\p{L}\\p{N}]+"))
-                .filter { it.isNotBlank() && it !in setOf("feat", "ft", "featuring", "official", "video", "audio") }
+                .filter { it.isNotBlank() && it !in setOf("feat", "ft", "featuring", "official", "video", "audio", "topic", "vevo") }
                 .toSet()
 
-        fun similarity(left: String?, right: String?): Double {
-            val a = words(left)
-            val b = words(right)
-            if (a.isEmpty() || b.isEmpty()) return 0.0
-            return a.intersect(b).size.toDouble() / maxOf(a.size, b.size)
+        fun similarity(left: Set<String>, right: Set<String>): Double {
+            if (left.isEmpty() || right.isEmpty()) return 0.0
+            return left.intersect(right).size.toDouble() / maxOf(left.size, right.size)
         }
 
-        val reqArtist = words(artist)
-        val actArtist = words(foundArtist)
-        val actPrimary = words(foundPrimaryArtist)
-        if (reqArtist.isEmpty()) return false
-        val artistMatch = reqArtist == actArtist ||
-            (actPrimary.isNotEmpty() && reqArtist == actPrimary) ||
-            reqArtist.intersect(actArtist).size.toDouble() / reqArtist.size >= 0.6
+        val reqPrimaryArtist = words(artist)
+        val reqAllArtist = words(rawArtist.substringBefore(" • "))
+        val foundAllArtist = words(foundArtist)
+        val foundArtistSets = foundArtistNames.map(::words).filter { it.isNotEmpty() }
+        if (reqPrimaryArtist.isEmpty() && reqAllArtist.isEmpty()) return false
+
+        val artistMatch =
+            (reqPrimaryArtist.isNotEmpty() && foundArtistSets.any { it == reqPrimaryArtist }) ||
+                (reqPrimaryArtist.isNotEmpty() && reqPrimaryArtist.intersect(foundAllArtist).size.toDouble() / reqPrimaryArtist.size >= 0.7) ||
+                (reqAllArtist.isNotEmpty() && foundArtistSets.any { fSet -> reqAllArtist.containsAll(fSet) })
 
         if (!artistMatch) return false
-        val titleSim = similarity(title, foundTitle)
+
+        val reqTitleWords = words(stripSpotifyTitleNoise(title)).ifEmpty { words(title) }
+        val foundTitleWords = words(stripSpotifyTitleNoise(foundTitle.orEmpty())).ifEmpty { words(foundTitle) }
+        val titleSim = similarity(reqTitleWords, foundTitleWords)
         if (titleSim < 0.7) return false
-        return album.isNullOrBlank() || foundAlbum.isNullOrBlank() || similarity(album, foundAlbum) >= 0.45
+
+        return album.isNullOrBlank() ||
+            foundAlbum.isNullOrBlank() ||
+            similarity(words(album), words(foundAlbum)) >= 0.45
     }
 
     private suspend fun httpPostJson(
         url: String,
         jsonBody: String,
         headers: Map<String, String> = emptyMap(),
-    ): String? = httpPostJsonWithStatus(url, jsonBody, headers)?.second
+        userAgent: String = BROWSER_UA,
+    ): String? = httpPostJsonWithStatus(url, jsonBody, headers, userAgent)?.second
 
     private suspend fun httpPostJsonWithStatus(
         url: String,
         jsonBody: String,
         headers: Map<String, String> = emptyMap(),
+        userAgent: String = BROWSER_UA,
     ): Pair<Int, String?>? {
         return try {
             val reqBuilder = Request.Builder()
                 .url(url)
-                .header("User-Agent", BROWSER_UA)
+                .header("User-Agent", userAgent)
                 .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
             headers.forEach { (k, v) -> reqBuilder.header(k, v) }
             httpClient.newCall(reqBuilder.build()).execute().use { resp ->
@@ -710,7 +794,8 @@ object MetrolistArtworkService {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.d(SPOTIFY_LOG_TAG, "POST failed for $url: ${e::class.simpleName}")
             null
         }
     }
@@ -1144,11 +1229,12 @@ object MetrolistArtworkService {
         url: String,
         headers: Map<String, String> = emptyMap(),
         invalidateTokenOn401: Boolean = false,
+        userAgent: String = BROWSER_UA,
     ): String? {
         return try {
             val reqBuilder = Request.Builder()
                 .url(url)
-                .header("User-Agent", BROWSER_UA)
+                .header("User-Agent", userAgent)
             headers.forEach { (k, v) -> reqBuilder.header(k, v) }
             httpClient.newCall(reqBuilder.build()).execute().use { resp ->
                 if (resp.code == 401 && invalidateTokenOn401) {
@@ -1187,10 +1273,13 @@ object MetrolistArtworkService {
             .trim()
 
     private fun normalizeArtistName(raw: String): String =
-        raw.split(
-            Regex("""(?:\s*,\s*|\s*&\s*|\s+×\s+|\s+x\s+|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)""", RegexOption.IGNORE_CASE),
-            limit = 2,
-        ).firstOrNull().orEmpty().replace(Regex("""\s+"""), " ").trim()
+        raw.substringBefore(" • ")
+            .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""VEVO$""", RegexOption.IGNORE_CASE), "")
+            .split(
+                Regex("""(?:\s*,\s*|\s*&\s*|\s+×\s+|\s+x\s+|\bfeat\.?\b|\bft\.?\b|\bfeaturing\b|\bwith\b)""", RegexOption.IGNORE_CASE),
+                limit = 2,
+            ).firstOrNull().orEmpty().replace(Regex("""\s+"""), " ").trim()
 
     private fun normalizeForMatch(raw: String): String =
         raw.lowercase().replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
