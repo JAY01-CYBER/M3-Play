@@ -82,6 +82,13 @@ val HidePlayerThumbnailKey = booleanPreferencesKey("hidePlayerThumbnail")
 val M3PlayCanvasKey = booleanPreferencesKey("archiveTuneCanvas")
 val ThumbnailCornerRadiusKey = floatPreferencesKey("thumbnailCornerRadius")
 val CropThumbnailToSquareKey = booleanPreferencesKey("cropThumbnailToSquare")
+
+enum class PlayerThumbnailStyle {
+    COMPACT,
+    FULLSCREEN,
+}
+
+val PlayerThumbnailStyleKey = stringPreferencesKey("playerThumbnailStyle")
 val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val DisableBlurKey = booleanPreferencesKey("disableBlur")
 val MiniPlayerLastAnchorKey = intPreferencesKey("miniPlayerLastAnchor")

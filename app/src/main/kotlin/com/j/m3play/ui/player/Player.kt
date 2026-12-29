@@ -18,6 +18,20 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.SwipeThumbnailKey
+
+import com.j.m3play.constants.PlayerThumbnailStyleKey
+
+import com.j.m3play.constants.PlayerThumbnailStyle
+
+import androidx.compose.ui.layout.onGloballyPositioned
+
+import androidx.compose.ui.layout.boundsInParent
+
+import androidx.compose.ui.geometry.Rect
+
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -265,6 +279,17 @@ fun BottomSheetPlayer(
     )
     val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
 
+    val playerThumbnailStyle by rememberEnumPreference(
+        key = PlayerThumbnailStyleKey,
+        defaultValue = PlayerThumbnailStyle.COMPACT,
+    )
+    val fullscreenSwipeEnabled by rememberPreference(SwipeThumbnailKey, true)
+    val isFullscreenThumbnail =
+        playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
+            playerDesignStyle != PlayerDesignStyle.V5 &&
+            playerDesignStyle != PlayerDesignStyle.V7
+    var fullscreenControlsBounds by remember { mutableStateOf<Rect?>(null) }
+
     val (playerCustomImageUri) = rememberPreference(PlayerCustomImageUriKey, "")
     val (playerCustomBlur) = rememberPreference(PlayerCustomBlurKey, 0f)
     val (playerCustomContrast) = rememberPreference(PlayerCustomContrastKey, 1f)
@@ -286,7 +311,9 @@ fun BottomSheetPlayer(
     val useDarkTheme = remember(darkTheme, isSystemInDarkTheme) {
         if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
     }
-    val onBackgroundColor = when (playerBackground) {
+    val onBackgroundColor = if (isFullscreenThumbnail) {
+        Color.White
+    } else when (playerBackground) {
         PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.secondary
         else ->
             if (useDarkTheme)
@@ -530,7 +557,8 @@ fun BottomSheetPlayer(
     val changeBound = state.expandedBound / 3
 
     val TextBackgroundColor =
-        when (playerBackground) {
+        if (isFullscreenThumbnail) Color.White
+        else when (playerBackground) {
             PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.onBackground
             PlayerBackgroundStyle.GRADIENT,
             PlayerBackgroundStyle.COLORING,
@@ -542,7 +570,8 @@ fun BottomSheetPlayer(
         }
 
     val icBackgroundColor =
-        when (playerBackground) {
+        if (isFullscreenThumbnail) Color.Black
+        else when (playerBackground) {
             PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.surface
             PlayerBackgroundStyle.GRADIENT,
             PlayerBackgroundStyle.COLORING,
@@ -1037,18 +1066,27 @@ fun BottomSheetPlayer(
             )
         }
 
-                if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5) {
-            PlayerBackground(
-                playerBackground = playerBackground,
-                mediaMetadata = mediaMetadata,
-                gradientColors = gradientColors,
-                galaxyColors = galaxyColors,
-                disableBlur = disableBlur,
-                playerCustomImageUri = playerCustomImageUri,
-                playerCustomBlur = playerCustomBlur,
-                playerCustomContrast = playerCustomContrast,
-                playerCustomBrightness = playerCustomBrightness
-            )
+        if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5) {
+            if (isFullscreenThumbnail) {
+                FullscreenArtworkBackground(
+                    thumbnailUrl = mediaMetadata?.thumbnailUrl,
+                    isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                    textBounds = fullscreenControlsBounds,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                PlayerBackground(
+                    playerBackground = playerBackground,
+                    mediaMetadata = mediaMetadata,
+                    gradientColors = gradientColors,
+                    galaxyColors = galaxyColors,
+                    disableBlur = disableBlur,
+                    playerCustomImageUri = playerCustomImageUri,
+                    playerCustomBlur = playerCustomBlur,
+                    playerCustomContrast = playerCustomContrast,
+                    playerCustomBrightness = playerCustomBrightness
+                )
+            }
         }
 
         val mainRange = state.expandedBound - state.collapsedBound
@@ -1205,13 +1243,37 @@ fun BottomSheetPlayer(
                                     alpha = expandProgressSafeAlpha
                                 },
                         ) {
-                            val screenWidth = LocalConfiguration.current.screenWidthDp
-                            val thumbnailSize = (screenWidth * 0.4).dp
-                            Thumbnail(
-                                sliderPositionProvider = { sliderPosition },
-                                modifier = Modifier.size(thumbnailSize),
-                                isPlayerExpanded = state.isExpanded,
-                            )
+                            if (isFullscreenThumbnail) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                        .pointerInput(fullscreenSwipeEnabled, canSkipPrevious, canSkipNext) {
+                                            if (!fullscreenSwipeEnabled) return@pointerInput
+                                            var totalDrag = 0f
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { totalDrag = 0f },
+                                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                                                onDragEnd = {
+                                                    val threshold = 110f
+                                                    if (totalDrag < -threshold && canSkipNext) {
+                                                        playerConnection.seekToNext()
+                                                    } else if (totalDrag > threshold && canSkipPrevious) {
+                                                        playerConnection.seekToPrevious()
+                                                    }
+                                                },
+                                            )
+                                        },
+                                )
+                            } else {
+                                val screenWidth = LocalConfiguration.current.screenWidthDp
+                                val thumbnailSize = (screenWidth * 0.4).dp
+                                Thumbnail(
+                                    sliderPositionProvider = { sliderPosition },
+                                    modifier = Modifier.size(thumbnailSize),
+                                    isPlayerExpanded = state.isExpanded,
+                                )
+                            }
                         }
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1363,6 +1425,7 @@ fun BottomSheetPlayer(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .weight(1f)
                                 .graphicsLayer {
                                     val scale = 0.75f + (0.25f * expandProgressRaw)
@@ -1372,18 +1435,48 @@ fun BottomSheetPlayer(
                                     alpha = expandProgressSafeAlpha
                                 },
                         ) {
-                            Thumbnail(
-                                sliderPositionProvider = { sliderPosition },
-                                modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                isPlayerExpanded = state.isExpanded,
-                            )
+                            if (isFullscreenThumbnail) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                        .pointerInput(fullscreenSwipeEnabled, canSkipPrevious, canSkipNext) {
+                                            if (!fullscreenSwipeEnabled) return@pointerInput
+                                            var totalDrag = 0f
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { totalDrag = 0f },
+                                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                                                onDragEnd = {
+                                                    val threshold = 110f
+                                                    if (totalDrag < -threshold && canSkipNext) {
+                                                        playerConnection.seekToNext()
+                                                    } else if (totalDrag > threshold && canSkipPrevious) {
+                                                        playerConnection.seekToPrevious()
+                                                    }
+                                                },
+                                            )
+                                        },
+                                )
+                            } else {
+                                Thumbnail(
+                                    sliderPositionProvider = { sliderPosition },
+                                    modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                    isPlayerExpanded = state.isExpanded,
+                                )
+                            }
                         }
 
                         Column(
-                            modifier = Modifier.graphicsLayer {
-                                translationY = (1f - expandProgressRaw) * 80.dp.toPx()
-                                alpha = expandProgressSafeAlpha
-                            }
+                            modifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    if (isFullscreenThumbnail) {
+                                        fullscreenControlsBounds = coords.boundsInParent()
+                                    }
+                                }
+                                .graphicsLayer {
+                                    translationY = (1f - expandProgressRaw) * 80.dp.toPx()
+                                    alpha = expandProgressSafeAlpha
+                                }
                         ) {
                             enrichedMetadata?.let { controlsContent(it) }
                         }

@@ -1,5 +1,9 @@
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.constants.PlayerThumbnailStyleKey
+
+import com.j.m3play.constants.PlayerThumbnailStyle
+
 import com.j.m3play.constants.SelectedAppIconKey
 import com.j.m3play.constants.SyncThemeWithAppIconKey
 import com.j.m3play.ui.component.AppIconOption
@@ -106,6 +110,7 @@ fun AppearanceSettings(
     val (miniPlayerStyle, onMiniPlayerStyleChange) = rememberEnumPreference(MiniPlayerStyleKey, MiniPlayerStyle.MODERN)
     val (useNewLibraryDesign, onUseNewLibraryDesignChange) = rememberPreference(com.j.m3play.constants.UseNewLibraryDesignKey, false)
     val (hidePlayerThumbnail, onHidePlayerThumbnailChange) = rememberPreference(HidePlayerThumbnailKey, false)
+    val (playerThumbnailStyle, onPlayerThumbnailStyleChange) = rememberEnumPreference(PlayerThumbnailStyleKey, PlayerThumbnailStyle.COMPACT)
     val (archiveTuneCanvasEnabled, onM3PlayCanvasEnabledChange) = rememberPreference(M3PlayCanvasKey, false)
     val (thumbnailCornerRadius, onThumbnailCornerRadiusChange) = rememberPreference(ThumbnailCornerRadiusKey, 16f)
     val (cropThumbnailToSquare, onCropThumbnailToSquareChange) = rememberPreference(CropThumbnailToSquareKey, false)
@@ -159,6 +164,7 @@ fun AppearanceSettings(
     var showPlayerDesignDialog by rememberSaveable { mutableStateOf(false) }
     var showMiniPlayerStyleDialog by rememberSaveable { mutableStateOf(false) }
     var showPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
+    var showPlayerThumbnailStyleDialog by rememberSaveable { mutableStateOf(false) }
     var showMiniPlayerBackgroundDialog by rememberSaveable { mutableStateOf(false) }
     var showPlayerButtonsDialog by rememberSaveable { mutableStateOf(false) }
     var showSliderOptionDialog by rememberSaveable { mutableStateOf(false) }
@@ -253,6 +259,28 @@ fun AppearanceSettings(
             current = miniPlayerStyle,
             values = MiniPlayerStyle.values().toList(),
             valueText = { it.name }
+        )
+    }
+
+    if (showPlayerThumbnailStyleDialog) {
+        EnumDialog(
+            onDismiss = { showPlayerThumbnailStyleDialog = false },
+            onSelect = { onPlayerThumbnailStyleChange(it); showPlayerThumbnailStyleDialog = false },
+            title = "Thumbnail",
+            current = playerThumbnailStyle,
+            values = PlayerThumbnailStyle.entries,
+            valueText = { style ->
+                when (style) {
+                    PlayerThumbnailStyle.COMPACT -> "Compact rounded"
+                    PlayerThumbnailStyle.FULLSCREEN -> "Full screen"
+                }
+            },
+            valueDescription = { style ->
+                when (style) {
+                    PlayerThumbnailStyle.COMPACT -> "Rounded artwork card above playback controls"
+                    PlayerThumbnailStyle.FULLSCREEN -> "Edge-to-edge full-screen artwork with smooth blur bleed behind controls"
+                }
+            },
         )
     }
 
@@ -543,6 +571,20 @@ fun AppearanceSettings(
                             title = { Text(stringResource(R.string.mini_player_background_style)) },
                             description = { Text(playerBackgroundStyleLabel(miniPlayerBackground)) },
                             onClick = { showMiniPlayerBackgroundDialog = true }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.image),
+                            title = { Text("Thumbnail") },
+                            description = {
+                                Text(
+                                    when (playerThumbnailStyle) {
+                                        PlayerThumbnailStyle.COMPACT -> "Compact rounded"
+                                        PlayerThumbnailStyle.FULLSCREEN -> "Full screen"
+                                    }
+                                )
+                            },
+                            showChevron = true,
+                            onClick = { showPlayerThumbnailStyleDialog = true }
                         ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.hide_image),
