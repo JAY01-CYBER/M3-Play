@@ -8,6 +8,10 @@
 
 package com.j.m3play.utils
 
+import kotlinx.serialization.json.contentOrNull
+
+import kotlinx.serialization.json.JsonElement
+
 import android.util.Log
 
 import javax.crypto.spec.SecretKeySpec
@@ -183,7 +187,7 @@ object MetrolistArtworkService {
             resolved = when (source) {
                 ArtworkSource.YOUTUBE_VIDEO -> {
                     if (config.canvasEnabled) {
-                        fetchYouTubeVideoCanvas(mediaId, config.youtubeCanvasQuality)
+                        fetchYouTubeVideoCanvas(mediaId, cleanTitle, cleanArtist, artistName, config.youtubeCanvasQuality)
                     } else {
                         null
                     }
@@ -836,20 +840,49 @@ object MetrolistArtworkService {
         }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
     }
 
+    // ── Metrolist-style YouTube Music Video Canvas (Counterpart + OMV Search, skips ATV static covers) ──
+    private const val YT_MUSIC_NEXT_URL = "https://music.youtube.com/youtubei/v1/next?prettyPrint=false"
+    private const val YT_MUSIC_SEARCH_URL = "https://music.youtube.com/youtubei/v1/search?prettyPrint=false"
+    private const val YT_MUSIC_VIDEO_FILTER_PARAMS = "EgWKAQIQAWoKEAkQChAFEAMQBA=="
+
     private suspend fun fetchYouTubeVideoCanvas(
         videoId: String,
+        title: String,
+        artist: String,
+        rawArtist: String,
         quality: YouTubeCanvasQuality,
     ): CanvasArtwork? {
         if (videoId.isBlank()) return null
-        val response = runCatching {
-            YouTube.player(videoId = videoId, client = YouTubeClient.MOBILE).getOrNull()
-        }.getOrNull()
-            ?: runCatching {
-                YTPlayerUtils.playerResponseForMetadata(videoId).getOrNull()
-            }.getOrNull()
-            ?: return null
 
-        val formats = response.streamingData?.adaptiveFormats.orEmpty()
+        val initialResponse = fetchYouTubePlayerForVideoCanvas(videoId)
+        val initialType = initialResponse?.videoDetails?.musicVideoType
+
+        // ATV = YouTube Music Audio Track (static album cover image). Never use ATV as a video canvas.
+        val isInitialRealVideo = initialType != null &&
+            !initialType.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true) &&
+            !initialType.contains("PODCAST", ignoreCase = true)
+
+        val targetResponse = if (isInitialRealVideo && initialResponse != null) {
+            initialResponse
+        } else {
+            val resolvedVideoId =
+                findYouTubeMusicVideoCounterpart(videoId)
+                    ?: searchOfficialYouTubeMusicVideo(
+                        sourceVideoId = videoId,
+                        title = title,
+                        artist = artist,
+                        rawArtist = rawArtist,
+                    )
+                    ?: return null
+            val candidateResponse = fetchYouTubePlayerForVideoCanvas(resolvedVideoId) ?: return null
+            val candidateType = candidateResponse.videoDetails?.musicVideoType
+            if (candidateType != null && candidateType.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true)) {
+                return null
+            }
+            candidateResponse
+        }
+
+        val formats = targetResponse.streamingData?.adaptiveFormats.orEmpty()
             .filter { format ->
                 !format.isAudio &&
                     !format.url.isNullOrBlank() &&
@@ -877,11 +910,241 @@ object MetrolistArtworkService {
 
         val streamUrl = chosen.url?.takeIf { it.isNotBlank() } ?: return null
         return CanvasArtwork(
-            name = response.videoDetails?.title,
-            artist = response.videoDetails?.author,
+            name = targetResponse.videoDetails?.title ?: title.takeIf { it.isNotBlank() },
+            artist = targetResponse.videoDetails?.author ?: artist.takeIf { it.isNotBlank() },
             animated = streamUrl,
             videoUrl = streamUrl,
         )
+    }
+
+    private suspend fun fetchYouTubePlayerForVideoCanvas(
+        videoId: String,
+    ): com.j.m3play.innertube.models.response.PlayerResponse? {
+        val clients = listOf(
+            YouTubeClient.MOBILE,
+            YouTubeClient.ANDROID_VR_NO_AUTH,
+            YouTubeClient.IOS,
+        )
+        for (client in clients) {
+            val resp = runCatching {
+                YouTube.player(videoId = videoId, client = client).getOrNull()
+            }.getOrNull() ?: continue
+            val hasDirectVideo = resp.streamingData?.adaptiveFormats.orEmpty().any { f ->
+                !f.isAudio && !f.url.isNullOrBlank() && f.mimeType.startsWith("video/", ignoreCase = true)
+            }
+            if (hasDirectVideo) return resp
+        }
+        return null
+    }
+
+    private suspend fun findYouTubeMusicVideoCounterpart(sourceVideoId: String): String? {
+        val payload = buildJsonObject {
+            put(
+                "context",
+                buildJsonObject {
+                    put(
+                        "client",
+                        buildJsonObject {
+                            put("clientName", YouTubeClient.WEB_REMIX.clientName)
+                            put("clientVersion", YouTubeClient.WEB_REMIX.clientVersion)
+                            put("hl", "en")
+                            put("gl", "US")
+                        },
+                    )
+                },
+            )
+            put("videoId", sourceVideoId)
+            put("playlistId", "RDAMVM$sourceVideoId")
+            put("isAudioOnly", true)
+            put("enablePersistentPlaylistPanel", true)
+        }
+
+        val headers = buildMap {
+            put("Accept", "application/json")
+            put("Origin", YouTubeClient.ORIGIN_YOUTUBE_MUSIC)
+            put("Referer", YouTubeClient.REFERER_YOUTUBE_MUSIC)
+            YouTube.visitorData?.takeIf { it.isNotBlank() }?.let { put("X-Goog-Visitor-Id", it) }
+            YouTube.cookie?.takeIf { it.isNotBlank() }?.let { put("Cookie", it) }
+        }
+
+        val body = httpPostJson(
+            url = YT_MUSIC_NEXT_URL,
+            jsonBody = payload.toString(),
+            headers = headers,
+            userAgent = YouTubeClient.WEB_REMIX.userAgent,
+        ) ?: return null
+
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
+        return extractCounterpartVideoId(root, sourceVideoId)
+    }
+
+    private fun extractCounterpartVideoId(root: JsonElement, sourceVideoId: String): String? {
+        fun panelVideoId(holder: JsonObject?): String? =
+            (holder?.get("playlistPanelVideoRenderer") as? JsonObject)
+                ?.get("videoId")?.let { it as? JsonPrimitive }
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+
+        fun walk(el: JsonElement): String? {
+            when (el) {
+                is JsonObject -> {
+                    val wrapper = el["playlistPanelVideoWrapperRenderer"] as? JsonObject
+                    if (wrapper != null) {
+                        val primaryId = panelVideoId(wrapper["primaryRenderer"] as? JsonObject)
+                        val counterparts = wrapper["counterpart"] as? JsonArray
+                        if (primaryId != null && counterparts != null) {
+                            for (entry in counterparts) {
+                                val cp = entry as? JsonObject ?: continue
+                                val cpId = panelVideoId(cp["counterpartRenderer"] as? JsonObject) ?: continue
+                                if (primaryId == sourceVideoId && cpId != sourceVideoId) return cpId
+                                if (cpId == sourceVideoId && primaryId != sourceVideoId) return primaryId
+                            }
+                        }
+                    }
+                    for (v in el.values) {
+                        walk(v)?.let { return it }
+                    }
+                }
+                is JsonArray -> {
+                    for (item in el) {
+                        walk(item)?.let { return it }
+                    }
+                }
+                else -> Unit
+            }
+            return null
+        }
+        return walk(root)
+    }
+
+    private suspend fun searchOfficialYouTubeMusicVideo(
+        sourceVideoId: String,
+        title: String,
+        artist: String,
+        rawArtist: String,
+    ): String? {
+        if (title.isBlank() || artist.isBlank()) return null
+
+        val payload = buildJsonObject {
+            put(
+                "context",
+                buildJsonObject {
+                    put(
+                        "client",
+                        buildJsonObject {
+                            put("clientName", YouTubeClient.WEB_REMIX.clientName)
+                            put("clientVersion", YouTubeClient.WEB_REMIX.clientVersion)
+                            put("hl", "en")
+                            put("gl", "US")
+                        },
+                    )
+                },
+            )
+            put("query", "$title $artist")
+            put("params", YT_MUSIC_VIDEO_FILTER_PARAMS)
+        }
+
+        val headers = buildMap {
+            put("Accept", "application/json")
+            put("Origin", YouTubeClient.ORIGIN_YOUTUBE_MUSIC)
+            put("Referer", YouTubeClient.REFERER_YOUTUBE_MUSIC)
+            YouTube.visitorData?.takeIf { it.isNotBlank() }?.let { put("X-Goog-Visitor-Id", it) }
+        }
+
+        val body = httpPostJson(
+            url = YT_MUSIC_SEARCH_URL,
+            jsonBody = payload.toString(),
+            headers = headers,
+            userAgent = YouTubeClient.WEB_REMIX.userAgent,
+        ) ?: return null
+
+        val root = runCatching { json.parseToJsonElement(body) }.getOrNull() ?: return null
+        val candidates = ArrayList<Triple<String, String, String>>()
+
+        fun runsText(obj: JsonObject?): String =
+            (obj?.get("runs") as? JsonArray)
+                .orEmpty()
+                .mapNotNull { (it as? JsonObject)?.get("text")?.let { t -> (t as? JsonPrimitive)?.contentOrNull } }
+                .joinToString("")
+                .trim()
+
+        fun collect(el: JsonElement) {
+            when (el) {
+                is JsonObject -> {
+                    val renderer = el["musicResponsiveListItemRenderer"] as? JsonObject
+                    if (renderer != null) {
+                        val vid = (renderer["playlistItemData"] as? JsonObject)
+                            ?.get("videoId")?.let { it as? JsonPrimitive }?.contentOrNull
+                            ?: (renderer["overlay"] as? JsonObject)
+                                ?.get("musicItemThumbnailOverlayRenderer")?.let { it as? JsonObject }
+                                ?.get("content")?.let { it as? JsonObject }
+                                ?.get("musicPlayButtonRenderer")?.let { it as? JsonObject }
+                                ?.get("playNavigationEndpoint")?.let { it as? JsonObject }
+                                ?.get("watchEndpoint")?.let { it as? JsonObject }
+                                ?.get("videoId")?.let { it as? JsonPrimitive }?.contentOrNull
+                        if (!vid.isNullOrBlank() && vid != sourceVideoId) {
+                            val cols = renderer["flexColumns"] as? JsonArray
+                            val col0 = (cols?.getOrNull(0) as? JsonObject)
+                                ?.get("musicResponsiveListItemFlexColumnRenderer")?.let { it as? JsonObject }
+                                ?.get("text") as? JsonObject
+                            val col1 = (cols?.getOrNull(1) as? JsonObject)
+                                ?.get("musicResponsiveListItemFlexColumnRenderer")?.let { it as? JsonObject }
+                                ?.get("text") as? JsonObject
+                            val foundTitle = runsText(col0)
+                            val foundSub = runsText(col1)
+                            if (foundTitle.isNotBlank()) {
+                                candidates.add(Triple(vid, foundTitle, foundSub))
+                            }
+                        }
+                    }
+                    el.values.forEach(::collect)
+                }
+                is JsonArray -> el.forEach(::collect)
+                else -> Unit
+            }
+        }
+        collect(root)
+
+        val blockedNoise = Regex(
+            """\b(?:lyric(?:s)?|audio\s*only|karaoke|instrumental|slowed|reverb|sped\s*up|nightcore|reaction|tutorial|piano\s*cover|guitar\s*cover|8d\s*audio)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        val reqHasNoise = blockedNoise.containsMatchIn(title)
+
+        fun normWords(s: String): Set<String> =
+            Normalizer.normalize(s, Normalizer.Form.NFKD)
+                .replace(Regex("\\p{M}+"), "")
+                .lowercase(Locale.ROOT)
+                .split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.isNotBlank() && it !in setOf("official", "music", "video", "mv", "hd", "4k", "feat", "ft", "vevo", "topic") }
+                .toSet()
+
+        val reqTitleWords = normWords(stripSpotifyTitleNoise(title)).ifEmpty { normWords(title) }
+        val reqArtistWords = normWords(artist).ifEmpty { normWords(rawArtist) }
+        if (reqTitleWords.isEmpty() || reqArtistWords.isEmpty()) return null
+
+        var bestId: String? = null
+        var bestScore = 0.0
+
+        for ((vid, foundTitle, foundSub) in candidates.take(8)) {
+            if (!reqHasNoise && blockedNoise.containsMatchIn(foundTitle)) continue
+
+            val fTitleWords = normWords(stripSpotifyTitleNoise(foundTitle)).ifEmpty { normWords(foundTitle) }
+            val fCombinedArtist = normWords("$foundSub $foundTitle")
+            val titleOverlap = reqTitleWords.intersect(fTitleWords).size.toDouble() / reqTitleWords.size
+            val artistOverlap = reqArtistWords.intersect(fCombinedArtist).size.toDouble() / reqArtistWords.size
+            if (titleOverlap < 0.7 || artistOverlap < 0.65) continue
+
+            var score = titleOverlap * 2.0 + artistOverlap * 1.5
+            if (Regex("""\bofficial\s*(?:music\s*)?video\b""", RegexOption.IGNORE_CASE).containsMatchIn(foundTitle)) {
+                score += 0.6
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestId = vid
+            }
+        }
+        return bestId
     }
 
     private suspend fun fetchAppleMusicAnimatedCover(

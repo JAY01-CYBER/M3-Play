@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import kotlin.random.Random
+
 import android.util.Log
 
 import com.j.m3play.utils.MetrolistArtworkService
@@ -944,6 +946,7 @@ internal fun CanvasArtworkPlayer(
     val initial = primary ?: fallback ?: return
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
+    var youtubeCanvasClips by remember(currentUrl) { mutableStateOf<List<Pair<Long, Long>>>(emptyList()) }
     LaunchedEffect(initial, isVideoReady) { onVideoReadyChanged(isVideoReady) }
 
     val okHttpClient = remember {
@@ -954,7 +957,13 @@ internal fun CanvasArtworkPlayer(
                 val host = request.url.host
                 val isYouTubeMediaHost = host.endsWith("googlevideo.com") || host.endsWith("googleusercontent.com") || host.endsWith("youtube.com") || host.endsWith("ytimg.com")
                 if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-                val userAgent = YouTubeClient.MOBILE.userAgent
+                val clientParam = request.url.queryParameter("c")?.uppercase()
+                val userAgent = when (clientParam) {
+                    "ANDROID_VR" -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
+                    "IOS" -> YouTubeClient.IOS.userAgent
+                    "WEB_REMIX", "WEB" -> YouTubeClient.WEB_REMIX.userAgent
+                    else -> YouTubeClient.MOBILE.userAgent
+                }
                 chain.proceed(request.newBuilder().header("User-Agent", userAgent).build())
             }
             .build()
@@ -984,8 +993,25 @@ internal fun CanvasArtworkPlayer(
             }
             override fun onRenderedFirstFrame() { isVideoReady = true }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY && exoPlayer.videoSize.width > 0) {
-                    isVideoReady = true
+                if (playbackState == Player.STATE_READY) {
+                    if (exoPlayer.videoSize.width > 0) {
+                        isVideoReady = true
+                    }
+                    val isYouTubeVideo = currentUrl.contains("googlevideo.com", ignoreCase = true)
+                    val durationMs = exoPlayer.duration
+                    if (isYouTubeVideo && youtubeCanvasClips.isEmpty() && durationMs > 20_000L) {
+                        val clipLen = 3_000L
+                        val minStart = (durationMs * 0.10).toLong().coerceAtLeast(0L)
+                        val maxStart = (durationMs * 0.88 - clipLen).toLong().coerceAtLeast(minStart)
+                        val span = (maxStart - minStart).coerceAtLeast(1L)
+                        val quarter = (span / 4L).coerceAtLeast(1L)
+                        youtubeCanvasClips = List(4) { idx ->
+                            val qStart = minStart + idx * quarter
+                            val qEnd = (qStart + quarter - 1L).coerceAtMost(maxStart)
+                            val start = if (qEnd > qStart) Random.nextLong(qStart, qEnd + 1L) else qStart
+                            start to (start + clipLen)
+                        }
+                    }
                 }
             }
         }
@@ -1004,6 +1030,22 @@ internal fun CanvasArtworkPlayer(
         exoPlayer.setMediaItem(mediaItem)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = isPlaying
+    }
+
+    LaunchedEffect(currentUrl, exoPlayer, youtubeCanvasClips, isPlaying) {
+        if (youtubeCanvasClips.isEmpty()) return@LaunchedEffect
+        var clipIndex = 0
+        exoPlayer.seekTo(youtubeCanvasClips[clipIndex].first)
+        while (true) {
+            delay(100L)
+            if (!isPlaying) continue
+            val pos = exoPlayer.currentPosition
+            val ended = exoPlayer.playbackState == Player.STATE_ENDED
+            if (ended || (exoPlayer.isPlaying && pos >= youtubeCanvasClips[clipIndex].second)) {
+                clipIndex = (clipIndex + 1) % youtubeCanvasClips.size
+                exoPlayer.seekTo(youtubeCanvasClips[clipIndex].first)
+            }
+        }
     }
 
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
