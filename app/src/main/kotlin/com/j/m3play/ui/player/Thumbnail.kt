@@ -877,6 +877,7 @@ internal fun CanvasArtworkPlayer(
     fallbackUrl: String?,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    onVideoReadyChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val primary = primaryUrl?.takeIf { it.isNotBlank() }
@@ -884,6 +885,7 @@ internal fun CanvasArtworkPlayer(
     val initial = primary ?: fallback ?: return
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
+    LaunchedEffect(initial, isVideoReady) { onVideoReadyChanged(isVideoReady) }
 
     val okHttpClient = remember {
         OkHttpClient.Builder()
@@ -921,6 +923,11 @@ internal fun CanvasArtworkPlayer(
                 if (!next.isNullOrBlank()) { currentUrl = next; isVideoReady = false }
             }
             override fun onRenderedFirstFrame() { isVideoReady = true }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && exoPlayer.videoSize.width > 0) {
+                    isVideoReady = true
+                }
+            }
         }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
@@ -972,7 +979,7 @@ internal fun CanvasArtworkPlayer(
                     exoPlayer.setVideoTextureView(tv)
                 }
             },
-            modifier = modifier.alpha(alpha).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+            modifier = modifier.alpha(alpha),
         )
     }
 }

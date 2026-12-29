@@ -7,6 +7,10 @@
 
 package com.j.m3play.ui.player
 
+import androidx.core.view.WindowInsetsCompat
+
+import androidx.compose.ui.platform.LocalView
+
 import androidx.compose.ui.unit.Constraints
 
 import androidx.compose.ui.layout.layout
@@ -239,9 +243,29 @@ fun FullscreenArtworkBackground(
     albumName: String? = null,
     isPlaying: Boolean = false,
     actionsAtBottom: Boolean = true,
+    immersivePlayer: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val statusBarFadeHeight = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + if (actionsAtBottom) 0.dp else 56.dp
+    val view = LocalView.current
+    val density = LocalDensity.current
+
+    // Read static status-bar height once so toggling immersive mode or collapsing the sheet
+    // never animates topInset and never re-triggers CPU blur passes mid-animation.
+    val staticStatusBarPx = remember(view) {
+        val fromInsets = view.rootWindowInsets?.let {
+            WindowInsetsCompat.toWindowInsetsCompat(it, view)
+                .getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())
+                .top
+        } ?: 0
+        if (fromInsets > 0) {
+            fromInsets
+        } else {
+            val resId = view.resources.getIdentifier("status_bar_height", "dimen", "android")
+            if (resId > 0) view.resources.getDimensionPixelSize(resId) else 0
+        }
+    }
+    val topBarExtraPx = with(density) { (if (actionsAtBottom) 0.dp else 56.dp).roundToPx() }
+    val topInset = (if (immersivePlayer) 0 else staticStatusBarPx) + topBarExtraPx
 
     var canvasArtwork by remember(mediaId, canvasEnabled) {
         mutableStateOf(
@@ -291,9 +315,8 @@ fun FullscreenArtworkBackground(
             .background(Color.Black)
             .clipToBounds(),
     ) {
-        val density = LocalDensity.current
         val viewport = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
-        val topInset = with(density) { statusBarFadeHeight.roundToPx() }
+        val activeArtwork = rememberFullscreenArtworkBitmap(thumbnailUrl.orEmpty())
 
         AnimatedContent(
             targetState = thumbnailUrl.orEmpty(),
@@ -302,7 +325,11 @@ fun FullscreenArtworkBackground(
             },
             label = "fullscreenArtworkCrossfade",
         ) { currentUrl ->
-            val artworkBitmap = rememberFullscreenArtworkBitmap(currentUrl)
+            val artworkBitmap = if (currentUrl == thumbnailUrl.orEmpty()) {
+                activeArtwork
+            } else {
+                rememberFullscreenArtworkBitmap(currentUrl)
+            }
             if (artworkBitmap == null) {
                 Box(Modifier.fillMaxSize().background(Color.Black))
             } else if (isLandscape) {
@@ -349,62 +376,87 @@ fun FullscreenArtworkBackground(
                         ),
                 )
             } else if (viewport.width > 0 && viewport.height > 0) {
-                val coverArtwork = rememberFullscreenArtworkBitmap(thumbnailUrl.orEmpty())
-                val cover = fullscreenCoverRect(
-                    viewport = viewport,
-                    topInset = topInset,
-                    artWidth = coverArtwork?.width ?: 1,
-                    artHeight = coverArtwork?.height ?: 1,
-                )
-                val boxHeight = cover.height.coerceAtLeast(1f)
-                val visibleHeight = (minOf(cover.top + boxHeight, fullscreenTextTop(textBounds, viewport.height.toFloat())) - cover.top)
-                    .coerceIn(1f, boxHeight)
-                val topFade = minOf(viewport.height * VIDEO_TOP_FADE_FRACTION, visibleHeight / 2f)
-                val bottomFadeStart = (visibleHeight - viewport.height * VIDEO_BOTTOM_FADE_FRACTION).coerceAtLeast(topFade)
-                val videoMask = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color.Transparent,
-                        (topFade / boxHeight).coerceIn(0f, 1f) to Color.Black,
-                        (bottomFadeStart / boxHeight).coerceIn(0f, 1f) to Color.Black,
-                        (visibleHeight / boxHeight).coerceIn(0f, 1f) to Color.Transparent,
-                        1f to Color.Transparent,
-                    ),
-                    startY = 0f,
-                    endY = boxHeight,
-                )
-                val videoModifier = Modifier
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(
-                            Constraints.fixed(
-                                cover.width.roundToInt().coerceAtLeast(1),
-                                boxHeight.roundToInt().coerceAtLeast(1),
-                            )
-                        )
-                        layout(constraints.maxWidth, constraints.maxHeight) {
-                            placeable.place(cover.left.roundToInt(), cover.top.roundToInt())
-                        }
+                var canvasTone by remember(thumbnailUrl) { mutableStateOf(Color(0xFF141414)) }
+                LaunchedEffect(thumbnailUrl, activeArtwork) {
+                    val bmp = activeArtwork ?: return@LaunchedEffect
+                    val extracted = withContext(Dispatchers.Default) {
+                        val pixels = bmp.downscaled(32, 32)
+                        Color(bleedTone(pixels))
                     }
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(brush = videoMask, blendMode = BlendMode.DstIn)
-                    }
+                    canvasTone = extracted
+                }
 
-                CanvasArtworkPlayer(
-                    primaryUrl = activeCanvas.animated,
-                    fallbackUrl = activeCanvas.videoUrl,
-                    isPlaying = isPlaying,
-                    modifier = videoModifier,
+                var isCanvasVideoReady by remember(activeCanvas.animated, activeCanvas.videoUrl) {
+                    mutableStateOf(false)
+                }
+                val overlayAlpha by animateFloatAsState(
+                    targetValue = if (isCanvasVideoReady) 1f else 0f,
+                    animationSpec = tween(300),
+                    label = "canvasOverlayAlpha",
                 )
 
+                val textTop = fullscreenTextTop(textBounds, viewport.height.toFloat())
+                // Start Canvas at y = 0 (no top horizontal seam when immersive is OFF) and
+                // size it to just below textTop so it never over-zooms to 100% height.
+                val canvasHeightPx = (textTop + viewport.height * 0.12f)
+                    .coerceIn(viewport.height * 0.58f, viewport.height.toFloat())
+                    .roundToInt()
+                val canvasHeightDp = with(density) { canvasHeightPx.toDp() }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(canvasHeightDp)
+                        .align(Alignment.TopCenter)
+                        .clipToBounds(),
+                ) {
+                    CanvasArtworkPlayer(
+                        primaryUrl = activeCanvas.animated,
+                        fallbackUrl = activeCanvas.videoUrl,
+                        isPlaying = isPlaying,
+                        onVideoReadyChanged = { isCanvasVideoReady = it },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // Seamless album-tone scrim over Canvas: reaches 100% solid BEFORE canvasHeightPx
+                // so a sharp horizontal bottom line can never appear regardless of GPU/TextureView state.
                 Canvas(Modifier.fillMaxSize()) {
-                    val topScrim = topInset * SCRIM_TOP_REACH
-                    if (topScrim > 0f) {
+                    if (overlayAlpha <= 0.001f) return@Canvas
+                    val scrimBase = lerp(canvasTone, Color.Black, SCRIM_DARKEN)
+                    val bottomDeep = lerp(scrimBase, Color.Black, 0.30f)
+
+                    val topReach = (max(topInset, staticStatusBarPx) * SCRIM_TOP_REACH)
+                        .coerceAtLeast(size.height * 0.08f)
+                    drawRect(
+                        brush = easedScrim(scrimBase, 0f, topReach, SCRIM_TOP_ALPHA, 0f),
+                        topLeft = Offset.Zero,
+                        size = Size(size.width, topReach),
+                        alpha = overlayAlpha,
+                    )
+
+                    val fadeStart = (textTop - size.height * 0.24f).coerceAtLeast(0f)
+                    val solidStart = (canvasHeightPx.toFloat() - size.height * 0.03f)
+                        .coerceAtLeast(fadeStart + 1f)
+                        .coerceAtMost(size.height)
+
+                    drawRect(
+                        brush = easedScrim(scrimBase, fadeStart, solidStart, 0f, 1f),
+                        topLeft = Offset(0f, fadeStart),
+                        size = Size(size.width, (solidStart - fadeStart).coerceAtLeast(0f)),
+                        alpha = overlayAlpha,
+                    )
+                    if (solidStart < size.height) {
                         drawRect(
-                            easedScrim(Color.Black, 0f, topScrim, SCRIM_TOP_ALPHA, 0f),
-                            size = Size(size.width, topScrim),
+                            brush = Brush.verticalGradient(
+                                0f to scrimBase,
+                                1f to bottomDeep,
+                                startY = solidStart,
+                                endY = size.height,
+                            ),
+                            topLeft = Offset(0f, solidStart),
+                            size = Size(size.width, size.height - solidStart),
+                            alpha = overlayAlpha,
                         )
                     }
                 }

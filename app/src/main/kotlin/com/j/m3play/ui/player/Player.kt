@@ -442,24 +442,38 @@ fun BottomSheetPlayer(
     val view = androidx.compose.ui.platform.LocalView.current
     val window = (context as? android.app.Activity)?.window
 
-    val shouldHideSystemBars = isFullScreen || (immersivePlayer && state.isExpanded)
-    LaunchedEffect(shouldHideSystemBars) {
+    val immersiveActive = immersivePlayer && !state.isCollapsed && !state.isDismissed
+    LaunchedEffect(isFullScreen, immersiveActive) {
         window?.let { win ->
             val insetsController = androidx.core.view.WindowCompat.getInsetsController(win, view)
-            if (shouldHideSystemBars) {
-                insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                insetsController.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            } else {
-                insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            insetsController.systemBarsBehavior =
+                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            when {
+                isFullScreen -> {
+                    insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+                immersiveActive -> {
+                    insetsController.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+                    insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+                }
+                else -> {
+                    insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
             }
         }
     }
 
     LaunchedEffect(state.isCollapsed, state.isDismissed) {
         if ((state.isCollapsed || state.isDismissed) && isFullScreen) {
-            isFullScreen = false 
+            isFullScreen = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
             window?.let { win ->
-                androidx.core.view.WindowCompat.getInsetsController(win, view).show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                androidx.core.view.WindowCompat.getInsetsController(win, view)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }
         }
     }
@@ -1089,6 +1103,7 @@ fun BottomSheetPlayer(
                     albumName = (enrichedMetadata ?: mediaMetadata)?.album?.title,
                     isPlaying = isPlaying,
                     actionsAtBottom = playerActionsAtBottom,
+                    immersivePlayer = immersivePlayer,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -1486,8 +1501,12 @@ fun BottomSheetPlayer(
                         Column(
                             modifier = Modifier
                                 .onGloballyPositioned { coords ->
-                                    if (isFullscreenThumbnail) {
-                                        fullscreenControlsBounds = coords.boundsInParent()
+                                    if (isFullscreenThumbnail && state.isExpanded) {
+                                        val b = coords.boundsInParent()
+                                        val prev = fullscreenControlsBounds
+                                        if (prev == null || kotlin.math.abs(prev.top - b.top) > 2f) {
+                                            fullscreenControlsBounds = b
+                                        }
                                     }
                                 }
                                 .graphicsLayer {
