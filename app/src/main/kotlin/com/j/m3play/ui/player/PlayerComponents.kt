@@ -18,6 +18,12 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.ui.unit.Constraints
+
+import androidx.compose.ui.platform.LocalDensity
+
+import androidx.compose.ui.layout.Layout
+
 import com.j.m3play.constants.RoundedRectPlayButtonKey
 
 import com.j.m3play.constants.MonochromePlayerControlsKey
@@ -1048,9 +1054,10 @@ fun PlayerPlaybackControls(
             val useRoundedRect by rememberPreference(RoundedRectPlayButtonKey, false)
             val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
             val isDarkBackdrop = textBackgroundColor == Color.White
+            val haptics = LocalHapticFeedback.current
 
             val sideContainer = if (monochromeControls) {
-                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
             } else {
                 MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
             }
@@ -1070,54 +1077,101 @@ fun PlayerPlaybackControls(
                 MaterialTheme.colorScheme.onPrimary
             }
 
+            val prevInteraction = remember { MutableInteractionSource() }
             val playInteraction = remember { MutableInteractionSource() }
+            val nextInteraction = remember { MutableInteractionSource() }
+
+            val isPrevPressed by prevInteraction.collectIsPressedAsState()
             val isPlayPressed by playInteraction.collectIsPressedAsState()
-            val playCorner by animateDpAsState(
+            val isNextPressed by nextInteraction.collectIsPressedAsState()
+
+            val restingPlayWeight = 1.9f
+            val restingSideWeight = 0.6f
+
+            val playPauseWeight = animateFloatAsState(
                 targetValue = when {
-                    isPlayPressed -> 12.dp
-                    useRoundedRect -> 18.dp
-                    isPlaying -> 20.dp
-                    else -> 36.dp
+                    isPlayPressed -> 2.2f
+                    isPrevPressed || isNextPressed -> 1.3f
+                    else -> restingPlayWeight
                 },
-                animationSpec = tween(durationMillis = 160),
-                label = "modernPlayCorner",
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                label = "modernPlayPauseWeight",
+            )
+            val backButtonWeight = animateFloatAsState(
+                targetValue = when {
+                    isPrevPressed -> 0.9f
+                    isPlayPressed -> 0.4f
+                    isNextPressed -> 0.5f
+                    else -> restingSideWeight
+                },
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                label = "modernBackWeight",
+            )
+            val nextButtonWeight = animateFloatAsState(
+                targetValue = when {
+                    isNextPressed -> 0.9f
+                    isPlayPressed -> 0.4f
+                    isPrevPressed -> 0.5f
+                    else -> restingSideWeight
+                },
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                label = "modernNextWeight",
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            val buttonHeight = 76.dp
+            val sideShape = RoundedCornerShape(buttonHeight / 2)
+            val playCorner by animateDpAsState(
+                targetValue = when {
+                    isPlayPressed -> 10.dp
+                    useRoundedRect -> 16.dp
+                    isPlaying -> 20.dp
+                    else -> buttonHeight / 2
+                },
+                animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
+                label = "modernPlayCorner",
+            )
+            val playShape = RoundedCornerShape(playCorner)
+            val gap = 8.dp
+            val density = LocalDensity.current
+
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = PlayerHorizontalPadding),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(sideContainer)
-                        .alpha(if (canSkipPrevious) 1f else 0.45f)
-                        .clickable(enabled = canSkipPrevious, onClick = playerConnection::seekToPrevious),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.skip_previous),
-                        contentDescription = null,
-                        tint = sideContent,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                val gapPx = with(density) { gap.roundToPx() }
+                val availablePx = (constraints.maxWidth - gapPx * 2).coerceAtLeast(0)
+                val restingSidePx = (availablePx * restingSideWeight / (restingPlayWeight + 2f * restingSideWeight)).roundToInt()
+                val restingPlayWidthPx = (availablePx - 2 * restingSidePx).coerceAtLeast(1)
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(playCorner))
-                        .background(centerContainer)
-                        .clickable(
-                            interactionSource = playInteraction,
-                            indication = null,
+                Layout(
+                    content = {
+                        Surface(
                             onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playerConnection.seekToPrevious()
+                            },
+                            enabled = canSkipPrevious,
+                            shape = sideShape,
+                            color = sideContainer,
+                            contentColor = sideContent,
+                            interactionSource = prevInteraction,
+                            modifier = Modifier
+                                .height(buttonHeight)
+                                .alpha(if (canSkipPrevious) 1f else 0.45f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_previous),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (playbackState == STATE_ENDED) {
                                     playerConnection.player.seekTo(0, 0)
                                     playerConnection.player.playWhenReady = true
@@ -1125,49 +1179,117 @@ fun PlayerPlaybackControls(
                                     playerConnection.player.togglePlayPause()
                                 }
                             },
-                        ),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                when {
-                                    playbackState == STATE_ENDED -> R.drawable.replay
-                                    isPlaying -> R.drawable.pause
-                                    else -> R.drawable.play
+                            shape = playShape,
+                            color = centerContainer,
+                            contentColor = centerContent,
+                            interactionSource = playInteraction,
+                            modifier = Modifier.height(buttonHeight),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .layout { measurable, bounds ->
+                                        val child = measurable.measure(
+                                            Constraints(maxWidth = restingPlayWidthPx, maxHeight = bounds.maxHeight)
+                                        )
+                                        val width = minOf(child.width, bounds.maxWidth)
+                                        layout(width, child.height) {
+                                            val scale = if (child.width > width && child.width > 0) width.toFloat() / child.width else 1f
+                                            child.placeRelativeWithLayer((width - child.width) / 2, 0) {
+                                                scaleX = scale
+                                                scaleY = scale
+                                            }
+                                        }
+                                    },
+                            ) {
+                                AnimatedContent(
+                                    targetState = if (playbackState == STATE_ENDED) 2 else if (isPlaying) 1 else 0,
+                                    transitionSpec = {
+                                        fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                                    },
+                                    label = "modernPlayPauseLabel",
+                                ) { playState ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                when (playState) {
+                                                    2 -> R.drawable.replay
+                                                    1 -> R.drawable.pause
+                                                    else -> R.drawable.play
+                                                }
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                        Text(
+                                            text = when (playState) {
+                                                2 -> "Replay"
+                                                1 -> "Pause"
+                                                else -> "Play"
+                                            },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
-                            ),
-                            contentDescription = null,
-                            tint = centerContent,
-                            modifier = Modifier.size(26.dp),
-                        )
-                        Text(
-                            text = if (isPlaying) "Pause" else "Play",
-                            color = centerContent,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playerConnection.seekToNext()
+                            },
+                            enabled = canSkipNext,
+                            shape = sideShape,
+                            color = sideContainer,
+                            contentColor = sideContent,
+                            interactionSource = nextInteraction,
+                            modifier = Modifier
+                                .height(buttonHeight)
+                                .alpha(if (canSkipNext) 1f else 0.45f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_next),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                    },
+                ) { measurables, bounds ->
+                    val backWeight = backButtonWeight.value
+                    val playWeight = playPauseWeight.value
+                    val nextWeight = nextButtonWeight.value
+                    val total = backWeight + playWeight + nextWeight
+                    val spacing = minOf(gapPx, bounds.maxWidth / 2)
+                    val space = (bounds.maxWidth - 2 * spacing).coerceAtLeast(0)
+                    val back = (space * backWeight / total).roundToInt()
+                    val next = (space * nextWeight / total).roundToInt()
+                    val widths = intArrayOf(back, (space - back - next).coerceAtLeast(0), next)
+                    val placeables = measurables.mapIndexed { index, measurable ->
+                        measurable.measure(
+                            Constraints(
+                                minWidth = widths[index],
+                                maxWidth = widths[index],
+                                maxHeight = bounds.maxHeight,
+                            )
                         )
                     }
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(sideContainer)
-                        .alpha(if (canSkipNext) 1f else 0.45f)
-                        .clickable(enabled = canSkipNext, onClick = playerConnection::seekToNext),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.skip_next),
-                        contentDescription = null,
-                        tint = sideContent,
-                        modifier = Modifier.size(26.dp),
-                    )
+                    val height = placeables.maxOf { it.height }
+                    layout(space + spacing * 2, height) {
+                        var x = 0
+                        placeables.forEach { placeable ->
+                            placeable.placeRelative(x, (height - placeable.height) / 2)
+                            x += placeable.width + spacing
+                        }
+                    }
                 }
             }
         }

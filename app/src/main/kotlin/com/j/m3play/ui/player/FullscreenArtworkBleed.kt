@@ -7,6 +7,18 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.ui.unit.Constraints
+
+import androidx.compose.ui.layout.layout
+
+import androidx.compose.ui.graphics.graphicsLayer
+
+import androidx.compose.ui.graphics.CompositingStrategy
+
+import androidx.compose.ui.graphics.BlendMode
+
+import androidx.compose.ui.draw.drawWithContent
+
 import com.j.m3play.canvas.MonochromeApiCanvas
 
 import com.j.m3play.canvas.MonochromeAlbumCanvas
@@ -181,6 +193,20 @@ private class BleedLayout(
     val coverTop = topRows * displayScale
 }
 
+private const val VIDEO_TOP_FADE_FRACTION = 0.05f
+private const val VIDEO_BOTTOM_FADE_FRACTION = 0.14f
+
+private fun fullscreenCoverRect(
+    viewport: IntSize,
+    topInset: Int,
+    artWidth: Int,
+    artHeight: Int,
+): Rect {
+    val layout = BleedLayout(viewport, topInset, artWidth.coerceAtLeast(1), artHeight.coerceAtLeast(1))
+    val left = (viewport.width - layout.displayWidth) / 2f
+    return Rect(left, layout.coverTop, left + layout.displayWidth, layout.coverTop + layout.displayArtHeight)
+}
+
 private fun fullscreenTextTop(textBounds: Rect?, height: Float): Float =
     textBounds?.takeUnless { it.isEmpty }?.top ?: (height * COVER_HEIGHT_FRACTION)
 
@@ -322,31 +348,63 @@ fun FullscreenArtworkBackground(
                             )
                         ),
                 )
-            } else {
+            } else if (viewport.width > 0 && viewport.height > 0) {
+                val coverArtwork = rememberFullscreenArtworkBitmap(thumbnailUrl.orEmpty())
+                val cover = fullscreenCoverRect(
+                    viewport = viewport,
+                    topInset = topInset,
+                    artWidth = coverArtwork?.width ?: 1,
+                    artHeight = coverArtwork?.height ?: 1,
+                )
+                val boxHeight = cover.height.coerceAtLeast(1f)
+                val visibleHeight = (minOf(cover.top + boxHeight, fullscreenTextTop(textBounds, viewport.height.toFloat())) - cover.top)
+                    .coerceIn(1f, boxHeight)
+                val topFade = minOf(viewport.height * VIDEO_TOP_FADE_FRACTION, visibleHeight / 2f)
+                val bottomFadeStart = (visibleHeight - viewport.height * VIDEO_BOTTOM_FADE_FRACTION).coerceAtLeast(topFade)
+                val videoMask = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color.Transparent,
+                        (topFade / boxHeight).coerceIn(0f, 1f) to Color.Black,
+                        (bottomFadeStart / boxHeight).coerceIn(0f, 1f) to Color.Black,
+                        (visibleHeight / boxHeight).coerceIn(0f, 1f) to Color.Transparent,
+                        1f to Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = boxHeight,
+                )
+                val videoModifier = Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(
+                            Constraints.fixed(
+                                cover.width.roundToInt().coerceAtLeast(1),
+                                boxHeight.roundToInt().coerceAtLeast(1),
+                            )
+                        )
+                        layout(constraints.maxWidth, constraints.maxHeight) {
+                            placeable.place(cover.left.roundToInt(), cover.top.roundToInt())
+                        }
+                    }
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(brush = videoMask, blendMode = BlendMode.DstIn)
+                    }
+
                 CanvasArtworkPlayer(
                     primaryUrl = activeCanvas.animated,
                     fallbackUrl = activeCanvas.videoUrl,
                     isPlaying = isPlaying,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = videoModifier,
                 )
+
                 Canvas(Modifier.fillMaxSize()) {
-                    val textTop = fullscreenTextTop(textBounds, size.height)
-                    val fadeTop = textTop - size.height * SCRIM_FADE
-                    drawRect(
-                        easedScrim(Color.Black, fadeTop, textTop, 0f, SCRIM_TEXT_ALPHA),
-                        topLeft = Offset(0f, fadeTop),
-                        size = Size(size.width, size.height * SCRIM_FADE),
-                    )
-                    drawRect(
-                        easedScrim(Color.Black, textTop, size.height, SCRIM_TEXT_ALPHA, SCRIM_BOTTOM_ALPHA),
-                        topLeft = Offset(0f, textTop),
-                        size = Size(size.width, (size.height - textTop).coerceAtLeast(0f)),
-                    )
-                    val topFade = topInset * SCRIM_TOP_REACH
-                    if (topFade > 0f) {
+                    val topScrim = topInset * SCRIM_TOP_REACH
+                    if (topScrim > 0f) {
                         drawRect(
-                            easedScrim(Color.Black, 0f, topFade, SCRIM_TOP_ALPHA, 0f),
-                            size = Size(size.width, topFade),
+                            easedScrim(Color.Black, 0f, topScrim, SCRIM_TOP_ALPHA, 0f),
+                            size = Size(size.width, topScrim),
                         )
                     }
                 }

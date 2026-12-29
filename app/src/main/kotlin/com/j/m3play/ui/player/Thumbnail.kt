@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.runtime.key
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -937,32 +939,42 @@ internal fun CanvasArtworkPlayer(
 
     val alpha by animateFloatAsState(targetValue = if (isVideoReady) 1f else 0f, animationSpec = tween(300), label = "")
 
-    AndroidView(
-        factory = { viewContext ->
-            PlayerView(viewContext).apply {
-                layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                player = exoPlayer
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM 
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-
+    key(exoPlayer) {
+        AndroidView(
+            factory = { viewContext ->
                 val textureView = android.view.TextureView(viewContext).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                    isOpaque = false 
+                    isOpaque = false
                 }
+                PlayerView(viewContext).apply {
+                    layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                    player = exoPlayer
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
 
-                val surfaceParent = this.videoSurfaceView?.parent as? android.view.ViewGroup
-                if (surfaceParent != null) {
-                    val index = surfaceParent.indexOfChild(this.videoSurfaceView)
-                    surfaceParent.removeView(this.videoSurfaceView)
-                    surfaceParent.addView(textureView, index)
+                    val surfaceParent = this.videoSurfaceView?.parent as? android.view.ViewGroup
+                    if (surfaceParent != null) {
+                        val index = surfaceParent.indexOfChild(this.videoSurfaceView)
+                        surfaceParent.removeView(this.videoSurfaceView)
+                        surfaceParent.addView(textureView, index)
+                    }
+                    tag = textureView
+                    exoPlayer.setVideoTextureView(textureView)
                 }
-                exoPlayer.setVideoTextureView(textureView)
-            }
-        },
-        update = { view -> if (view.player !== exoPlayer) view.player = exoPlayer },
-        modifier = modifier.alpha(alpha).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-    )
+            },
+            update = { view ->
+                if (view.player !== exoPlayer) {
+                    view.player = exoPlayer
+                }
+                val tv = view.tag as? android.view.TextureView
+                if (tv != null) {
+                    exoPlayer.setVideoTextureView(tv)
+                }
+            },
+            modifier = modifier.alpha(alpha).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
+        )
+    }
 }
 
 private fun normalizeCanvasSongTitle(raw: String): String = raw.replace(Regex("\\s*\\[[^]]*]"), "").replace(Regex("\\s*\\((?:feat\\.?|ft\\.?|featuring|with)\\b[^)]*\\)", RegexOption.IGNORE_CASE), "").replace(Regex("\\s*\\((?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)[^)]*\\)", RegexOption.IGNORE_CASE), "").replace(Regex("\\s*-\\s*(?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)\\b.*$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " ").trim().trim('-').trim()
