@@ -8,6 +8,30 @@
 
 package com.j.m3play.utils
 
+import javax.crypto.spec.SecretKeySpec
+
+import javax.crypto.Mac
+
+import java.util.UUID
+
+import java.util.Locale
+
+import java.text.Normalizer
+
+import okhttp3.RequestBody.Companion.toRequestBody
+
+import okhttp3.MediaType.Companion.toMediaType
+
+import kotlinx.serialization.json.put
+
+import kotlinx.serialization.json.buildJsonObject
+
+import kotlinx.serialization.json.buildJsonArray
+
+import kotlinx.serialization.json.add
+
+import com.j.m3play.spotify.Spotify
+
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -164,7 +188,8 @@ object MetrolistArtworkService {
                 }
 
                 ArtworkSource.SPOTIFY_CANVAS -> {
-                    fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
+                    fetchSpotifyCanvas(cleanTitle, cleanArtist, cleanAlbum)
+                        ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
                 }
 
                 ArtworkSource.APPLE_MUSIC -> {
@@ -236,6 +261,458 @@ object MetrolistArtworkService {
         val ttlMs = if (result != null) 30 * 60_000L else 2 * 60_000L
         artistCache[cacheKey] = CachedArtistEntry(result, now + ttlMs)
         result
+    }
+
+
+    // ── Metrolist Direct Spotify Canvas Engine (logged-in + anonymous TOTP) ──
+    private const val SPOTIFY_TOKEN_URL = "https://open.spotify.com/api/token"
+    private const val SPOTIFY_CLIENT_TOKEN_URL = "https://clienttoken.spotify.com/v1/clienttoken"
+    private const val SPOTIFY_PATHFINDER_URL = "https://api-partner.spotify.com/pathfinder/v2/query"
+    private const val SPOTIFY_SEARCH_HASH = "12d940b3f7381506a82ff5382eb59b0ed65118656e6bcdfbe4cebc528f75d29d"
+    private const val SPOTIFY_CANVAS_HASH = "575138ab27cd5c1b3e54da54d0a7cc8d85485402de26340c2145f0f6bb5e7a9f"
+    private const val SPOTIFY_WEB_CLIENT_ID = "d8a5ed958d274c2e8ee717e6a4b0971d"
+    private const val SPOTIFY_APP_VERSION = "1.2.96.390.gd46a85db"
+    private const val SPOTIFY_TOTP_SECRET = ",7/*F(\"rLJ2oxaKL^f+E1xvP@N"
+    private const val SPOTIFY_TOTP_VERSION = 61
+    private const val SPOTIFY_NUANCE_GIST_URL = "https://api.github.com/gists/22ed9c6ba463899e933427f7de1f0eef"
+    private const val SPOTIFY_SERVER_TIME_URL = "https://open.spotify.com/api/server-time"
+
+    private data class SpotifyAnonSession(
+        val accessToken: String,
+        val accessExpiresAtMs: Long,
+        val clientToken: String,
+        val clientTokenFetchedAtMs: Long,
+        val deviceId: String,
+    )
+
+    private val spotifyAuthMutex = Mutex()
+    @Volatile
+    private var spotifyAnonSession: SpotifyAnonSession? = null
+
+    private suspend fun fetchSpotifyCanvas(
+        title: String,
+        artist: String,
+        album: String,
+    ): CanvasArtwork? {
+        if (title.isBlank() || artist.isBlank()) return null
+        val session = ensureSpotifyAuth(forceRefresh = false) ?: return null
+
+        val variables = buildJsonObject {
+            put("query", "$title $artist")
+            put("limit", 10)
+            put("offset", 0)
+            put("numberOfTopResults", 10)
+            put("includeArtistHasConcertsField", false)
+            put("includeAudiobooks", true)
+            put("includeAuthors", false)
+            put("includePreReleases", true)
+            put("includeAlbumPreReleases", false)
+            put("includeEpisodeContentRatingsV2", true)
+            put(
+                "sectionFilters",
+                buildJsonArray {
+                    add("GENERIC")
+                    add("VIDEO_CONTENT")
+                },
+            )
+        }
+
+        val searchRoot = spotifyPathfinderQuery(
+            operation = "searchTopResultsList",
+            hash = SPOTIFY_SEARCH_HASH,
+            variables = variables,
+            session = session,
+        ) ?: return null
+
+        val items = (searchRoot["data"] as? JsonObject)
+            ?.get("searchV2")?.let { it as? JsonObject }
+            ?.get("topResultsV2")?.let { it as? JsonObject }
+            ?.get("itemsV2")?.let { it as? JsonArray }
+            .orEmpty()
+
+        val attemptedIds = mutableSetOf<String>()
+        val loggedInToken = Spotify.accessToken?.takeIf { it.isNotBlank() }
+
+        for (candidateAlbum in listOf(album.takeIf { it.isNotBlank() }, null).distinct()) {
+            for (el in items.take(10)) {
+                val track = (el as? JsonObject)
+                    ?.get("item")?.let { it as? JsonObject }
+                    ?.get("data")?.let { it as? JsonObject }
+                    ?: continue
+                val typename = (track["__typename"] as? JsonPrimitive)?.content
+                if (typename != "Track") continue
+
+                val trackId = (track["id"] as? JsonPrimitive)?.content ?: continue
+                if (!trackId.matches(Regex("[A-Za-z0-9]{22}"))) continue
+
+                val foundTitle = (track["name"] as? JsonPrimitive)?.content
+                val artistNames = (track["artists"] as? JsonObject)
+                    ?.get("items")?.let { it as? JsonArray }
+                    .orEmpty()
+                    .mapNotNull { itemObj ->
+                        (itemObj as? JsonObject)
+                            ?.get("profile")?.let { it as? JsonObject }
+                            ?.get("name")?.let { it as? JsonPrimitive }
+                            ?.content
+                    }
+                val foundArtists = artistNames.joinToString(", ")
+                val foundAlbum = (track["albumOfTrack"] as? JsonObject)
+                    ?.get("name")?.let { it as? JsonPrimitive }
+                    ?.content
+
+                if (!matchesSpotifyTrack(
+                        title = title,
+                        artist = artist,
+                        album = candidateAlbum,
+                        foundTitle = foundTitle,
+                        foundArtist = foundArtists,
+                        foundAlbum = foundAlbum,
+                        foundPrimaryArtist = artistNames.firstOrNull(),
+                    )
+                ) {
+                    continue
+                }
+                if (!attemptedIds.add(trackId)) continue
+
+                val directUrl = if (loggedInToken != null) {
+                    fetchLoggedInSpotifyTrackCanvas(trackId, loggedInToken, session)
+                } else {
+                    null
+                }
+                val canvasUrl = directUrl ?: fetchPublicSpotifyCanvas(trackId)
+                if (isTrustedSpotifyCanvasUrl(canvasUrl)) {
+                    return CanvasArtwork(
+                        name = foundTitle ?: title,
+                        artist = foundArtists.ifBlank { artist },
+                        albumName = foundAlbum ?: album.takeIf { it.isNotBlank() },
+                        animated = canvasUrl,
+                        videoUrl = canvasUrl,
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    private suspend fun fetchLoggedInSpotifyTrackCanvas(
+        trackId: String,
+        accessToken: String,
+        session: SpotifyAnonSession,
+    ): String? {
+        val loggedSession = session.copy(accessToken = accessToken)
+        val resp = spotifyPathfinderQuery(
+            operation = "canvas",
+            hash = SPOTIFY_CANVAS_HASH,
+            variables = buildJsonObject { put("trackUri", "spotify:track:$trackId") },
+            session = loggedSession,
+        ) ?: return null
+
+        return (resp["data"] as? JsonObject)
+            ?.get("trackUnion")?.let { it as? JsonObject }
+            ?.get("canvas")?.let { it as? JsonObject }
+            ?.get("url")?.let { it as? JsonPrimitive }
+            ?.content
+            ?.takeIf(::isTrustedSpotifyCanvasUrl)
+    }
+
+    private suspend fun fetchPublicSpotifyCanvas(trackId: String): String? {
+        val spicyBody = httpGetText("https://regional.canvasstore.slnode.spicylyrics.org/provider/canvaslist/$trackId")
+        if (!spicyBody.isNullOrBlank()) {
+            val url = runCatching {
+                (json.parseToJsonElement(spicyBody) as? JsonObject)
+                    ?.get("data")?.let { it as? JsonObject }
+                    ?.get(trackId)?.let { it as? JsonObject }
+                    ?.get("url")?.let { it as? JsonPrimitive }
+                    ?.content
+            }.getOrNull()
+            if (isTrustedSpotifyCanvasUrl(url)) return url
+        }
+
+        val auraUrl = "https://canvas.auramusic.site/api/canvas"
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("trackId", trackId)
+            .build()
+            .toString()
+        val auraBody = httpGetText(auraUrl)
+        if (!auraBody.isNullOrBlank()) {
+            val url = runCatching {
+                (json.parseToJsonElement(auraBody) as? JsonObject)
+                    ?.get("canvasUrl")?.let { it as? JsonPrimitive }
+                    ?.content
+            }.getOrNull()
+            if (isTrustedSpotifyCanvasUrl(url)) return url
+        }
+        return null
+    }
+
+    private suspend fun ensureSpotifyAuth(forceRefresh: Boolean): SpotifyAnonSession? =
+        spotifyAuthMutex.withLock {
+            val now = System.currentTimeMillis()
+            val existing = spotifyAnonSession
+            if (
+                !forceRefresh &&
+                existing != null &&
+                existing.accessExpiresAtMs - now > 60_000L &&
+                now - existing.clientTokenFetchedAtMs < 30 * 60_000L
+            ) {
+                return@withLock existing
+            }
+
+            val deviceId = existing?.deviceId ?: UUID.randomUUID().toString()
+            val (accessToken, expiresAtMs) = fetchSpotifyAnonAccessToken() ?: return@withLock null
+            val clientToken = fetchSpotifyClientToken(deviceId) ?: return@withLock null
+
+            val fresh = SpotifyAnonSession(
+                accessToken = accessToken,
+                accessExpiresAtMs = expiresAtMs,
+                clientToken = clientToken,
+                clientTokenFetchedAtMs = now,
+                deviceId = deviceId,
+            )
+            spotifyAnonSession = fresh
+            fresh
+        }
+
+    private suspend fun fetchSpotifyAnonAccessToken(): Pair<String, Long>? {
+        val builtInCode = generateMetrolistSpotifyTotp(System.currentTimeMillis())
+        fetchSpotifyTokenWithTotp(builtInCode, SPOTIFY_TOTP_VERSION)?.let { return it }
+
+        // Fallback to dynamic TOTP secret from community gist if built-in version rotates
+        val gistToken = runCatching {
+            val gistBody = httpGetText(SPOTIFY_NUANCE_GIST_URL) ?: return@runCatching null
+            val files = (json.parseToJsonElement(gistBody).jsonObject["files"] as? JsonObject) ?: return@runCatching null
+            val content = files.values.firstOrNull()?.jsonObject?.get("content")?.jsonPrimitive?.content ?: return@runCatching null
+            val nuances = json.parseToJsonElement(content).jsonArray
+            val latest = nuances.mapNotNull { it as? JsonObject }
+                .maxByOrNull { it["v"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0 }
+                ?: return@runCatching null
+            val secret = latest["s"]?.jsonPrimitive?.content ?: return@runCatching null
+            val ver = latest["v"]?.jsonPrimitive?.content?.toIntOrNull() ?: return@runCatching null
+            val serverTimeSec = httpGetText(SPOTIFY_SERVER_TIME_URL)?.let { st ->
+                runCatching {
+                    json.parseToJsonElement(st).jsonObject["serverTime"]?.jsonPrimitive?.content?.toLongOrNull()
+                }.getOrNull()
+            } ?: (System.currentTimeMillis() / 1000L)
+            val code = hotp(base32Decode(secret), serverTimeSec / 30L)
+            fetchSpotifyTokenWithTotp(code, ver)
+        }.getOrNull()
+
+        return gistToken
+    }
+
+    private suspend fun fetchSpotifyTokenWithTotp(code: String, ver: Int): Pair<String, Long>? {
+        val url = "$SPOTIFY_TOKEN_URL?reason=init&productType=web-player&totp=$code&totpServer=$code&totpVer=$ver"
+        val body = httpGetText(
+            url = url,
+            headers = mapOf(
+                "Accept" to "*/*",
+                "Referer" to "https://open.spotify.com/",
+            ),
+        ) ?: return null
+        val obj = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val token = obj["accessToken"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: return null
+        val expires = obj["accessTokenExpirationTimestampMs"]?.jsonPrimitive?.content?.toLongOrNull()
+            ?: (System.currentTimeMillis() + 30 * 60_000L)
+        return token to expires
+    }
+
+    private suspend fun fetchSpotifyClientToken(deviceId: String): String? {
+        val payload = buildJsonObject {
+            put(
+                "client_data",
+                buildJsonObject {
+                    put("client_version", SPOTIFY_APP_VERSION)
+                    put("client_id", SPOTIFY_WEB_CLIENT_ID)
+                    put(
+                        "js_sdk_data",
+                        buildJsonObject {
+                            put("device_brand", "unknown")
+                            put("device_model", "unknown")
+                            put("os", "android")
+                            put("os_version", "unknown")
+                            put("device_id", deviceId)
+                            put("device_type", "computer")
+                        },
+                    )
+                },
+            )
+        }
+        val body = httpPostJson(
+            url = SPOTIFY_CLIENT_TOKEN_URL,
+            jsonBody = payload.toString(),
+            headers = mapOf(
+                "Accept" to "application/json",
+                "Origin" to "https://open.spotify.com",
+                "Referer" to "https://open.spotify.com/",
+            ),
+        ) ?: return null
+
+        return runCatching {
+            (json.parseToJsonElement(body) as? JsonObject)
+                ?.get("granted_token")?.let { it as? JsonObject }
+                ?.get("token")?.let { it as? JsonPrimitive }
+                ?.content
+                ?.takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private suspend fun spotifyPathfinderQuery(
+        operation: String,
+        hash: String,
+        variables: JsonObject,
+        session: SpotifyAnonSession,
+        allowRetry: Boolean = true,
+    ): JsonObject? {
+        val payload = buildJsonObject {
+            put("variables", variables)
+            put("operationName", operation)
+            put(
+                "extensions",
+                buildJsonObject {
+                    put(
+                        "persistedQuery",
+                        buildJsonObject {
+                            put("version", 1)
+                            put("sha256Hash", hash)
+                        },
+                    )
+                },
+            )
+        }
+
+        val result = httpPostJsonWithStatus(
+            url = SPOTIFY_PATHFINDER_URL,
+            jsonBody = payload.toString(),
+            headers = mapOf(
+                "Authorization" to "Bearer ${session.accessToken}",
+                "client-token" to session.clientToken,
+                "app-platform" to "WebPlayer",
+                "spotify-app-version" to SPOTIFY_APP_VERSION,
+                "Accept" to "application/json",
+                "Accept-Language" to "en",
+                "Origin" to "https://open.spotify.com",
+                "Referer" to "https://open.spotify.com/",
+            ),
+        ) ?: return null
+
+        if (result.first == 401 && allowRetry) {
+            val refreshed = ensureSpotifyAuth(forceRefresh = true) ?: return null
+            return spotifyPathfinderQuery(operation, hash, variables, refreshed, allowRetry = false)
+        }
+        val text = result.second ?: return null
+        return runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull()
+    }
+
+    private fun generateMetrolistSpotifyTotp(nowEpochMillis: Long): String {
+        val transformed = SPOTIFY_TOTP_SECRET.mapIndexed { idx, ch -> ch.code xor (idx % 33 + 9) }
+        val key = transformed.joinToString("").toByteArray(Charsets.UTF_8)
+        return hotp(key, nowEpochMillis / 1000L / 30L)
+    }
+
+    private fun hotp(key: ByteArray, counter: Long): String {
+        val mac = Mac.getInstance("HmacSHA1")
+        mac.init(SecretKeySpec(key, "HmacSHA1"))
+        val data = ByteArray(8)
+        for (i in 0 until 8) {
+            data[7 - i] = ((counter shr (8 * i)) and 0xFF).toByte()
+        }
+        val digest = mac.doFinal(data)
+        val offset = digest[digest.size - 1].toInt() and 0x0F
+        val binary = ((digest[offset].toInt() and 0x7F) shl 24) or
+            ((digest[offset + 1].toInt() and 0xFF) shl 16) or
+            ((digest[offset + 2].toInt() and 0xFF) shl 8) or
+            (digest[offset + 3].toInt() and 0xFF)
+        return (binary % 1_000_000).toString().padStart(6, '0')
+    }
+
+    private fun base32Decode(base32: String): ByteArray {
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+        var buffer = 0
+        var bits = 0
+        val output = ArrayList<Byte>()
+        for (ch in base32.uppercase(Locale.ROOT)) {
+            val value = alphabet.indexOf(ch)
+            if (value < 0) continue
+            buffer = (buffer shl 5) or value
+            bits += 5
+            if (bits >= 8) {
+                bits -= 8
+                output.add(((buffer shr bits) and 0xFF).toByte())
+            }
+        }
+        return output.toByteArray()
+    }
+
+    private fun isTrustedSpotifyCanvasUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val parsed = runCatching { url.toHttpUrl() }.getOrNull() ?: return false
+        return parsed.isHttps && (parsed.host == "scdn.co" || parsed.host.endsWith(".scdn.co"))
+    }
+
+    private fun matchesSpotifyTrack(
+        title: String,
+        artist: String,
+        album: String?,
+        foundTitle: String?,
+        foundArtist: String?,
+        foundAlbum: String?,
+        foundPrimaryArtist: String?,
+    ): Boolean {
+        fun words(value: String?): Set<String> =
+            Normalizer.normalize(value.orEmpty(), Normalizer.Form.NFKD)
+                .replace(Regex("\\p{M}+"), "")
+                .lowercase(Locale.ROOT)
+                .split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.isNotBlank() && it !in setOf("feat", "ft", "featuring", "official", "video", "audio") }
+                .toSet()
+
+        fun similarity(left: String?, right: String?): Double {
+            val a = words(left)
+            val b = words(right)
+            if (a.isEmpty() || b.isEmpty()) return 0.0
+            return a.intersect(b).size.toDouble() / maxOf(a.size, b.size)
+        }
+
+        val reqArtist = words(artist)
+        val actArtist = words(foundArtist)
+        val actPrimary = words(foundPrimaryArtist)
+        if (reqArtist.isEmpty()) return false
+        val artistMatch = reqArtist == actArtist ||
+            (actPrimary.isNotEmpty() && reqArtist == actPrimary) ||
+            reqArtist.intersect(actArtist).size.toDouble() / reqArtist.size >= 0.6
+
+        if (!artistMatch) return false
+        val titleSim = similarity(title, foundTitle)
+        if (titleSim < 0.7) return false
+        return album.isNullOrBlank() || foundAlbum.isNullOrBlank() || similarity(album, foundAlbum) >= 0.45
+    }
+
+    private suspend fun httpPostJson(
+        url: String,
+        jsonBody: String,
+        headers: Map<String, String> = emptyMap(),
+    ): String? = httpPostJsonWithStatus(url, jsonBody, headers)?.second
+
+    private suspend fun httpPostJsonWithStatus(
+        url: String,
+        jsonBody: String,
+        headers: Map<String, String> = emptyMap(),
+    ): Pair<Int, String?>? {
+        return try {
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .header("User-Agent", BROWSER_UA)
+                .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                resp.code to if (resp.isSuccessful) resp.body?.string() else null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private suspend fun fetchExistingMonochromeAlbumCanvas(
