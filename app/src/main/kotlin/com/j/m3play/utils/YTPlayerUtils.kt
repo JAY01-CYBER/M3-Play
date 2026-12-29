@@ -929,6 +929,184 @@ object YTPlayerUtils {
             "allow" in lower && "youtube music" in lower
     }
 
+    data class VideoCanvasStream(
+        val videoId: String,
+        val streamUrl: String,
+        val title: String?,
+        val author: String?,
+        val musicVideoType: String?,
+        val height: Int?,
+        val durationMs: Long?,
+    )
+
+    /**
+     * Resolves a validated, playable video-only stream for YouTube Music Video Canvas.
+     * Supports both signed-in accounts (SAPISID + Web PoToken + Zemer Cipher) and
+     * anonymous/guest sessions (visitorData + Web PoToken + non-auth fallback clients).
+     *
+     * When [skipAudioTrackOnly] is true, returns null immediately if YouTube reports
+     * the video as an Art Track (`MUSIC_VIDEO_TYPE_ATV`) or podcast.
+     */
+    suspend fun resolveVideoCanvasStream(
+        videoId: String,
+        maxHeight: Int,
+        skipAudioTrackOnly: Boolean = false,
+    ): VideoCanvasStream? {
+        if (videoId.isBlank()) return null
+
+        val isLoggedIn = YouTube.cookie
+            ?.let(::parseCookieString)
+            ?.get("SAPISID")
+            ?.isNotBlank() == true
+
+        var zemerStsAttempted = false
+        var zemerSignatureTimestamp: Int? = null
+        suspend fun getSts(): Int? {
+            if (!zemerStsAttempted) {
+                zemerStsAttempted = true
+                zemerSignatureTimestamp = ZemerPoTokenProvider.signatureTimestamp()
+                    ?: getSignatureTimestampOrNull(videoId)
+            }
+            return zemerSignatureTimestamp
+        }
+
+        var zemerTokenAttempted = false
+        var zemerTokens: PoTokenResult? = null
+        suspend fun getWebTokens(): PoTokenResult? {
+            if (!zemerTokenAttempted) {
+                zemerTokenAttempted = true
+                val visitor = YouTube.visitorData
+                    ?: YouTube.visitorData().getOrNull()?.also { YouTube.visitorData = it }
+                if (!visitor.isNullOrBlank()) {
+                    zemerTokens = ZemerPoTokenProvider.generate(videoId, visitor)
+                }
+            }
+            return zemerTokens
+        }
+
+        val clients = (
+            if (isLoggedIn) {
+                listOf(
+                    WEB_REMIX,
+                    TVHTML5,
+                    MWEB,
+                    WEB,
+                    WEB_EMBEDDED,
+                    ANDROID_VR_NO_AUTH,
+                    ANDROID_VR_1_61_48,
+                    VISIONOS,
+                    ANDROID_CREATOR,
+                    TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+                    ANDROID_MUSIC,
+                    IOS,
+                )
+            } else {
+                listOf(
+                    WEB_REMIX,
+                    ANDROID_VR_NO_AUTH,
+                    WEB_EMBEDDED,
+                    TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+                    MWEB,
+                    ANDROID_VR_1_61_48,
+                    VISIONOS,
+                    ANDROID_CREATOR,
+                    TVHTML5,
+                    WEB,
+                    IOS,
+                )
+            }
+        ).distinct().filterNot { client ->
+            (client.loginRequired && !isLoggedIn) || isStreamClientTemporarilyBlocked(videoId, client.clientName)
+        }
+
+        fun videoCodecRank(mimeType: String): Int {
+            val lower = mimeType.lowercase(Locale.US)
+            return when {
+                lower.contains("avc1") -> 3
+                lower.contains("mp4") && !lower.contains("av01") -> 2
+                lower.contains("vp9") || lower.contains("vp09") -> 1
+                else -> 0
+            }
+        }
+
+        for (client in clients) {
+            val poToken = if (requiresWebPoToken(client)) {
+                getWebTokens()?.playerRequestPoToken
+            } else {
+                null
+            }
+            val sts = getSts()
+            val response = runCatching {
+                YouTube.player(videoId, null, client, sts, poToken).getOrNull()
+            }.getOrNull() ?: continue
+
+            if (response.playabilityStatus.status != "OK") continue
+
+            val mvType = response.videoDetails?.musicVideoType
+            if (skipAudioTrackOnly && mvType != null) {
+                if (mvType.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true) ||
+                    mvType.contains("PODCAST", ignoreCase = true)
+                ) {
+                    Timber.tag(logTag).d("Skipping ATV/Podcast video canvas for $videoId (type=$mvType)")
+                    return null
+                }
+            }
+
+            val allVideoFormats = response.streamingData?.adaptiveFormats.orEmpty()
+                .filter { format ->
+                    !format.isAudio &&
+                        format.mimeType.startsWith("video/", ignoreCase = true) &&
+                        (!format.url.isNullOrBlank() || !format.signatureCipher.isNullOrBlank() || !format.cipher.isNullOrBlank())
+                }
+            if (allVideoFormats.isEmpty()) continue
+
+            val withinLimit = allVideoFormats.filter { (it.height ?: Int.MAX_VALUE) <= maxHeight }
+            val orderedCandidates = if (withinLimit.isNotEmpty()) {
+                withinLimit.sortedWith(
+                    compareByDescending<PlayerResponse.StreamingData.Format> { it.height ?: 0 }
+                        .thenByDescending { videoCodecRank(it.mimeType) }
+                        .thenByDescending { it.bitrate }
+                )
+            } else {
+                allVideoFormats.sortedWith(
+                    compareBy<PlayerResponse.StreamingData.Format> { it.height ?: Int.MAX_VALUE }
+                        .thenByDescending { videoCodecRank(it.mimeType) }
+                        .thenByDescending { it.bitrate }
+                )
+            }
+
+            for (candidate in orderedCandidates.take(4)) {
+                val baseUrl = findUrlOrNull(candidate, videoId, client) ?: continue
+                val finalUrl = if (requiresWebPoToken(client)) {
+                    getWebTokens()?.streamingDataPoToken?.let { token ->
+                        appendPoToken(baseUrl, token)
+                    } ?: baseUrl
+                } else {
+                    baseUrl
+                }
+                if (!validateStatus(finalUrl, client.userAgent)) {
+                    Timber.tag(logTag).d("Video canvas stream validation failed for $videoId via ${client.clientName} itag=${candidate.itag}")
+                    continue
+                }
+                Timber.tag(logTag).i(
+                    "Resolved YouTube video canvas for $videoId via ${client.clientName} (${candidate.height}p, ${candidate.mimeType})"
+                )
+                return VideoCanvasStream(
+                    videoId = videoId,
+                    streamUrl = finalUrl,
+                    title = response.videoDetails?.title,
+                    author = response.videoDetails?.author,
+                    musicVideoType = mvType,
+                    height = candidate.height,
+                    durationMs = candidate.approxDurationMs?.toLongOrNull()
+                        ?: response.videoDetails?.lengthSeconds?.toLongOrNull()?.times(1000L),
+                )
+            }
+        }
+
+        return null
+    }
+
     fun isBotDetectionException(error: PlaybackException): Boolean {
         val message = error.message.orEmpty()
         if (isBotDetectionError(message)) return true

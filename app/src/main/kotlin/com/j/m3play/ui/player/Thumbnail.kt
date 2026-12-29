@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.utils.StreamClientUtils
+
 import kotlin.random.Random
 
 import android.util.Log
@@ -951,20 +953,19 @@ internal fun CanvasArtworkPlayer(
 
     val okHttpClient = remember {
         OkHttpClient.Builder()
-            .proxy(YouTube.proxy)
+            .proxy(YouTube.streamProxy ?: YouTube.proxy)
             .addInterceptor { chain ->
                 val request = chain.request()
                 val host = request.url.host
                 val isYouTubeMediaHost = host.endsWith("googlevideo.com") || host.endsWith("googleusercontent.com") || host.endsWith("youtube.com") || host.endsWith("ytimg.com")
                 if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-                val clientParam = request.url.queryParameter("c")?.uppercase()
-                val userAgent = when (clientParam) {
-                    "ANDROID_VR" -> YouTubeClient.ANDROID_VR_NO_AUTH.userAgent
-                    "IOS" -> YouTubeClient.IOS.userAgent
-                    "WEB_REMIX", "WEB" -> YouTubeClient.WEB_REMIX.userAgent
-                    else -> YouTubeClient.MOBILE.userAgent
-                }
-                chain.proceed(request.newBuilder().header("User-Agent", userAgent).build())
+                val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
+                val userAgent = StreamClientUtils.resolveUserAgent(clientParam)
+                val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
+                val builder = request.newBuilder().header("User-Agent", userAgent)
+                originReferer.origin?.let { builder.header("Origin", it) }
+                originReferer.referer?.let { builder.header("Referer", it) }
+                chain.proceed(builder.build())
             }
             .build()
     }
