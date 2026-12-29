@@ -251,11 +251,11 @@ fun ArtistScreen(
     val artistVideoResolution by rememberEnumPreference(AppleMusicArtistVideoResolutionKey, AnimatedCoverResolution.ORIGINAL)
     val disableAnimatedOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
 
-    var appleArtistArtwork by remember(artistId, artistName, appleMusicArtistImages, appleMusicArtistVideos, artistVideoResolution, disableAnimatedOnMobileData) {
+    var appleArtistArtwork by remember(viewModel.artistId, artistName, appleMusicArtistImages, appleMusicArtistVideos, artistVideoResolution, disableAnimatedOnMobileData) {
         mutableStateOf<AppleMusicArtistArtwork?>(null)
     }
 
-    LaunchedEffect(artistId, artistName, appleMusicArtistImages, appleMusicArtistVideos, artistVideoResolution, disableAnimatedOnMobileData) {
+    LaunchedEffect(viewModel.artistId, artistName, appleMusicArtistImages, appleMusicArtistVideos, artistVideoResolution, disableAnimatedOnMobileData) {
         if ((!appleMusicArtistImages && !appleMusicArtistVideos) || artistName.isBlank()) {
             appleArtistArtwork = null
             return@LaunchedEffect
