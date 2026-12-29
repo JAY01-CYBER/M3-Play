@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.runtime.derivedStateOf
+
 import com.j.m3play.constants.MonochromePlayerControlsKey
 
 import androidx.compose.runtime.DisposableEffect
@@ -452,32 +454,41 @@ fun BottomSheetPlayer(
     val view = androidx.compose.ui.platform.LocalView.current
     val window = (context as? android.app.Activity)?.window
 
-    val immersiveActive = immersivePlayer && !state.isCollapsed && !state.isDismissed
-    LaunchedEffect(isFullScreen, immersiveActive) {
-        window?.let { win ->
-            val insetsController = androidx.core.view.WindowCompat.getInsetsController(win, view)
-            insetsController.systemBarsBehavior =
-                androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (isFullScreen || immersiveActive) {
-                insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            } else {
-                kotlinx.coroutines.delay(100L)
-                insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            }
+    val isPlayerExpandedForImmersive by remember(state) {
+        derivedStateOf { !state.isDismissed && state.progress > 0.65f }
+    }
+    val shouldHideSystemBars = isFullScreen || (immersivePlayer && isPlayerExpandedForImmersive)
+    var hasHiddenSystemBars by remember { mutableStateOf(false) }
+
+    LaunchedEffect(shouldHideSystemBars) {
+        val win = window ?: return@LaunchedEffect
+        val insetsController = androidx.core.view.WindowCompat.getInsetsController(win, view)
+        insetsController.systemBarsBehavior =
+            androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (shouldHideSystemBars) {
+            hasHiddenSystemBars = true
+            insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else if (hasHiddenSystemBars) {
+            kotlinx.coroutines.delay(180L)
+            insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            hasHiddenSystemBars = false
         }
     }
 
-    LaunchedEffect(state.isCollapsed, state.isDismissed) {
-        if ((state.isCollapsed || state.isDismissed) && isFullScreen) {
+    LaunchedEffect(isPlayerExpandedForImmersive) {
+        if (!isPlayerExpandedForImmersive && isFullScreen) {
             isFullScreen = false
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            window?.let { win ->
-                androidx.core.view.WindowCompat.getInsetsController(win, view)
-                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            if (hasHiddenSystemBars) {
+                window?.let { win ->
+                    androidx.core.view.WindowCompat.getInsetsController(win, view)
+                        .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+                hasHiddenSystemBars = false
             }
         }
     }
