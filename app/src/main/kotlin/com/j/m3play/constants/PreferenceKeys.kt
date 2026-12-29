@@ -471,6 +471,8 @@ enum class PlayerButtonsStyle {
 
 enum class PlayerDesignStyle {
     MODERN,
+    VINTAGE,
+    CLASSIC,
     V1,
     V2,
     V3,

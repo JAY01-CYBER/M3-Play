@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.MonochromePlayerControlsKey
+
 import androidx.compose.runtime.DisposableEffect
 
 import com.j.m3play.constants.PlayerActionsAtBottomKey
@@ -295,6 +297,12 @@ fun BottomSheetPlayer(
     val fullscreenCanvasEnabled by rememberPreference(M3PlayCanvasKey, false)
     val playerActionsAtBottom by rememberPreference(PlayerActionsAtBottomKey, true)
     val immersivePlayer by rememberPreference(ImmersivePlayerKey, false)
+    val monochromePlayerControls by rememberPreference(MonochromePlayerControlsKey, true)
+    val isMetrolistPlayerStyle =
+        playerDesignStyle == PlayerDesignStyle.MODERN ||
+            playerDesignStyle == PlayerDesignStyle.VINTAGE ||
+            playerDesignStyle == PlayerDesignStyle.CLASSIC
+    val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC
     val isFullscreenThumbnail =
         playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
@@ -1104,7 +1112,7 @@ fun BottomSheetPlayer(
                     artistName = (enrichedMetadata ?: mediaMetadata)?.artists?.joinToString(", ") { it.name },
                     albumName = (enrichedMetadata ?: mediaMetadata)?.album?.title,
                     isPlaying = isPlaying,
-                    actionsAtBottom = playerActionsAtBottom,
+                    actionsAtBottom = effectiveActionsAtBottom,
                     immersivePlayer = immersivePlayer,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -1533,6 +1541,44 @@ fun BottomSheetPlayer(
                 MaterialTheme.colorScheme.secondary,
                 MaterialTheme.colorScheme.onSecondary
             )
+        }
+
+        AnimatedVisibility(
+            visible = isMetrolistPlayerStyle && !effectiveActionsAtBottom && !state.isCollapsed && !isFullScreen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            label = "metrolistTopCollapseBar",
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            val isDarkBackdrop = TextBackgroundColor == Color.White
+            val collapseBg = if (monochromePlayerControls) {
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+            }
+            val collapseFg = if (monochromePlayerControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(collapseBg)
+                    .clickable { state.collapseSoft() },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.expand_more),
+                    contentDescription = null,
+                    tint = collapseFg,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
 
         AnimatedVisibility(

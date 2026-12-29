@@ -18,6 +18,20 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.ui.unit.Dp
+
+import androidx.compose.ui.text.rememberTextMeasurer
+
+import androidx.compose.ui.platform.LocalDensity
+
+import androidx.compose.material3.IconButtonDefaults
+
+import androidx.compose.material3.ButtonDefaults
+
+import androidx.compose.foundation.layout.PaddingValues
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
 import com.j.m3play.utils.rememberPreference
 
 import com.j.m3play.constants.PlayerActionsAtBottomKey
@@ -1415,18 +1429,22 @@ fun QueueCollapsedContentV9(
 
 
 /**
- * Metrolist Modern collapsed bottom action bar:
- * Optional Collapse button + Connected (Queue, Shuffle, Lyrics, Repeat) pill group + More button.
+ * Metrolist Modern / Vintage collapsed bottom action bar:
+ * - When actionsAtBottom is ON: Collapse button + Connected (Queue, Shuffle, Lyrics, Repeat) + More.
+ * - When actionsAtBottom is OFF: Connected (Queue, Sleep Timer, Shuffle, Lyrics, Repeat) + More.
  */
 @Composable
 fun QueueCollapsedContentModern(
     showCodecOnPlayer: Boolean,
     currentFormat: FormatEntity?,
     textBackgroundColor: Color,
+    sleepTimerEnabled: Boolean,
+    sleepTimerTimeLeft: Long,
     shuffleModeEnabled: Boolean,
     repeatMode: Int,
     onCollapseClick: () -> Unit,
     onExpandQueue: () -> Unit,
+    onSleepTimerClick: () -> Unit,
     onShuffleClick: () -> Unit,
     onShowLyrics: () -> Unit,
     onRepeatModeClick: () -> Unit,
@@ -1510,12 +1528,13 @@ fun QueueCollapsedContentModern(
                 val leadingShape = RoundedCornerShape(topStart = 21.dp, bottomStart = 21.dp, topEnd = 8.dp, bottomEnd = 8.dp)
                 val middleShape = RoundedCornerShape(8.dp)
                 val trailingShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 21.dp, bottomEnd = 21.dp)
+                val pillWidth = if (actionsAtBottom) 48.dp else 44.dp
 
                 // Queue
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = 48.dp, height = controlSize)
+                        .size(width = pillWidth, height = controlSize)
                         .clip(leadingShape)
                         .background(inactiveContainer)
                         .clickable(onClick = onExpandQueue),
@@ -1528,11 +1547,40 @@ fun QueueCollapsedContentModern(
                     )
                 }
 
+                // Sleep timer (shown in connected bar when Player actions at the bottom is OFF, matching Metrolist)
+                if (!actionsAtBottom) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(controlSize)
+                            .clip(middleShape)
+                            .background(if (sleepTimerEnabled) activeContainer else inactiveContainer)
+                            .clickable(onClick = onSleepTimerClick)
+                            .padding(horizontal = if (sleepTimerEnabled) 10.dp else 11.dp),
+                    ) {
+                        if (sleepTimerEnabled) {
+                            Text(
+                                text = makeTimeString(sleepTimerTimeLeft),
+                                color = activeContent,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(id = R.drawable.bedtime),
+                                contentDescription = stringResource(id = R.string.sleep_timer),
+                                tint = inactiveContent,
+                                modifier = Modifier.size(iconSize),
+                            )
+                        }
+                    }
+                }
+
                 // Shuffle
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = 48.dp, height = controlSize)
+                        .size(width = pillWidth, height = controlSize)
                         .clip(middleShape)
                         .background(if (shuffleModeEnabled) activeContainer else inactiveContainer)
                         .clickable(onClick = onShuffleClick),
@@ -1549,7 +1597,7 @@ fun QueueCollapsedContentModern(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = 48.dp, height = controlSize)
+                        .size(width = pillWidth, height = controlSize)
                         .clip(middleShape)
                         .background(inactiveContainer)
                         .clickable(onClick = onShowLyrics),
@@ -1567,7 +1615,7 @@ fun QueueCollapsedContentModern(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(width = 48.dp, height = controlSize)
+                        .size(width = pillWidth, height = controlSize)
                         .clip(trailingShape)
                         .background(if (repeatActive) activeContainer else inactiveContainer)
                         .clickable(onClick = onRepeatModeClick),
@@ -1602,6 +1650,191 @@ fun QueueCollapsedContentModern(
                     modifier = Modifier.size(22.dp),
                 )
             }
+        }
+    }
+}
+
+private data class ClassicBottomBarSpec(
+    val outerPadding: Dp,
+    val itemPadding: Dp,
+    val iconGap: Dp,
+    val minSpacing: Dp,
+    val showLabels: Boolean,
+)
+
+/**
+ * Metrolist Classic bottom bar (VintageClassicBottomBar):
+ * Evenly spaced Queue, Sleep Timer, and Lyrics items that adapt gracefully to screen width.
+ */
+@Composable
+fun QueueCollapsedContentClassic(
+    showCodecOnPlayer: Boolean,
+    currentFormat: FormatEntity?,
+    textBackgroundColor: Color,
+    sleepTimerEnabled: Boolean,
+    sleepTimerTimeLeft: Long,
+    onExpandQueue: () -> Unit,
+    onSleepTimerClick: () -> Unit,
+    onShowLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+    val isDarkBackdrop = textBackgroundColor == Color.White
+    val iconColor = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val labelColor = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        textBackgroundColor
+    }
+
+    val queueText = stringResource(id = R.string.queue)
+    val sleepTimerText = stringResource(id = R.string.sleep_timer)
+    val lyricsText = stringResource(id = R.string.lyrics)
+    val sleepLabel = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else sleepTimerText
+    val textStyle = MaterialTheme.typography.labelLarge
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showCodecOnPlayer && currentFormat != null) {
+            val codec = currentFormat.mimeType.substringAfter("/").uppercase()
+            val bitrate = "${currentFormat.bitrate / 1000} kbps"
+            CodecInfoRow(
+                codec = codec,
+                bitrate = bitrate,
+                fileSize = "",
+                textColor = textBackgroundColor.copy(alpha = 0.6f),
+            )
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    ),
+                ),
+        ) {
+            val labels = listOf(queueText, sleepLabel, lyricsText)
+            val textWidths = remember(labels, textStyle, density, textMeasurer) {
+                labels.map { label ->
+                    with(density) {
+                        textMeasurer
+                            .measure(text = label, style = textStyle, softWrap = false, maxLines = 1)
+                            .size.width
+                            .toDp()
+                    }
+                }
+            }
+
+            val specs = listOf(
+                ClassicBottomBarSpec(30.dp, 12.dp, 6.dp, 8.dp, showLabels = true),
+                ClassicBottomBarSpec(12.dp, 6.dp, 4.dp, 4.dp, showLabels = true),
+                ClassicBottomBarSpec(16.dp, 0.dp, 0.dp, 0.dp, showLabels = false),
+            )
+            val spec = specs.firstOrNull { candidate ->
+                !candidate.showLabels || run {
+                    val items = textWidths.fold(0.dp) { sum, textWidth ->
+                        sum + candidate.itemPadding * 2 + 20.dp + candidate.iconGap + textWidth
+                    }
+                    items + candidate.minSpacing * labels.lastIndex <= maxWidth - candidate.outerPadding * 2
+                }
+            } ?: specs.last()
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spec.outerPadding, vertical = 10.dp),
+            ) {
+                ClassicBottomBarItem(
+                    iconRes = R.drawable.queue_music,
+                    label = queueText,
+                    showLabel = spec.showLabels,
+                    spec = spec,
+                    iconColor = iconColor,
+                    labelColor = labelColor,
+                    onClick = onExpandQueue,
+                )
+                ClassicBottomBarItem(
+                    iconRes = R.drawable.bedtime,
+                    label = sleepLabel,
+                    showLabel = spec.showLabels || sleepTimerEnabled,
+                    spec = spec,
+                    iconColor = iconColor,
+                    labelColor = labelColor,
+                    onClick = onSleepTimerClick,
+                )
+                ClassicBottomBarItem(
+                    iconRes = R.drawable.lyrics,
+                    label = lyricsText,
+                    showLabel = spec.showLabels,
+                    spec = spec,
+                    iconColor = iconColor,
+                    labelColor = labelColor,
+                    onClick = onShowLyrics,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicBottomBarItem(
+    iconRes: Int,
+    label: String,
+    showLabel: Boolean,
+    spec: ClassicBottomBarSpec,
+    iconColor: Color,
+    labelColor: Color,
+    onClick: () -> Unit,
+) {
+    if (showLabel) {
+        TextButton(
+            onClick = onClick,
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = labelColor,
+                disabledContentColor = labelColor.copy(alpha = 0.38f),
+            ),
+            contentPadding = PaddingValues(
+                horizontal = if (spec.showLabels) spec.itemPadding else 6.dp,
+                vertical = 8.dp,
+            ),
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(if (spec.showLabels) spec.iconGap else 4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+        }
+    } else {
+        IconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.iconButtonColors(
+                contentColor = iconColor,
+                disabledContentColor = iconColor.copy(alpha = 0.38f),
+            ),
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }

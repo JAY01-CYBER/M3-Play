@@ -255,11 +255,24 @@ fun AppearanceSettings(
     if (showPlayerDesignDialog) {
         EnumDialog(
             onDismiss = { showPlayerDesignDialog = false },
-            onSelect = { onPlayerDesignStyleChange(it); showPlayerDesignDialog = false },
+            onSelect = {
+                onPlayerDesignStyleChange(it)
+                if (it == PlayerDesignStyle.CLASSIC) {
+                    onMonochromePlayerControlsChange(true)
+                }
+                showPlayerDesignDialog = false
+            },
             title = stringResource(R.string.player_design_style),
             current = playerDesignStyle,
             values = PlayerDesignStyle.values().toList(),
-            valueText = { if (it == PlayerDesignStyle.MODERN) "Modern (Metrolist)" else it.name }
+            valueText = {
+                when (it) {
+                    PlayerDesignStyle.MODERN -> "Modern (Metrolist)"
+                    PlayerDesignStyle.VINTAGE -> "Vintage (Metrolist)"
+                    PlayerDesignStyle.CLASSIC -> "Classic (Metrolist)"
+                    else -> it.name
+                }
+            }
         )
     }
 
@@ -563,7 +576,16 @@ fun AppearanceSettings(
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.palette),
                             title = { Text(stringResource(R.string.player_design_style)) },
-                            description = { Text(if (playerDesignStyle == PlayerDesignStyle.MODERN) "Modern (Metrolist)" else playerDesignStyle.name) },
+                            description = {
+                                Text(
+                                    when (playerDesignStyle) {
+                                        PlayerDesignStyle.MODERN -> "Modern (Metrolist)"
+                                        PlayerDesignStyle.VINTAGE -> "Vintage (Metrolist)"
+                                        PlayerDesignStyle.CLASSIC -> "Classic (Metrolist)"
+                                        else -> playerDesignStyle.name
+                                    }
+                                )
+                            },
                             onClick = { showPlayerDesignDialog = true }
                         ))
                         add(Material3SettingsItem(
@@ -601,7 +623,14 @@ fun AppearanceSettings(
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.tune),
                             title = { Text("Player actions at the bottom") },
-                            description = { Text("Move collapse into the bottom controls, within reach of your thumb") },
+                            description = {
+                                Text(
+                                    if (playerDesignStyle == PlayerDesignStyle.CLASSIC)
+                                        "Classic style keeps collapse at the top bar"
+                                    else
+                                        "Move collapse into the bottom controls, within reach of your thumb"
+                                )
+                            },
                             trailingContent = { Switch(checked = playerActionsAtBottom, onCheckedChange = onPlayerActionsAtBottomChange, thumbContent = { Icon(painterResource(if (playerActionsAtBottom) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
                             onClick = { onPlayerActionsAtBottomChange(!playerActionsAtBottom) }
                         ))
