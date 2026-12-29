@@ -458,17 +458,11 @@ fun BottomSheetPlayer(
             val insetsController = androidx.core.view.WindowCompat.getInsetsController(win, view)
             insetsController.systemBarsBehavior =
                 androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            when {
-                isFullScreen -> {
-                    insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                }
-                immersiveActive -> {
-                    insetsController.show(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-                    insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-                }
-                else -> {
-                    insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                }
+            if (isFullScreen || immersiveActive) {
+                insetsController.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            } else {
+                kotlinx.coroutines.delay(100L)
+                insetsController.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             }
         }
     }
