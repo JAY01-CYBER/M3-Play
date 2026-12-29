@@ -17,6 +17,8 @@
  */
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.ui.screens.settings.ArtworkSettings
 import com.j.m3play.ui.screens.settings.DonationScreen
 
 import com.j.m3play.ui.screens.settings.AndroidAutoSettings
@@ -362,6 +364,9 @@ fun NavGraphBuilder.navigationBuilder(
     // 👇 YAHAN PE AAGAYA TUMHARA MISSING ROUTE 👇
     composable("settings/appearance/font") {
         FontSettings() 
+    }
+    composable("settings/appearance/artwork") {
+        ArtworkSettings(navController, scrollBehavior)
     }
     // 👆======================================👆
 

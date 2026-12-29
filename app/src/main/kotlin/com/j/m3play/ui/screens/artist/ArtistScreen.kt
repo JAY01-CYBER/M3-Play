@@ -5,6 +5,24 @@
 
 package com.j.m3play.ui.screens.artist
 
+import com.j.m3play.utils.rememberEnumPreference
+
+import com.j.m3play.utils.MetrolistArtworkService
+
+import com.j.m3play.utils.AppleMusicArtistArtwork
+
+import com.j.m3play.ui.player.CanvasArtworkPlayer
+
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+
+import com.j.m3play.constants.AppleMusicArtistVideosKey
+
+import com.j.m3play.constants.AppleMusicArtistVideoResolutionKey
+
+import com.j.m3play.constants.AppleMusicArtistImagesKey
+
+import com.j.m3play.constants.AnimatedCoverResolution
+
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -225,8 +243,35 @@ fun ArtistScreen(
     val smartTextColor = if (isLightBackground) Color.Black else Color.White
     val smartIconColor = if (isLightBackground) Color.Black.copy(alpha = 0.8f) else Color.White
 
-    val thumbnail = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
+    val rawThumbnail = artistPage?.artist?.thumbnail ?: libraryArtist?.artist?.thumbnailUrl
     val artistName = artistPage?.artist?.title ?: libraryArtist?.artist?.name ?: stringResource(R.string.unknown_artist)
+
+    val appleMusicArtistImages by rememberPreference(AppleMusicArtistImagesKey, false)
+    val appleMusicArtistVideos by rememberPreference(AppleMusicArtistVideosKey, false)
+    val artistVideoResolution by rememberEnumPreference(AppleMusicArtistVideoResolutionKey, AnimatedCoverResolution.ORIGINAL)
+    val disableAnimatedOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+
+    var appleArtistArtwork by remember(artistId, artistName, appleMusicArtistImages, appleMusicArtistVideos, artistVideoResolution, disableAnimatedOnMobileData) {
+        mutableStateOf<AppleMusicArtistArtwork?>(null)
+    }
+
+    LaunchedEffect(artistId, artistName, appleMusicArtistImages, appleMusicArtistVideos, artistVideoResolution, disableAnimatedOnMobileData) {
+        if ((!appleMusicArtistImages && !appleMusicArtistVideos) || artistName.isBlank()) {
+            appleArtistArtwork = null
+            return@LaunchedEffect
+        }
+        appleArtistArtwork = MetrolistArtworkService.fetchAppleMusicArtistArtwork(
+            context = context,
+            artistName = artistName,
+            includeImage = appleMusicArtistImages,
+            includeVideo = appleMusicArtistVideos,
+            videoResolution = artistVideoResolution,
+            disableOnMobileData = disableAnimatedOnMobileData,
+        )
+    }
+
+    val thumbnail = (if (appleMusicArtistImages) appleArtistArtwork?.imageUrl else null) ?: rawThumbnail
+    val artistProfileVideoUrl = if (appleMusicArtistVideos) appleArtistArtwork?.videoUrl else null
 
     LaunchedEffect(libraryArtist) { showLocal = libraryArtist?.artist?.isLocal == true }
 
@@ -276,6 +321,7 @@ fun ArtistScreen(
                         artistName = artistName,
                         statsSubtitle = artistStatsSubtitle,
                         thumbnail = thumbnail,
+                        artistVideoUrl = artistProfileVideoUrl,
                         isSubscribed = libraryArtist?.artist?.bookmarkedAt != null,
                         showLocal = showLocal,
                         hasSongs = librarySongs.isNotEmpty(),
@@ -799,6 +845,7 @@ private fun ArtistGlossyHeader(
     artistName: String,
     statsSubtitle: String?,
     thumbnail: String?,
+    artistVideoUrl: String? = null,
     isSubscribed: Boolean,
     showLocal: Boolean,
     hasSongs: Boolean,
@@ -826,6 +873,14 @@ private fun ArtistGlossyHeader(
                     contentDescription = null, 
                     contentScale = ContentScale.Crop, 
                     modifier = Modifier.fillMaxSize()
+                )
+            }
+            if (!artistVideoUrl.isNullOrBlank()) {
+                CanvasArtworkPlayer(
+                    primaryUrl = artistVideoUrl,
+                    fallbackUrl = null,
+                    isPlaying = true,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             

@@ -80,6 +80,15 @@ enum class MiniPlayerStyle {
 
 val HidePlayerThumbnailKey = booleanPreferencesKey("hidePlayerThumbnail")
 val M3PlayCanvasKey = booleanPreferencesKey("archiveTuneCanvas")
+val EnableAnimatedCoversKey = booleanPreferencesKey("enableAnimatedCovers")
+val DisableAnimatedArtworkOnMobileDataKey = booleanPreferencesKey("disableAnimatedArtworkOnMobileData")
+val AnimatedCoverResolutionKey = stringPreferencesKey("animatedCoverResolution")
+val ArtworkSourcesOrderKey = stringPreferencesKey("artworkSourcesOrder")
+val ArtworkSourcesEnabledKey = stringPreferencesKey("artworkSourcesEnabled")
+val YouTubeCanvasQualityKey = stringPreferencesKey("youtubeCanvasQuality")
+val AppleMusicArtistImagesKey = booleanPreferencesKey("appleMusicArtistImages")
+val AppleMusicArtistVideosKey = booleanPreferencesKey("appleMusicArtistVideos")
+val AppleMusicArtistVideoResolutionKey = stringPreferencesKey("appleMusicArtistVideoResolution")
 val ThumbnailCornerRadiusKey = floatPreferencesKey("thumbnailCornerRadius")
 val CropThumbnailToSquareKey = booleanPreferencesKey("cropThumbnailToSquare")
 
@@ -706,3 +715,24 @@ val SelectedAppIconKey = stringPreferencesKey("selectedAppIcon")
 val AutoBackupEnabledKey = booleanPreferencesKey("autoBackupEnabled")
 val AutoBackupFrequencyKey = stringPreferencesKey("autoBackupFrequency")
 val AutoBackupLastSuccessKey = longPreferencesKey("autoBackupLastSuccess")
+
+
+enum class AnimatedCoverResolution(val maxDimension: Int, val displayLabel: String) {
+    LOW_360(360, "Low (360p)"),
+    MEDIUM_720(720, "Medium (720p)"),
+    HIGH_1080(1080, "High (1080p)"),
+    ORIGINAL(Int.MAX_VALUE, "Original"),
+}
+
+enum class YouTubeCanvasQuality(val maxHeight: Int, val displayLabel: String) {
+    P360(360, "360p"),
+    P480(480, "480p"),
+    P720(720, "720p"),
+    P1080(1080, "1080p"),
+}
+
+enum class ArtworkSource(val displayLabel: String) {
+    YOUTUBE_VIDEO("YouTube music video"),
+    SPOTIFY_CANVAS("Spotify Canvas"),
+    APPLE_MUSIC("Apple Music"),
+}

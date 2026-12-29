@@ -7,6 +7,32 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.utils.rememberPreference
+
+import com.j.m3play.utils.rememberEnumPreference
+
+import com.j.m3play.utils.MetrolistArtworkService
+
+import com.j.m3play.utils.ArtworkFetchConfig
+
+import com.j.m3play.constants.YouTubeCanvasQualityKey
+
+import com.j.m3play.constants.YouTubeCanvasQuality
+
+import com.j.m3play.constants.M3PlayCanvasKey
+
+import com.j.m3play.constants.EnableAnimatedCoversKey
+
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+
+import com.j.m3play.constants.ArtworkSourcesOrderKey
+
+import com.j.m3play.constants.ArtworkSourcesEnabledKey
+
+import com.j.m3play.constants.AnimatedCoverResolutionKey
+
+import com.j.m3play.constants.AnimatedCoverResolution
+
 import androidx.core.view.WindowInsetsCompat
 
 import androidx.compose.ui.platform.LocalView
@@ -267,42 +293,58 @@ fun FullscreenArtworkBackground(
     val topBarExtraPx = with(density) { (if (actionsAtBottom) 0.dp else 56.dp).roundToPx() }
     val topInset = (if (immersivePlayer) 0 else staticStatusBarPx) + topBarExtraPx
 
-    var canvasArtwork by remember(mediaId, canvasEnabled) {
-        mutableStateOf(
-            if (canvasEnabled && !mediaId.isNullOrBlank()) CanvasArtworkPlaybackCache.get(mediaId) else null
+    val context = LocalContext.current
+    val canvasToggleEnabled by rememberPreference(M3PlayCanvasKey, false)
+    val animatedCoversEnabled by rememberPreference(EnableAnimatedCoversKey, false)
+    val disableOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+    val animatedCoverResolution by rememberEnumPreference(AnimatedCoverResolutionKey, AnimatedCoverResolution.HIGH_1080)
+    val sourcesOrderCsv by rememberPreference(ArtworkSourcesOrderKey, MetrolistArtworkService.DEFAULT_SOURCE_ORDER)
+    val sourcesEnabledCsv by rememberPreference(ArtworkSourcesEnabledKey, MetrolistArtworkService.DEFAULT_SOURCES_ENABLED)
+    val youtubeCanvasQuality by rememberEnumPreference(YouTubeCanvasQualityKey, YouTubeCanvasQuality.P1080)
+
+    val artworkConfig = remember(
+        canvasEnabled,
+        canvasToggleEnabled,
+        animatedCoversEnabled,
+        disableOnMobileData,
+        animatedCoverResolution,
+        sourcesOrderCsv,
+        sourcesEnabledCsv,
+        youtubeCanvasQuality,
+    ) {
+        ArtworkFetchConfig(
+            canvasEnabled = canvasEnabled && canvasToggleEnabled,
+            animatedCoversEnabled = animatedCoversEnabled,
+            disableOnMobileData = disableOnMobileData,
+            animatedCoverResolution = animatedCoverResolution,
+            sourceOrder = MetrolistArtworkService.parseSourceOrder(sourcesOrderCsv),
+            enabledSources = MetrolistArtworkService.parseEnabledSources(sourcesEnabledCsv),
+            youtubeCanvasQuality = youtubeCanvasQuality,
         )
     }
 
-    LaunchedEffect(mediaId, canvasEnabled, songTitle, artistName, albumName) {
-        if (!canvasEnabled || mediaId.isNullOrBlank()) {
+    var canvasArtwork by remember(mediaId, artworkConfig.cacheKey, disableOnMobileData) {
+        mutableStateOf<CanvasArtwork?>(null)
+    }
+
+    LaunchedEffect(mediaId, songTitle, artistName, albumName, artworkConfig.cacheKey, disableOnMobileData) {
+        if (!artworkConfig.isAnyEnabled || mediaId.isNullOrBlank()) {
             canvasArtwork = null
             return@LaunchedEffect
         }
-        CanvasArtworkPlaybackCache.get(mediaId)?.let { cached ->
-            canvasArtwork = cached
+        if (disableOnMobileData && MetrolistArtworkService.isOnMobileData(context)) {
+            canvasArtwork = null
             return@LaunchedEffect
         }
-        val fetched = withContext(Dispatchers.IO) {
-            val cleanTitle = normalizeFullscreenCanvasSongTitle(songTitle.orEmpty())
-            val cleanArtist = normalizeFullscreenCanvasArtistName(artistName.orEmpty())
-            val cleanAlbum = albumName.orEmpty().trim()
-            var result: CanvasArtwork? = null
-            if (cleanAlbum.isNotBlank()) {
-                result = runCatching {
-                    MonochromeAlbumCanvas.getByAlbumArtist(album = cleanAlbum, artist = cleanArtist)
-                }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
-            }
-            if (result == null && cleanTitle.isNotBlank()) {
-                result = runCatching {
-                    MonochromeApiCanvas.getBySongArtist(
-                        song = cleanTitle,
-                        artist = cleanArtist,
-                        album = cleanAlbum.takeIf { it.isNotBlank() },
-                    )
-                }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
-            }
-            result
-        }
+        val fetched = MetrolistArtworkService.resolveTrackArtwork(
+            context = context,
+            mediaId = mediaId,
+            songTitle = songTitle.orEmpty(),
+            artistName = artistName.orEmpty(),
+            albumName = albumName,
+            preferTall = true,
+            config = artworkConfig,
+        )
         canvasArtwork = fetched
         if (fetched != null) {
             CanvasArtworkPlaybackCache.put(mediaId, fetched)

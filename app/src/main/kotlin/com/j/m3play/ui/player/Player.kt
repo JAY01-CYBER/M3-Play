@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.EnableAnimatedCoversKey
+
 import androidx.compose.runtime.derivedStateOf
 
 import com.j.m3play.constants.MonochromePlayerControlsKey
@@ -296,7 +298,9 @@ fun BottomSheetPlayer(
         defaultValue = PlayerThumbnailStyle.COMPACT,
     )
     val fullscreenSwipeEnabled by rememberPreference(SwipeThumbnailKey, true)
-    val fullscreenCanvasEnabled by rememberPreference(M3PlayCanvasKey, false)
+    val canvasSettingEnabled by rememberPreference(M3PlayCanvasKey, false)
+    val animatedCoversSettingEnabled by rememberPreference(EnableAnimatedCoversKey, false)
+    val fullscreenCanvasEnabled = canvasSettingEnabled || animatedCoversSettingEnabled
     val playerActionsAtBottom by rememberPreference(PlayerActionsAtBottomKey, true)
     val immersivePlayer by rememberPreference(ImmersivePlayerKey, false)
     val monochromePlayerControls by rememberPreference(MonochromePlayerControlsKey, true)

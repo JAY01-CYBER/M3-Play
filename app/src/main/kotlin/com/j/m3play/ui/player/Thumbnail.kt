@@ -18,6 +18,26 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.utils.MetrolistArtworkService
+
+import com.j.m3play.utils.ArtworkFetchConfig
+
+import com.j.m3play.constants.YouTubeCanvasQualityKey
+
+import com.j.m3play.constants.YouTubeCanvasQuality
+
+import com.j.m3play.constants.EnableAnimatedCoversKey
+
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+
+import com.j.m3play.constants.ArtworkSourcesOrderKey
+
+import com.j.m3play.constants.ArtworkSourcesEnabledKey
+
+import com.j.m3play.constants.AnimatedCoverResolutionKey
+
+import com.j.m3play.constants.AnimatedCoverResolution
+
 import androidx.compose.runtime.key
 
 import android.content.ClipData
@@ -396,6 +416,12 @@ fun Thumbnail(
     val hidePlayerThumbnail by rememberPreference(HidePlayerThumbnailKey, false)
     val cropThumbnailToSquare by rememberPreference(CropThumbnailToSquareKey, false)
     val archiveTuneCanvasEnabled by rememberPreference(M3PlayCanvasKey, false)
+    val animatedCoversEnabled by rememberPreference(EnableAnimatedCoversKey, false)
+    val disableAnimatedOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+    val animatedCoverResolution by rememberEnumPreference(AnimatedCoverResolutionKey, AnimatedCoverResolution.HIGH_1080)
+    val artworkSourcesOrderCsv by rememberPreference(ArtworkSourcesOrderKey, MetrolistArtworkService.DEFAULT_SOURCE_ORDER)
+    val artworkSourcesEnabledCsv by rememberPreference(ArtworkSourcesEnabledKey, MetrolistArtworkService.DEFAULT_SOURCES_ENABLED)
+    val youtubeCanvasQuality by rememberEnumPreference(YouTubeCanvasQualityKey, YouTubeCanvasQuality.P1080)
     
     val rawPlayerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -935,9 +961,18 @@ internal fun CanvasArtworkPlayer(
 
     LaunchedEffect(currentUrl, exoPlayer) {
         val normalized = currentUrl.trim()
-        val mimeType = if (normalized.lowercase().contains("mp4")) MimeTypes.VIDEO_MP4 else MimeTypes.APPLICATION_M3U8
+        val lowerUrl = normalized.lowercase()
+        val mimeType = when {
+            lowerUrl.contains(".m3u8") -> MimeTypes.APPLICATION_M3U8
+            lowerUrl.contains("webm") -> MimeTypes.VIDEO_WEBM
+            lowerUrl.contains("mp4") -> MimeTypes.VIDEO_MP4
+            else -> null
+        }
         exoPlayer.stop()
-        exoPlayer.setMediaItem(MediaItem.Builder().setUri(normalized).setMimeType(mimeType).build())
+        val mediaItem = MediaItem.Builder().setUri(normalized).apply {
+            if (mimeType != null) setMimeType(mimeType)
+        }.build()
+        exoPlayer.setMediaItem(mediaItem)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = isPlaying
     }

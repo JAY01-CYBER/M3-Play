@@ -663,6 +663,13 @@ fun AppearanceSettings(
                         ))
                         add(Material3SettingsItem(
                             icon = painterResource(R.drawable.motion_photos_on),
+                            title = { Text("Artwork") },
+                            description = { Text("Canvas, animated covers, sources, and artist artwork") },
+                            showChevron = true,
+                            onClick = { navController.navigate("settings/appearance/artwork") }
+                        ))
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.motion_photos_on),
                             title = { Text(stringResource(R.string.m3play_canvas)) },
                             description = { Text(stringResource(R.string.m3play_canvas_desc)) },
                             trailingContent = { Switch(checked = archiveTuneCanvasEnabled, onCheckedChange = onM3PlayCanvasEnabledChange, thumbContent = { Icon(painterResource(if (archiveTuneCanvasEnabled) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
