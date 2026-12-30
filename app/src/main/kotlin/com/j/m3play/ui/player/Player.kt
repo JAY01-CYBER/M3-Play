@@ -342,7 +342,8 @@ fun BottomSheetPlayer(
         playerDesignStyle == PlayerDesignStyle.MODERN ||
             playerDesignStyle == PlayerDesignStyle.VINTAGE ||
             playerDesignStyle == PlayerDesignStyle.CLASSIC
-    val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC
+    val isAppleMusicStyle = playerDesignStyle == PlayerDesignStyle.APPLE_MUSIC
+    val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC && !isAppleMusicStyle
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     // In Compact mode, resolve ONLY real Canvas sources (Spotify Canvas / YouTube Video Canvas;
     // Apple Music animated covers animate inside the square Compact card). Promote to Fullscreen
@@ -1022,7 +1023,90 @@ fun BottomSheetPlayer(
     }
 
     val dynamicQueuePeekHeight =
-        if (playerDesignStyle == PlayerDesignStyle.V5) {
+        if (isAppleMusicStyle) {
+                        var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
+                        var amQueueOpen by remember { mutableStateOf(false) }
+                        val amForeground = if (TextBackgroundColor == Color.White) Color.White else MaterialTheme.colorScheme.onSurface
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black)
+                                .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                        ) {
+                            LiquidBackground(
+                                artworkUrl = enrichedMetadata?.thumbnailUrl,
+                                isPlaying = isPlaying,
+                                visible = !state.isCollapsed,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.35f)),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer { alpha = expandProgressSafeAlpha },
+                            ) {
+                                enrichedMetadata?.let { meta ->
+                                    AppleMusicPlayerPortrait(
+                                        mediaMetadata = meta,
+                                        currentLyrics = currentLyrics,
+                                        lyricsOpen = amLyricsOpen,
+                                        onToggleLyrics = {
+                                            amQueueOpen = false
+                                            amLyricsOpen = !amLyricsOpen
+                                        },
+                                        onCloseLyrics = { amLyricsOpen = false },
+                                        queueOpen = amQueueOpen,
+                                        onToggleQueue = {
+                                            amLyricsOpen = false
+                                            amQueueOpen = !amQueueOpen
+                                        },
+                                        onCloseQueue = { amQueueOpen = false },
+                                        playbackState = playbackState,
+                                        isPlaying = isPlaying,
+                                        isLoading = playbackState == STATE_BUFFERING,
+                                        canSkipPrevious = canSkipPrevious,
+                                        canSkipNext = canSkipNext,
+                                        currentSongLiked = currentSong?.song?.liked == true,
+                                        sliderPosition = sliderPosition,
+                                        position = position,
+                                        duration = duration,
+                                        currentFormat = currentFormat,
+                                        foreground = amForeground,
+                                        menuState = menuState,
+                                        navController = navController,
+                                        onToggleLike = { playerConnection.toggleLike() },
+                                        onPreviousClick = { playerConnection.player.seekToPrevious() },
+                                        onNextClick = { playerConnection.player.seekToNext() },
+                                        onPlayPauseClick = {
+                                            if (isPlaying) playerConnection.player.pause() else playerConnection.player.play()
+                                        },
+                                        onSliderValueChange = onSliderValueChange,
+                                        onSliderValueChangeFinished = onSliderValueChangeFinished,
+                                        onShowLyricsScreen = { showLyricsScreen = true },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                AppleMusicBottomBar(
+                                    textBackgroundColor = amForeground,
+                                    lyricsOpen = amLyricsOpen,
+                                    queueOpen = amQueueOpen,
+                                    onToggleLyrics = {
+                                        amQueueOpen = false
+                                        amLyricsOpen = !amLyricsOpen
+                                    },
+                                    onExpandQueue = {
+                                        amLyricsOpen = false
+                                        amQueueOpen = !amQueueOpen
+                                        if (!amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                    },
+                                )
+                            }
+                        }
+                    } else if (playerDesignStyle == PlayerDesignStyle.V5) {
             0.dp
         } else if (showCodecOnPlayer) {
             88.dp
@@ -1240,7 +1324,7 @@ fun BottomSheetPlayer(
             animationSpec = tween(durationMillis = 360),
             label = "compactCanvasBackdropAlpha",
         )
-        if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5) {
+        if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5 && !isAppleMusicStyle) {
             if (isExplicitFullscreen) {
                 FullscreenArtworkBackground(
                     thumbnailUrl = enrichedMetadata?.thumbnailUrl ?: mediaMetadata?.thumbnailUrl,

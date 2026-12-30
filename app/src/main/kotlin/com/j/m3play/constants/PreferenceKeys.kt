@@ -59,6 +59,7 @@ val NavigationBarStyleKey = stringPreferencesKey("navigationBarStyle")
 
 enum class NavigationBarStyle {
     CLASSIC,
+    APPLE_MUSIC,
     LIQUID_GLASS,
 }
 val GridItemsSizeKey = stringPreferencesKey("gridItemSize")

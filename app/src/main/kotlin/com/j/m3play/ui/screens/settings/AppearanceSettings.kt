@@ -271,6 +271,7 @@ fun AppearanceSettings(
                     PlayerDesignStyle.MODERN -> "Modern (Metrolist)"
                     PlayerDesignStyle.VINTAGE -> "Vintage (Metrolist)"
                     PlayerDesignStyle.CLASSIC -> "Classic (Metrolist)"
+    PlayerDesignStyle.APPLE_MUSIC -> "Apple Music (LunarTune)"
                     else -> it.name
                 }
             }
