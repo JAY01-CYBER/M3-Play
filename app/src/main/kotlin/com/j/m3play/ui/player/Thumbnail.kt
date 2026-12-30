@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.ArtworkSource
+
 import kotlin.math.max
 
 import android.graphics.Bitmap
@@ -445,21 +447,21 @@ fun Thumbnail(
     val artworkSourcesEnabledCsv by rememberPreference(ArtworkSourcesEnabledKey, MetrolistArtworkService.DEFAULT_SOURCES_ENABLED)
     val youtubeCanvasQuality by rememberEnumPreference(YouTubeCanvasQualityKey, YouTubeCanvasQuality.P1080)
     val thumbnailArtworkConfig = remember(
-        archiveTuneCanvasEnabled,
         animatedCoversEnabled,
         disableAnimatedOnMobileData,
         animatedCoverResolution,
-        artworkSourcesOrderCsv,
         artworkSourcesEnabledCsv,
         youtubeCanvasQuality,
     ) {
+        val enabled = MetrolistArtworkService.parseEnabledSources(artworkSourcesEnabledCsv)
+        val allowAppleCoverInCard = animatedCoversEnabled && ArtworkSource.APPLE_MUSIC in enabled
         ArtworkFetchConfig(
-            canvasEnabled = archiveTuneCanvasEnabled,
-            animatedCoversEnabled = animatedCoversEnabled,
+            canvasEnabled = false,
+            animatedCoversEnabled = allowAppleCoverInCard,
             disableOnMobileData = disableAnimatedOnMobileData,
             animatedCoverResolution = animatedCoverResolution,
-            sourceOrder = MetrolistArtworkService.parseSourceOrder(artworkSourcesOrderCsv),
-            enabledSources = MetrolistArtworkService.parseEnabledSources(artworkSourcesEnabledCsv),
+            sourceOrder = if (allowAppleCoverInCard) listOf(ArtworkSource.APPLE_MUSIC) else emptyList(),
+            enabledSources = if (allowAppleCoverInCard) setOf(ArtworkSource.APPLE_MUSIC) else emptySet(),
             youtubeCanvasQuality = youtubeCanvasQuality,
         )
     }
@@ -733,10 +735,32 @@ private fun ThumbnailItem(
             },
         contentAlignment = Alignment.Center
     ) {
+        val playerSharedScope = LocalPlayerArtworkSharedScope.current
+        val playerAnimScope = LocalPlayerArtworkAnimatedScope.current
+        val albumArtShape = RoundedCornerShape(dimensions.cornerRadius)
+        val usePlayerSharedArt =
+            item.mediaId == currentMediaId &&
+                playerSharedScope != null &&
+                playerAnimScope != null
+
         Box(
             modifier = Modifier
+                .then(
+                    if (usePlayerSharedArt) {
+                        with(playerSharedScope!!) {
+                            Modifier.sharedElement(
+                                sharedContentState = rememberSharedContentState(key = PLAYER_ALBUM_ART_SHARED_KEY),
+                                animatedVisibilityScope = playerAnimScope!!,
+                                boundsTransform = PlayerAlbumArtBoundsTransform,
+                                clipInOverlayDuringTransition = OverlayClip(albumArtShape),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .size(dimensions.thumbnailSize)
-                .clip(RoundedCornerShape(dimensions.cornerRadius))
+                .clip(albumArtShape)
         ) {
             if (hidePlayerThumbnail) {
                 HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
@@ -748,7 +772,7 @@ private fun ThumbnailItem(
                 }
 
                 var imageModifier: Modifier = Modifier
-                if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                if (!usePlayerSharedArt && sharedTransitionScope != null && animatedVisibilityScope != null) {
                     with(sharedTransitionScope) {
                         imageModifier = Modifier.sharedElement(
                             sharedContentState = rememberSharedContentState(key = "image_${item.mediaId}"),

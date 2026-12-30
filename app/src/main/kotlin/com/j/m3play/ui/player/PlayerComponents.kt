@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+
 import androidx.compose.animation.shrinkHorizontally
 
 import androidx.compose.animation.expandHorizontally
@@ -3155,6 +3157,7 @@ private fun V9PlaybackProgress(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 
 
@@ -3189,7 +3192,8 @@ fun PlayerControlsContent(
     isFullScreen: Boolean = false,
     onToggleFullScreen: () -> Unit = {}
 ,
-    showSmallArtwork: Boolean = false
+    showSmallArtwork: Boolean = false,
+    useSharedAlbumArt: Boolean = false
 ) {
     if (playerDesignStyle == PlayerDesignStyle.V7) {
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -3238,21 +3242,41 @@ fun PlayerControlsContent(
             .padding(horizontal = PlayerHorizontalPadding),
     ) {
         
+        val playerSharedScope = LocalPlayerArtworkSharedScope.current
         AnimatedVisibility(
             visible = (showInlineLyrics || showSmallArtwork) && !mediaMetadata.thumbnailUrl.isNullOrBlank(),
             enter = expandHorizontally(clip = false) + fadeIn(),
             exit = shrinkHorizontally(clip = false) + fadeOut(),
             label = "SmallArtworkBesideTitle",
         ) {
+            val smallArtShape = RoundedCornerShape(10.dp)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(
-                    model = mediaMetadata.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
+                        .then(
+                            if (playerSharedScope != null && useSharedAlbumArt) {
+                                with(playerSharedScope) {
+                                    Modifier.sharedElement(
+                                        sharedContentState = rememberSharedContentState(key = PLAYER_ALBUM_ART_SHARED_KEY),
+                                        animatedVisibilityScope = this@AnimatedVisibility,
+                                        boundsTransform = PlayerAlbumArtBoundsTransform,
+                                        clipInOverlayDuringTransition = OverlayClip(smallArtShape),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
                         .size(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                )
+                        .clip(smallArtShape),
+                ) {
+                    AsyncImage(
+                        model = mediaMetadata.thumbnailUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
             }
         }

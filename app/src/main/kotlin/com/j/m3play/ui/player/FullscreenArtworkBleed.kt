@@ -270,6 +270,8 @@ fun FullscreenArtworkBackground(
     isPlaying: Boolean = false,
     actionsAtBottom: Boolean = true,
     immersivePlayer: Boolean = false,
+    preloadedCanvas: CanvasArtwork? = null,
+    onCanvasVideoReadyChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -323,11 +325,15 @@ fun FullscreenArtworkBackground(
         )
     }
 
-    var canvasArtwork by remember(mediaId, artworkConfig.cacheKey, disableOnMobileData) {
-        mutableStateOf<CanvasArtwork?>(null)
+    var canvasArtwork by remember(mediaId, artworkConfig.cacheKey, disableOnMobileData, preloadedCanvas) {
+        mutableStateOf<CanvasArtwork?>(preloadedCanvas)
     }
 
-    LaunchedEffect(mediaId, songTitle, artistName, albumName, artworkConfig.cacheKey, disableOnMobileData) {
+    LaunchedEffect(mediaId, songTitle, artistName, albumName, artworkConfig.cacheKey, disableOnMobileData, preloadedCanvas) {
+        if (preloadedCanvas != null) {
+            canvasArtwork = preloadedCanvas
+            return@LaunchedEffect
+        }
         if (!artworkConfig.isAnyEnabled || mediaId.isNullOrBlank()) {
             canvasArtwork = null
             return@LaunchedEffect
@@ -394,12 +400,18 @@ fun FullscreenArtworkBackground(
         }
 
         val activeCanvas = canvasArtwork
+        LaunchedEffect(activeCanvas) {
+            if (activeCanvas == null) {
+                onCanvasVideoReadyChanged(false)
+            }
+        }
         if (canvasEnabled && activeCanvas != null) {
             if (isLandscape) {
                 CanvasArtworkPlayer(
                     primaryUrl = activeCanvas.animated,
                     fallbackUrl = activeCanvas.videoUrl,
                     isPlaying = isPlaying,
+                    onVideoReadyChanged = onCanvasVideoReadyChanged,
                     modifier = Modifier
                         .fillMaxWidth(0.58f)
                         .fillMaxHeight()
@@ -456,7 +468,10 @@ fun FullscreenArtworkBackground(
                         primaryUrl = activeCanvas.animated,
                         fallbackUrl = activeCanvas.videoUrl,
                         isPlaying = isPlaying,
-                        onVideoReadyChanged = { isCanvasVideoReady = it },
+                        onVideoReadyChanged = { ready ->
+                            isCanvasVideoReady = ready
+                            onCanvasVideoReadyChanged(ready)
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

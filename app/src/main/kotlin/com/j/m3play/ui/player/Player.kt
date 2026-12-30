@@ -18,6 +18,32 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.utils.MetrolistArtworkService
+
+import com.j.m3play.utils.ArtworkFetchConfig
+
+import com.j.m3play.constants.YouTubeCanvasQualityKey
+
+import com.j.m3play.constants.YouTubeCanvasQuality
+
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+
+import com.j.m3play.constants.ArtworkSourcesOrderKey
+
+import com.j.m3play.constants.ArtworkSourcesEnabledKey
+
+import com.j.m3play.constants.ArtworkSource
+
+import com.j.m3play.constants.AnimatedCoverResolution
+
+import com.j.m3play.canvas.CanvasArtwork
+
+import androidx.compose.runtime.CompositionLocalProvider
+
+import androidx.compose.animation.SharedTransitionLayout
+
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+
 import androidx.compose.ui.layout.onSizeChanged
 
 import androidx.compose.runtime.mutableIntStateOf
@@ -268,7 +294,7 @@ import kotlin.math.roundToLong
 
 private const val SeekbarSettleToleranceMs = 1_500L
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun BottomSheetPlayer(
     state: BottomSheetState,
@@ -318,41 +344,98 @@ fun BottomSheetPlayer(
             playerDesignStyle == PlayerDesignStyle.CLASSIC
     val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
-    // In Compact mode, when Canvas / Animated Cover is discovered for the current track,
-    // automatically promote to the fullscreen Canvas backdrop and show the mini-thumbnail beside the title.
-    var compactCanvasArtwork by remember(mediaMetadata?.id) {
-        mutableStateOf(mediaMetadata?.id?.let { CanvasArtworkPlaybackCache.get(it) })
+    // In Compact mode, resolve ONLY real Canvas sources (Spotify Canvas / YouTube Video Canvas;
+    // Apple Music animated covers animate inside the square Compact card). Promote to Fullscreen
+    // Canvas ONLY after the background video renders its first frame so Compact never flashes static fullscreen.
+    val compactCanvasContext = LocalContext.current
+    val disableCompactCanvasOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+    val compactCanvasOrderCsv by rememberPreference(ArtworkSourcesOrderKey, MetrolistArtworkService.DEFAULT_SOURCE_ORDER)
+    val compactCanvasEnabledCsv by rememberPreference(ArtworkSourcesEnabledKey, MetrolistArtworkService.DEFAULT_SOURCES_ENABLED)
+    val compactYoutubeCanvasQuality by rememberEnumPreference(YouTubeCanvasQualityKey, YouTubeCanvasQuality.P1080)
+    val compactCanvasConfig = remember(
+        canvasSettingEnabled,
+        disableCompactCanvasOnMobileData,
+        compactCanvasOrderCsv,
+        compactCanvasEnabledCsv,
+        compactYoutubeCanvasQuality,
+    ) {
+        val enabled = MetrolistArtworkService.parseEnabledSources(compactCanvasEnabledCsv) - ArtworkSource.APPLE_MUSIC
+        val order = MetrolistArtworkService.parseSourceOrder(compactCanvasOrderCsv).filter { it in enabled }
+        ArtworkFetchConfig(
+            canvasEnabled = canvasSettingEnabled && enabled.isNotEmpty(),
+            animatedCoversEnabled = false,
+            disableOnMobileData = disableCompactCanvasOnMobileData,
+            animatedCoverResolution = AnimatedCoverResolution.HIGH_1080,
+            sourceOrder = order,
+            enabledSources = enabled,
+            youtubeCanvasQuality = compactYoutubeCanvasQuality,
+        )
     }
-    LaunchedEffect(mediaMetadata?.id, playerThumbnailStyle, fullscreenCanvasEnabled) {
-        val metadataId = mediaMetadata?.id
-        if (metadataId.isNullOrBlank() || !fullscreenCanvasEnabled || playerThumbnailStyle != PlayerThumbnailStyle.COMPACT) {
+    var compactCanvasArtwork by remember(mediaMetadata?.id, compactCanvasConfig.cacheKey, playerThumbnailStyle) {
+        mutableStateOf<CanvasArtwork?>(null)
+    }
+    var isCompactCanvasVideoReady by remember(mediaMetadata?.id, compactCanvasConfig.cacheKey, playerThumbnailStyle) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(
+        mediaMetadata?.id,
+        mediaMetadata?.title,
+        compactCanvasConfig.cacheKey,
+        playerThumbnailStyle,
+        disableCompactCanvasOnMobileData,
+    ) {
+        val meta = mediaMetadata
+        if (
+            meta == null ||
+            meta.id.isBlank() ||
+            playerThumbnailStyle != PlayerThumbnailStyle.COMPACT ||
+            !compactCanvasConfig.canvasEnabled
+        ) {
             compactCanvasArtwork = null
+            isCompactCanvasVideoReady = false
             return@LaunchedEffect
         }
-        val immediate = CanvasArtworkPlaybackCache.get(metadataId)
-        if (immediate != null) {
-            compactCanvasArtwork = immediate
+        if (disableCompactCanvasOnMobileData && MetrolistArtworkService.isOnMobileData(compactCanvasContext)) {
+            compactCanvasArtwork = null
+            isCompactCanvasVideoReady = false
             return@LaunchedEffect
         }
-        repeat(60) {
-            val cached = CanvasArtworkPlaybackCache.get(metadataId)
-            if (cached != null) {
-                compactCanvasArtwork = cached
-                return@LaunchedEffect
-            }
-            delay(150)
+        isCompactCanvasVideoReady = false
+        val resolved = MetrolistArtworkService.resolveTrackArtwork(
+            context = compactCanvasContext,
+            mediaId = meta.id,
+            songTitle = meta.title,
+            artistName = meta.artists.joinToString(", ") { it.name },
+            albumName = meta.album?.title,
+            preferTall = true,
+            config = compactCanvasConfig,
+        )
+        val isRealCanvas = resolved != null &&
+            !resolved.preferredAnimationUrl.isNullOrBlank() &&
+            resolved.albumId.isNullOrBlank() &&
+            !resolved.preferredAnimationUrl.orEmpty().contains("apple.com", ignoreCase = true) &&
+            !resolved.preferredAnimationUrl.orEmpty().contains("mzstatic.com", ignoreCase = true) &&
+            !resolved.preferredAnimationUrl.orEmpty().contains(".m3u8", ignoreCase = true)
+        if (isRealCanvas) {
+            compactCanvasArtwork = resolved
+            CanvasArtworkPlaybackCache.put(meta.id, resolved!!)
+        } else {
+            compactCanvasArtwork = null
+            isCompactCanvasVideoReady = false
         }
     }
+    val isExplicitFullscreen =
+        playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
+            playerDesignStyle != PlayerDesignStyle.V5 &&
+            playerDesignStyle != PlayerDesignStyle.V7
     val isCompactCanvasActive =
         playerThumbnailStyle == PlayerThumbnailStyle.COMPACT &&
-            fullscreenCanvasEnabled &&
+            canvasSettingEnabled &&
             compactCanvasArtwork != null &&
+            isCompactCanvasVideoReady &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
             playerDesignStyle != PlayerDesignStyle.V7
-    val isFullscreenThumbnail =
-        (playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN || isCompactCanvasActive) &&
-            playerDesignStyle != PlayerDesignStyle.V5 &&
-            playerDesignStyle != PlayerDesignStyle.V7
+    val isFullscreenThumbnail = isExplicitFullscreen || isCompactCanvasActive
     var fullscreenControlsBounds by remember { mutableStateOf<Rect?>(null) }
 
     val (playerCustomImageUri) = rememberPreference(PlayerCustomImageUriKey, "")
@@ -1146,13 +1229,19 @@ fun BottomSheetPlayer(
                 currentFormat = currentFormat,
                 showInlineLyrics = showInlineLyrics,
                 showSmallArtwork = isFullscreenThumbnail,
+                useSharedAlbumArt = !isExplicitFullscreen,
                 isFullScreen = isFullScreen,
                 onToggleFullScreen = { isFullScreen = !isFullScreen }
             )
         }
 
+        val compactCanvasBackdropAlpha by animateFloatAsState(
+            targetValue = if (isCompactCanvasActive) 1f else 0f,
+            animationSpec = tween(durationMillis = 360),
+            label = "compactCanvasBackdropAlpha",
+        )
         if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5) {
-            if (isFullscreenThumbnail) {
+            if (isExplicitFullscreen) {
                 FullscreenArtworkBackground(
                     thumbnailUrl = enrichedMetadata?.thumbnailUrl ?: mediaMetadata?.thumbnailUrl,
                     isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
@@ -1179,6 +1268,27 @@ fun BottomSheetPlayer(
                     playerCustomContrast = playerCustomContrast,
                     playerCustomBrightness = playerCustomBrightness
                 )
+                val readyCompactCanvas = compactCanvasArtwork
+                if (readyCompactCanvas != null && canvasSettingEnabled) {
+                    FullscreenArtworkBackground(
+                        thumbnailUrl = enrichedMetadata?.thumbnailUrl ?: mediaMetadata?.thumbnailUrl,
+                        isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                        textBounds = fullscreenControlsBounds,
+                        canvasEnabled = true,
+                        mediaId = enrichedMetadata?.id ?: mediaMetadata?.id,
+                        songTitle = enrichedMetadata?.title ?: mediaMetadata?.title,
+                        artistName = (enrichedMetadata ?: mediaMetadata)?.artists?.joinToString(", ") { it.name },
+                        albumName = (enrichedMetadata ?: mediaMetadata)?.album?.title,
+                        isPlaying = isPlaying,
+                        actionsAtBottom = effectiveActionsAtBottom,
+                        immersivePlayer = immersivePlayer,
+                        preloadedCanvas = readyCompactCanvas,
+                        onCanvasVideoReadyChanged = { ready -> isCompactCanvasVideoReady = ready },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = compactCanvasBackdropAlpha },
+                    )
+                }
             }
         }
 
@@ -1508,181 +1618,205 @@ fun BottomSheetPlayer(
                         )
                     }
                 } else {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                            .padding(bottom = bottomPadding) 
-                            .animateContentSize(),
+                    SharedTransitionLayout(
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                                .graphicsLayer {
-                                    val scale = 0.75f + (0.25f * expandProgressRaw)
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationY = (1f - expandProgressRaw) * 60.dp.toPx()
-                                    alpha = expandProgressSafeAlpha
-                                },
-                        ) {
-                            if (isFullscreenThumbnail) {
+                        CompositionLocalProvider(LocalPlayerArtworkSharedScope provides this@SharedTransitionLayout) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                    .padding(bottom = bottomPadding)
+                                    .animateContentSize(),
+                            ) {
                                 Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .nestedScroll(state.preUpPostDownNestedScrollConnection)
-                                        .pointerInput(fullscreenSwipeEnabled, canSkipPrevious, canSkipNext) {
-                                            if (!fullscreenSwipeEnabled) return@pointerInput
-                                            var totalDrag = 0f
-                                            detectHorizontalDragGestures(
-                                                onDragStart = { totalDrag = 0f },
-                                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
-                                                onDragEnd = {
-                                                    val threshold = 110f
-                                                    if (totalDrag < -threshold && canSkipNext) {
-                                                        playerConnection.seekToNext()
-                                                    } else if (totalDrag > threshold && canSkipPrevious) {
-                                                        playerConnection.seekToPrevious()
-                                                    }
-                                                },
-                                            )
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .graphicsLayer {
+                                            val scale = 0.75f + (0.25f * expandProgressRaw)
+                                            scaleX = scale
+                                            scaleY = scale
+                                            translationY = (1f - expandProgressRaw) * 60.dp.toPx()
+                                            alpha = expandProgressSafeAlpha
                                         },
                                 ) {
-                                    if (activeLyricsAboveArtwork) {
-                                        ActiveLyricsAboveArtwork(
-                                            mediaMetadata = enrichedMetadata,
-                                            lyricsEntity = currentLyrics,
-                                            isPlaying = isPlaying,
-                                            isActive = state.isExpanded && !showLyricsScreen,
-                                            playbackPositionMs = position,
-                                            sliderPosition = sliderPosition,
-                                            positionProvider = {
-                                                sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
-                                            },
-                                            playbackSpeedProvider = {
-                                                playerConnection.player.playbackParameters.speed
-                                            },
-                                            textColor = Color.White,
-                                            hasBackdrop = true,
-                                            aboveArtwork = false,
-                                            fillHeight = false,
-                                            onClick = { showLyricsScreen = true },
+                                    if (isFullscreenThumbnail) {
+                                        Box(
                                             modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .fillMaxWidth()
-                                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                                        )
+                                                .fillMaxSize()
+                                                .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                                .pointerInput(fullscreenSwipeEnabled, canSkipPrevious, canSkipNext) {
+                                                    if (!fullscreenSwipeEnabled) return@pointerInput
+                                                    var totalDrag = 0f
+                                                    detectHorizontalDragGestures(
+                                                        onDragStart = { totalDrag = 0f },
+                                                        onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                                                        onDragEnd = {
+                                                            val threshold = 110f
+                                                            if (totalDrag < -threshold && canSkipNext) {
+                                                                playerConnection.seekToNext()
+                                                            } else if (totalDrag > threshold && canSkipPrevious) {
+                                                                playerConnection.seekToPrevious()
+                                                            }
+                                                        },
+                                                    )
+                                                },
+                                        ) {
+                                            if (activeLyricsAboveArtwork) {
+                                                ActiveLyricsAboveArtwork(
+                                                    mediaMetadata = enrichedMetadata,
+                                                    lyricsEntity = currentLyrics,
+                                                    isPlaying = isPlaying,
+                                                    isActive = state.isExpanded && !showLyricsScreen,
+                                                    playbackPositionMs = position,
+                                                    sliderPosition = sliderPosition,
+                                                    positionProvider = {
+                                                        sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
+                                                    },
+                                                    playbackSpeedProvider = {
+                                                        playerConnection.player.playbackParameters.speed
+                                                    },
+                                                    textColor = Color.White,
+                                                    hasBackdrop = true,
+                                                    aboveArtwork = false,
+                                                    fillHeight = false,
+                                                    onClick = { showLyricsScreen = true },
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .fillMaxWidth()
+                                                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                                                )
+                                            }
+                                        }
                                     }
-                                }
-                            } else if (activeLyricsAboveArtwork) {
-                                BoxWithConstraints(
-                                    modifier = Modifier.fillMaxSize(),
-                                ) {
-                                    val topSystemInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-                                    val topBarClearance = if (isMetrolistPlayerStyle && !effectiveActionsAtBottom) 48.dp else 8.dp
-                                    val topSafePadding = topSystemInset + topBarClearance
-                                    val minLyricsHeight = activeLyricsMinSlotHeight()
-                                    val usableHeight = (maxHeight - topSafePadding).coerceAtLeast(220.dp)
-                                    val artworkMaxHeight = (usableHeight - minLyricsHeight)
-                                        .coerceAtLeast(180.dp)
-                                        .coerceAtMost(maxWidth)
 
-                                    var activeLyricsVisible by remember { mutableStateOf(false) }
-                                    var activeLyricsBlockHeight by remember { mutableIntStateOf(0) }
-                                    val activeLyricsSpace by animateFloatAsState(
-                                        targetValue = if (activeLyricsVisible) 1f else 0f,
-                                        animationSpec = tween(
-                                            durationMillis = 450,
-                                            delayMillis = if (activeLyricsVisible) 0 else 200,
-                                            easing = FastOutSlowInEasing,
-                                        ),
-                                        label = "activeLyricsSpace",
-                                    )
-
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(top = topSafePadding),
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = !isFullscreenThumbnail,
+                                        enter = fadeIn(tween(240)),
+                                        exit = fadeOut(tween(200)),
+                                        label = "compactArtworkSharedVisibility",
+                                        modifier = Modifier.fillMaxSize(),
                                     ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .weight(1f)
-                                                .onSizeChanged { activeLyricsBlockHeight = it.height }
-                                                .padding(horizontal = 16.dp),
-                                        ) {
-                                            ActiveLyricsAboveArtwork(
-                                                mediaMetadata = enrichedMetadata,
-                                                lyricsEntity = currentLyrics,
-                                                isPlaying = isPlaying,
-                                                isActive = state.isExpanded && !showLyricsScreen,
-                                                playbackPositionMs = position,
-                                                sliderPosition = sliderPosition,
-                                                positionProvider = {
-                                                    sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
-                                                },
-                                                playbackSpeedProvider = {
-                                                    playerConnection.player.playbackParameters.speed
-                                                },
-                                                textColor = TextBackgroundColor,
-                                                hasBackdrop = TextBackgroundColor == Color.White,
-                                                aboveArtwork = true,
-                                                fillHeight = true,
-                                                onVisibleChange = { activeLyricsVisible = it },
-                                                onClick = { showLyricsScreen = true },
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        }
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(artworkMaxHeight)
-                                                .graphicsLayer {
-                                                    val centeringOffset = activeLyricsBlockHeight / 2f
-                                                    translationY = -(1f - activeLyricsSpace) * centeringOffset
-                                                },
-                                        ) {
-                                            Thumbnail(
-                                                sliderPositionProvider = { sliderPosition },
-                                                modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                                isPlayerExpanded = state.isExpanded,
-                                            )
+                                        CompositionLocalProvider(LocalPlayerArtworkAnimatedScope provides this@AnimatedVisibility) {
+                                            if (activeLyricsAboveArtwork) {
+                                                BoxWithConstraints(
+                                                    modifier = Modifier.fillMaxSize(),
+                                                ) {
+                                                    val topSystemInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+                                                    val topBarClearance = if (isMetrolistPlayerStyle && !effectiveActionsAtBottom) 48.dp else 8.dp
+                                                    val topSafePadding = topSystemInset + topBarClearance
+                                                    val minLyricsHeight = activeLyricsMinSlotHeight()
+                                                    val usableHeight = (maxHeight - topSafePadding).coerceAtLeast(220.dp)
+                                                    val artworkMaxHeight = (usableHeight - minLyricsHeight)
+                                                        .coerceAtLeast(180.dp)
+                                                        .coerceAtMost(maxWidth)
+
+                                                    var activeLyricsVisible by remember { mutableStateOf(false) }
+                                                    var activeLyricsBlockHeight by remember { mutableIntStateOf(0) }
+                                                    val activeLyricsSpace by animateFloatAsState(
+                                                        targetValue = if (activeLyricsVisible) 1f else 0f,
+                                                        animationSpec = tween(
+                                                            durationMillis = 450,
+                                                            delayMillis = if (activeLyricsVisible) 0 else 200,
+                                                            easing = FastOutSlowInEasing,
+                                                        ),
+                                                        label = "activeLyricsSpace",
+                                                    )
+
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .padding(top = topSafePadding),
+                                                    ) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .weight(1f)
+                                                                .onSizeChanged { activeLyricsBlockHeight = it.height }
+                                                                .padding(horizontal = 16.dp),
+                                                        ) {
+                                                            ActiveLyricsAboveArtwork(
+                                                                mediaMetadata = enrichedMetadata,
+                                                                lyricsEntity = currentLyrics,
+                                                                isPlaying = isPlaying,
+                                                                isActive = state.isExpanded && !showLyricsScreen,
+                                                                playbackPositionMs = position,
+                                                                sliderPosition = sliderPosition,
+                                                                positionProvider = {
+                                                                    sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
+                                                                },
+                                                                playbackSpeedProvider = {
+                                                                    playerConnection.player.playbackParameters.speed
+                                                                },
+                                                                textColor = TextBackgroundColor,
+                                                                hasBackdrop = TextBackgroundColor == Color.White,
+                                                                aboveArtwork = true,
+                                                                fillHeight = true,
+                                                                onVisibleChange = { activeLyricsVisible = it },
+                                                                onClick = { showLyricsScreen = true },
+                                                                modifier = Modifier.fillMaxSize(),
+                                                            )
+                                                        }
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .height(artworkMaxHeight)
+                                                                .graphicsLayer {
+                                                                    val centeringOffset = activeLyricsBlockHeight / 2f
+                                                                    translationY = -(1f - activeLyricsSpace) * centeringOffset
+                                                                },
+                                                        ) {
+                                                            Thumbnail(
+                                                                sliderPositionProvider = { sliderPosition },
+                                                                modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                                                isPlayerExpanded = state.isExpanded,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                ) {
+                                                    Thumbnail(
+                                                        sliderPositionProvider = { sliderPosition },
+                                                        modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                                        isPlayerExpanded = state.isExpanded,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
-                            } else {
-                                Thumbnail(
-                                    sliderPositionProvider = { sliderPosition },
-                                    modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                    isPlayerExpanded = state.isExpanded,
-                                )
+
+                                Column(
+                                    modifier = Modifier
+                                        .onGloballyPositioned { coords ->
+                                            if (state.isExpanded) {
+                                                val b = coords.boundsInParent()
+                                                val prev = fullscreenControlsBounds
+                                                if (prev == null || kotlin.math.abs(prev.top - b.top) > 2f) {
+                                                    fullscreenControlsBounds = b
+                                                }
+                                            }
+                                        }
+                                        .graphicsLayer {
+                                            translationY = (1f - expandProgressRaw) * 80.dp.toPx()
+                                            alpha = expandProgressSafeAlpha
+                                        }
+                                ) {
+                                    enrichedMetadata?.let { controlsContent(it) }
+                                }
+                                Spacer(Modifier.height(30.dp))
                             }
                         }
-
-                        Column(
-                            modifier = Modifier
-                                .onGloballyPositioned { coords ->
-                                    if (isFullscreenThumbnail && state.isExpanded) {
-                                        val b = coords.boundsInParent()
-                                        val prev = fullscreenControlsBounds
-                                        if (prev == null || kotlin.math.abs(prev.top - b.top) > 2f) {
-                                            fullscreenControlsBounds = b
-                                        }
-                                    }
-                                }
-                                .graphicsLayer {
-                                    translationY = (1f - expandProgressRaw) * 80.dp.toPx()
-                                    alpha = expandProgressSafeAlpha
-                                }
-                        ) {
-                            enrichedMetadata?.let { controlsContent(it) }
-                        }
-                        Spacer(Modifier.height(30.dp))
                     }
                 }
             }
