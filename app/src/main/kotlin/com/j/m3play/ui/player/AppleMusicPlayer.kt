@@ -10,6 +10,20 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+
+import androidx.compose.ui.geometry.Offset
+
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+
+import com.j.m3play.ui.utils.ShowMediaInfo
+
+import com.j.m3play.ui.component.LocalBottomSheetPageState
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.UiModeManager
@@ -573,12 +587,13 @@ internal fun AppleMusicPlayerPortrait(
 
     var controlsVisible by remember { mutableStateOf(true) }
     var controlsPoke by remember { mutableIntStateOf(0) }
-    LaunchedEffect(lyricsOpen, controlsPoke, sliderPosition != null) {
+    LaunchedEffect(lyricsOpen, queueOpen) {
         controlsVisible = true
-        if (!lyricsOpen) {
-            controlsPoke = 0
-            return@LaunchedEffect
-        }
+        if (!lyricsOpen) controlsPoke = 0
+    }
+    LaunchedEffect(lyricsOpen, controlsPoke, sliderPosition != null) {
+        if (!lyricsOpen) return@LaunchedEffect
+        controlsVisible = true
         if (sliderPosition != null) return@LaunchedEffect
         delay(5_000L)
         controlsVisible = false
@@ -875,7 +890,7 @@ internal fun AppleMusicPlayerPortrait(
             }
         }
 
-        // Inline Queue pane (exact LunarTune "Playing Next" between mini header and controls)
+        // Inline Queue pane (exact LunarTune "Playing Next" — hides controls on scroll down like Apple Music)
         AnimatedVisibility(
             visible = queueOpen,
             enter = fadeIn(tween(400, easing = FastOutSlowInEasing)),
@@ -886,24 +901,30 @@ internal fun AppleMusicPlayerPortrait(
                 delay(140L)
                 queueReady = true
             }
+            val queueBottomReserve by animateDpAsState(
+                targetValue = if (controlsVisible) controlsReserve else 0.dp,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                label = "amQueueBottomReserve",
+            )
             if (queueReady) {
                 AppleMusicQueuePane(
                     navController = navController,
                     playerBottomSheetState = playerBottomSheetState,
-                    onShowDetailsDialog = onShowDetailsDialog,
+                    onSetControlsVisible = { visible -> controlsVisible = visible },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = miniHeaderHeight, bottom = controlsReserve),
+                        .padding(top = miniHeaderHeight, bottom = queueBottomReserve),
                 )
             }
         }
 
-        // Bottom controls column
+        // Bottom controls column (unmounted when fully hidden so queue/lyrics can be scrolled & tapped all the way down)
+        if (controlsVisible || controlsAlpha > 0.02f) {
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .onSizeChanged { controlsHeightPx = it.height }
+                .onSizeChanged { if (it.height > 0) controlsHeightPx = it.height }
                 .graphicsLayer {
                     alpha = controlsAlpha
                     translationY = (1f - controlsAlpha) * 24.dp.toPx()
@@ -981,6 +1002,7 @@ internal fun AppleMusicPlayerPortrait(
                 onVolumeChangeFinished = { isDraggingVolume = false },
             )
             Spacer(Modifier.height(2.dp))
+        }
         }
     }
 }
@@ -1236,12 +1258,14 @@ private val Timeline.Window.amQueueKey: Long
 private fun AppleMusicQueuePane(
     navController: NavController,
     playerBottomSheetState: BottomSheetState,
-    onShowDetailsDialog: () -> Unit,
+    onSetControlsVisible: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val player = playerConnection.player
     val menuState = LocalMenuState.current
+    val bottomSheetPageState = LocalBottomSheetPageState.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var undoJob by remember { mutableStateOf<Job?>(null) }
@@ -1256,33 +1280,69 @@ private fun AppleMusicQueuePane(
     var locked by rememberPreference(QueueEditLockKey, defaultValue = true)
 
     val upcoming = remember { mutableStateListOf<Timeline.Window>() }
-    var dragMovedKey by remember { mutableStateOf<Long?>(null) }
+    var dragStartKey by remember { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
-    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+    val reorderState = rememberReorderableLazyListState(
+        lazyListState = listState,
+        scrollThresholdPadding = PaddingValues(top = 56.dp, bottom = 56.dp),
+    ) { from, to ->
         // Item 0 is the "Now Playing" header item
         val f = from.index - 1
-        val t = to.index - 1
-        if (f in upcoming.indices && t in upcoming.indices) {
-            if (dragMovedKey == null) dragMovedKey = upcoming[f].amQueueKey
+        val t = (to.index - 1).coerceIn(0, upcoming.lastIndex.coerceAtLeast(0))
+        if (f in upcoming.indices && t in upcoming.indices && f != t) {
+            if (dragStartKey == null) dragStartKey = upcoming[f].amQueueKey
             upcoming.add(t, upcoming.removeAt(f))
         }
     }
 
     LaunchedEffect(queueWindows, currentWindowIndex, reorderState.isAnyItemDragging) {
         if (reorderState.isAnyItemDragging) return@LaunchedEffect
-        val key = dragMovedKey
+        val key = dragStartKey
         if (key != null) {
-            dragMovedKey = null
+            dragStartKey = null
             val from = queueWindows.indexOfFirst { it.amQueueKey == key }
             val newLocal = upcoming.indexOfFirst { it.amQueueKey == key }
-            val to = currentWindowIndex + 1 + newLocal
+            val to = (currentWindowIndex + 1 + newLocal).coerceIn(0, queueWindows.lastIndex.coerceAtLeast(0))
             if (from >= 0 && newLocal >= 0 && from != to && to in queueWindows.indices) {
-                runCatching { player.moveMediaItem(from, to) }
+                runCatching {
+                    if (!player.shuffleModeEnabled) {
+                        player.moveMediaItem(from, to)
+                    } else {
+                        val order = queueWindows.map { it.firstPeriodIndex }.toMutableList()
+                        order.add(to, order.removeAt(from))
+                        player.setShuffleOrder(
+                            DefaultShuffleOrder(order.toIntArray(), System.currentTimeMillis()),
+                        )
+                    }
+                }
                 return@LaunchedEffect
             }
         }
         upcoming.clear()
         upcoming.addAll(queueWindows.drop((currentWindowIndex + 1).coerceAtLeast(0)))
+    }
+
+    // Hide playback controls on scroll down (like Apple Music) so users can see all songs down to the last track;
+    // bring controls back when scrolling up or returning to the top of the list.
+    val latestSetControlsVisible by rememberUpdatedState(onSetControlsVisible)
+    val queueScrollConnection = remember(reorderState) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && !reorderState.isAnyItemDragging) {
+                    if (available.y < -10f) {
+                        latestSetControlsVisible(false)
+                    } else if (available.y > 16f) {
+                        latestSetControlsVisible(true)
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            latestSetControlsVisible(true)
+        }
     }
 
     fun removeWithUndo(window: Timeline.Window) {
@@ -1405,9 +1465,10 @@ private fun AppleMusicQueuePane(
 
             LazyColumn(
                 state = listState,
-                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(queueScrollConnection)
                     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                     .drawWithContent {
                         drawContent()
@@ -1511,6 +1572,25 @@ private fun AppleMusicQueuePane(
                             }
                         }
 
+                        val openItemMenu = {
+                            if (meta != null) {
+                                menuState.show {
+                                    PlayerMenu(
+                                        mediaMetadata = meta,
+                                        navController = navController,
+                                        playerBottomSheetState = playerBottomSheetState,
+                                        isQueueTrigger = true,
+                                        onShowDetailsDialog = {
+                                            bottomSheetPageState.show {
+                                                ShowMediaInfo(window.mediaItem.mediaId)
+                                            }
+                                        },
+                                        onDismiss = menuState::dismiss,
+                                    )
+                                }
+                            }
+                        }
+
                         val rowContent: @Composable () -> Unit = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1521,7 +1601,7 @@ private fun AppleMusicQueuePane(
                                         scaleY = 1f + 0.03f * lift
                                     }
                                     .background(
-                                        Color.White.copy(alpha = 0.1f * lift),
+                                        Color.White.copy(alpha = 0.12f * lift),
                                         RoundedCornerShape(10.dp),
                                     )
                                     .combinedClickable(
@@ -1530,22 +1610,9 @@ private fun AppleMusicQueuePane(
                                             player.seekToDefaultPosition(targetIndex)
                                             player.playWhenReady = true
                                         },
-                                        onLongClick = {
-                                            if (meta != null) {
-                                                menuState.show {
-                                                    PlayerMenu(
-                                                        mediaMetadata = meta,
-                                                        navController = navController,
-                                                        playerBottomSheetState = playerBottomSheetState,
-                                                        isQueueTrigger = true,
-                                                        onShowDetailsDialog = onShowDetailsDialog,
-                                                        onDismiss = menuState::dismiss,
-                                                    )
-                                                }
-                                            }
-                                        },
+                                        onLongClick = { openItemMenu() },
                                     )
-                                    .padding(horizontal = AppleMusicGutter, vertical = 7.dp),
+                                    .padding(start = AppleMusicGutter, end = AppleMusicGutter - 10.dp, top = 7.dp, bottom = 7.dp),
                             ) {
                                 AsyncImage(
                                     model = meta?.thumbnailUrl,
@@ -1588,19 +1655,7 @@ private fun AppleMusicQueuePane(
                                         modifier = Modifier
                                             .size(40.dp)
                                             .clip(CircleShape)
-                                            .clickable {
-                                                if (meta == null) return@clickable
-                                                menuState.show {
-                                                    PlayerMenu(
-                                                        mediaMetadata = meta,
-                                                        navController = navController,
-                                                        playerBottomSheetState = playerBottomSheetState,
-                                                        isQueueTrigger = true,
-                                                        onShowDetailsDialog = onShowDetailsDialog,
-                                                        onDismiss = menuState::dismiss,
-                                                    )
-                                                }
-                                            },
+                                            .clickable { openItemMenu() },
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.am_more_horiz),
@@ -1613,14 +1668,19 @@ private fun AppleMusicQueuePane(
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(40.dp)
-                                                .draggableHandle(),
+                                                .size(48.dp)
+                                                .draggableHandle(
+                                                    onDragStarted = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        dragStartKey = itemKey
+                                                    },
+                                                ),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.am_drag_handle),
                                                 contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.5f),
-                                                modifier = Modifier.size(20.dp),
+                                                tint = Color.White.copy(alpha = 0.55f),
+                                                modifier = Modifier.size(22.dp),
                                             )
                                         }
                                     }
@@ -1632,13 +1692,26 @@ private fun AppleMusicQueuePane(
                             SwipeToDismissBox(
                                 state = dismissState,
                                 enableDismissFromStartToEnd = false,
-                                enableDismissFromEndToStart = true,
+                                enableDismissFromEndToStart = !reorderState.isAnyItemDragging,
                                 backgroundContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Color(0xFFE53935).copy(alpha = 0.85f)),
-                                    )
+                                    val swiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+                                    if (swiping) {
+                                        Box(
+                                            contentAlignment = Alignment.CenterEnd,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                                .padding(end = AppleMusicGutter),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.delete),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                        }
+                                    }
                                 },
                                 content = { rowContent() },
                             )

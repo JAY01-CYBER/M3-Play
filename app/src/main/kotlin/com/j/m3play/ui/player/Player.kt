@@ -1323,7 +1323,13 @@ fun BottomSheetPlayer(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Color.Black)
-                            .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                            .then(
+                                if (!amLyricsOpen && !amQueueOpen) {
+                                    Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     ) {
                         LiquidBackground(
                             artworkUrl = enrichedMetadata?.thumbnailUrl,
@@ -1371,7 +1377,9 @@ fun BottomSheetPlayer(
                                     menuState = menuState,
                                     navController = navController,
                                     playerBottomSheetState = state,
-                                    onShowDetailsDialog = {},
+                                    onShowDetailsDialog = {
+                                        bottomSheetPageState.show { ShowMediaInfo(meta.id) }
+                                    },
                                     onToggleLike = { playerConnection.toggleLike() },
                                     onPreviousClick = { playerConnection.player.seekToPrevious() },
                                     onNextClick = { playerConnection.player.seekToNext() },
@@ -1601,7 +1609,13 @@ fun BottomSheetPlayer(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(Color.Black)
-                            .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                            .then(
+                                if (!amLyricsOpen && !amQueueOpen) {
+                                    Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                } else {
+                                    Modifier
+                                }
+                            ),
                     ) {
                         LiquidBackground(
                             artworkUrl = enrichedMetadata?.thumbnailUrl,
@@ -1649,7 +1663,9 @@ fun BottomSheetPlayer(
                                     menuState = menuState,
                                     navController = navController,
                                     playerBottomSheetState = state,
-                                    onShowDetailsDialog = {},
+                                    onShowDetailsDialog = {
+                                        bottomSheetPageState.show { ShowMediaInfo(meta.id) }
+                                    },
                                     onToggleLike = { playerConnection.toggleLike() },
                                     onPreviousClick = { playerConnection.player.seekToPrevious() },
                                     onNextClick = { playerConnection.player.seekToNext() },
