@@ -569,15 +569,8 @@ fun Thumbnail(
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (isLandscape) Arrangement.Center else Arrangement.Top
+                verticalArrangement = Arrangement.Center
             ) {
-                if (!isLandscape) {
-                    ThumbnailHeader(
-                        queueTitle = queueTitle,
-                        albumTitle = mediaMetadata?.album?.title,
-                        textColor = textBackgroundColor
-                    )
-                }
                 
                 BoxWithConstraints(
                     contentAlignment = Alignment.Center,
@@ -664,50 +657,6 @@ fun Thumbnail(
             modifier = Modifier.align(Alignment.Center)
         ) {
             SeekEffectOverlay(seekDirection = seekDirection)
-        }
-    }
-}
-
-@Composable
-private fun ThumbnailHeader(
-    queueTitle: String?,
-    albumTitle: String?,
-    textColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 48.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.now_playing),
-                style = MaterialTheme.typography.titleMedium,
-                color = textColor
-            )
-            val playingFrom = albumTitle ?: queueTitle ?: ""
-            AnimatedVisibility(
-                visible = playingFrom.isNotBlank(),
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = playingFrom,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = textColor.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee()
-                    )
-                }
-            }
         }
     }
 }

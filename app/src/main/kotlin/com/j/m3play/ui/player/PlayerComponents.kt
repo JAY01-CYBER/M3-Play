@@ -2949,18 +2949,7 @@ private fun V9Header(
             onClick = onCollapseClick,
         )
 
-        Text(
-            text = stringResource(R.string.now_playing),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .basicMarquee(),
-        )
+        Spacer(modifier = Modifier.weight(1f))
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
