@@ -18,6 +18,18 @@
 
 package com.j.m3play.ui.player
 
+import java.util.concurrent.TimeUnit
+
+import com.j.m3play.utils.YouTubeCanvasClipMuxer
+
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+
+import androidx.media3.exoplayer.DefaultLoadControl
+
+import androidx.compose.runtime.rememberUpdatedState
+
+import android.net.Uri
+
 import com.j.m3play.utils.StreamClientUtils
 
 import kotlin.random.Random
@@ -942,45 +954,55 @@ internal fun CanvasArtworkPlayer(
     modifier: Modifier = Modifier,
     onVideoReadyChanged: (Boolean) -> Unit = {},
 ) {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
     val primary = primaryUrl?.takeIf { it.isNotBlank() }
     val fallback = fallbackUrl?.takeIf { it.isNotBlank() }
     val initial = primary ?: fallback ?: return
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
-    var youtubeCanvasClips by remember(currentUrl) { mutableStateOf<List<Pair<Long, Long>>>(emptyList()) }
+    val currentIsPlaying by rememberUpdatedState(isPlaying)
     LaunchedEffect(initial, isVideoReady) { onVideoReadyChanged(isVideoReady) }
 
-    val okHttpClient = remember {
-        OkHttpClient.Builder()
-            .proxy(YouTube.streamProxy ?: YouTube.proxy)
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val host = request.url.host
-                val isYouTubeMediaHost = host.endsWith("googlevideo.com") || host.endsWith("googleusercontent.com") || host.endsWith("youtube.com") || host.endsWith("ytimg.com")
-                if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-                val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
-                val userAgent = StreamClientUtils.resolveUserAgent(clientParam)
-                val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
-                val builder = request.newBuilder().header("User-Agent", userAgent)
-                originReferer.origin?.let { builder.header("Origin", it) }
-                originReferer.referer?.let { builder.header("Referer", it) }
-                chain.proceed(builder.build())
-            }
-            .build()
+    val okHttpClient = remember(YouTube.streamProxy, YouTube.proxy) {
+        getSharedCanvasOkHttpClient()
     }
-
-    val mediaSourceFactory = remember(okHttpClient) {
-        DefaultMediaSourceFactory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttpClient)))
+    val okHttpDataSourceFactory = remember(okHttpClient) {
+        OkHttpDataSource.Factory(okHttpClient)
+    }
+    val mediaSourceFactory = remember(context, okHttpDataSourceFactory) {
+        DefaultMediaSourceFactory(DefaultDataSource.Factory(context, okHttpDataSourceFactory))
     }
 
     val exoPlayer = remember(initial) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = isPlaying
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
         }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(4_000, 15_000, 500, 1_000)
+            .setTargetBufferBytes(8 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
+                    false,
+                )
+                videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = isPlaying
+            }
     }
 
     LaunchedEffect(isPlaying) { exoPlayer.playWhenReady = isPlaying }
@@ -990,29 +1012,15 @@ internal fun CanvasArtworkPlayer(
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 Log.w("SpotifyCanvas", "CanvasArtworkPlayer error (${error.errorCodeName}) for $currentUrl", error)
                 val next = if (currentUrl == primary && fallback != primary) fallback else null
-                if (!next.isNullOrBlank()) { currentUrl = next; isVideoReady = false }
+                if (!next.isNullOrBlank()) {
+                    currentUrl = next
+                    isVideoReady = false
+                }
             }
             override fun onRenderedFirstFrame() { isVideoReady = true }
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    if (exoPlayer.videoSize.width > 0) {
-                        isVideoReady = true
-                    }
-                    val isYouTubeVideo = currentUrl.contains("googlevideo.com", ignoreCase = true)
-                    val durationMs = exoPlayer.duration
-                    if (isYouTubeVideo && youtubeCanvasClips.isEmpty() && durationMs > 20_000L) {
-                        val clipLen = 3_000L
-                        val minStart = (durationMs * 0.10).toLong().coerceAtLeast(0L)
-                        val maxStart = (durationMs * 0.88 - clipLen).toLong().coerceAtLeast(minStart)
-                        val span = (maxStart - minStart).coerceAtLeast(1L)
-                        val quarter = (span / 4L).coerceAtLeast(1L)
-                        youtubeCanvasClips = List(4) { idx ->
-                            val qStart = minStart + idx * quarter
-                            val qEnd = (qStart + quarter - 1L).coerceAtMost(maxStart)
-                            val start = if (qEnd > qStart) Random.nextLong(qStart, qEnd + 1L) else qStart
-                            start to (start + clipLen)
-                        }
-                    }
+                if (playbackState == Player.STATE_READY && exoPlayer.videoSize.width > 0) {
+                    isVideoReady = true
                 }
             }
         }
@@ -1023,35 +1031,57 @@ internal fun CanvasArtworkPlayer(
     LaunchedEffect(currentUrl, exoPlayer) {
         val normalized = currentUrl.trim()
         val lowerUrl = normalized.lowercase()
-        val mimeType = if (lowerUrl.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null
-        exoPlayer.stop()
-        val mediaItem = MediaItem.Builder().setUri(normalized).apply {
-            if (mimeType != null) setMimeType(mimeType)
-        }.build()
-        exoPlayer.setMediaItem(mediaItem)
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = isPlaying
-    }
+        val isYouTubeVideo = lowerUrl.contains("googlevideo.com")
 
-    LaunchedEffect(currentUrl, exoPlayer, youtubeCanvasClips, isPlaying) {
-        if (youtubeCanvasClips.isEmpty()) return@LaunchedEffect
-        var clipIndex = 0
-        exoPlayer.seekTo(youtubeCanvasClips[clipIndex].first)
-        while (true) {
-            delay(100L)
-            if (!isPlaying) continue
-            val pos = exoPlayer.currentPosition
-            val ended = exoPlayer.playbackState == Player.STATE_ENDED
-            if (ended || (exoPlayer.isPlaying && pos >= youtubeCanvasClips[clipIndex].second)) {
-                clipIndex = (clipIndex + 1) % youtubeCanvasClips.size
-                exoPlayer.seekTo(youtubeCanvasClips[clipIndex].first)
+        isVideoReady = false
+        exoPlayer.stop()
+
+        val mediaItem = if (isYouTubeVideo) {
+            val preparedFile = YouTubeCanvasClipMuxer.prepareClips(
+                context = context,
+                url = normalized,
+                dataSourceFactory = okHttpDataSourceFactory,
+            )
+            if (preparedFile != null && preparedFile.exists() && preparedFile.length() > 0L) {
+                MediaItem.fromUri(Uri.fromFile(preparedFile))
+            } else {
+                // Smooth fallback if muxing fails: loop a single 12s highlight window in RAM (no 3s seeks).
+                val durMs = YouTubeCanvasClipMuxer.parseDurationMsFromUrl(normalized)
+                MediaItem.Builder().setUri(normalized).apply {
+                    if (durMs != null && durMs > 30_000L) {
+                        val startMs = (durMs * 0.25).toLong()
+                        val endMs = (startMs + 12_000L).coerceAtMost(durMs - 2_000L)
+                        if (endMs > startMs + 3_000L) {
+                            setClippingConfiguration(
+                                MediaItem.ClippingConfiguration.Builder()
+                                    .setStartPositionMs(startMs)
+                                    .setEndPositionMs(endMs)
+                                    .build()
+                            )
+                        }
+                    }
+                }.build()
             }
+        } else {
+            val mimeType = if (lowerUrl.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null
+            MediaItem.Builder().setUri(normalized).apply {
+                if (mimeType != null) setMimeType(mimeType)
+            }.build()
         }
+
+        exoPlayer.setMediaItem(mediaItem)
+        exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+        exoPlayer.prepare()
+        exoPlayer.playWhenReady = currentIsPlaying
     }
 
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
 
-    val alpha by animateFloatAsState(targetValue = if (isVideoReady) 1f else 0f, animationSpec = tween(300), label = "")
+    val alpha by animateFloatAsState(
+        targetValue = if (isVideoReady) 1f else 0f,
+        animationSpec = tween(260),
+        label = "",
+    )
 
     key(exoPlayer) {
         AndroidView(
@@ -1080,15 +1110,47 @@ internal fun CanvasArtworkPlayer(
             update = { view ->
                 if (view.player !== exoPlayer) {
                     view.player = exoPlayer
-                }
-                val tv = view.tag as? android.view.TextureView
-                if (tv != null) {
-                    exoPlayer.setVideoTextureView(tv)
+                    (view.tag as? android.view.TextureView)?.let { tv ->
+                        exoPlayer.setVideoTextureView(tv)
+                    }
                 }
             },
             modifier = modifier.alpha(alpha),
         )
     }
+}
+
+@Volatile
+private var sharedCanvasOkHttpPair: Pair<java.net.Proxy?, OkHttpClient>? = null
+
+private fun getSharedCanvasOkHttpClient(): OkHttpClient {
+    val activeProxy = YouTube.streamProxy ?: YouTube.proxy
+    sharedCanvasOkHttpPair?.let { (proxy, client) ->
+        if (proxy == activeProxy) return client
+    }
+    val client = OkHttpClient.Builder()
+        .proxy(activeProxy)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val host = request.url.host
+            val isYouTubeMediaHost = host.endsWith("googlevideo.com") ||
+                host.endsWith("googleusercontent.com") ||
+                host.endsWith("youtube.com") ||
+                host.endsWith("ytimg.com")
+            if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
+            val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
+            val userAgent = StreamClientUtils.resolveUserAgent(clientParam)
+            val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
+            val builder = request.newBuilder().header("User-Agent", userAgent)
+            originReferer.origin?.let { builder.header("Origin", it) }
+            originReferer.referer?.let { builder.header("Referer", it) }
+            chain.proceed(builder.build())
+        }
+        .build()
+    sharedCanvasOkHttpPair = activeProxy to client
+    return client
 }
 
 private fun normalizeCanvasSongTitle(raw: String): String = raw.replace(Regex("\\s*\\[[^]]*]"), "").replace(Regex("\\s*\\((?:feat\\.?|ft\\.?|featuring|with)\\b[^)]*\\)", RegexOption.IGNORE_CASE), "").replace(Regex("\\s*\\((?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)[^)]*\\)", RegexOption.IGNORE_CASE), "").replace(Regex("\\s*-\\s*(?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)\\b.*$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " ").trim().trim('-').trim()

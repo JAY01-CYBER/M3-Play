@@ -244,6 +244,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.okhttp)
     implementation("androidx.media3:media3-ui:${libs.versions.media3.get()}")
+    implementation("androidx.media3:media3-inspector:${libs.versions.media3.get()}")
 
     // Google Cast - only included in GMS flavor (not available in FOSS/Izzy builds)
     "gmsImplementation"(libs.media3.cast)
