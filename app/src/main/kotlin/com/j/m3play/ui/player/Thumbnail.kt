@@ -18,6 +18,10 @@
 
 package com.j.m3play.ui.player
 
+import kotlin.math.max
+
+import android.graphics.Bitmap
+
 import java.util.concurrent.TimeUnit
 
 import com.j.m3play.utils.YouTubeCanvasClipMuxer
@@ -960,6 +964,7 @@ internal fun CanvasArtworkPlayer(
     val initial = primary ?: fallback ?: return
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
+    var textureViewRef by remember(initial) { mutableStateOf<android.view.TextureView?>(null) }
     val currentIsPlaying by rememberUpdatedState(isPlaying)
     LaunchedEffect(initial, isVideoReady) { onVideoReadyChanged(isVideoReady) }
 
@@ -981,7 +986,7 @@ internal fun CanvasArtworkPlayer(
                 .build()
         }
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(4_000, 15_000, 500, 1_000)
+            .setBufferDurationsMs(4_000, 15_000, 400, 900)
             .setTargetBufferBytes(8 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(false)
             .build()
@@ -1036,20 +1041,22 @@ internal fun CanvasArtworkPlayer(
         isVideoReady = false
         exoPlayer.stop()
 
-        val mediaItem = if (isYouTubeVideo) {
-            val preparedFile = YouTubeCanvasClipMuxer.prepareClips(
-                context = context,
-                url = normalized,
-                dataSourceFactory = okHttpDataSourceFactory,
-            )
-            if (preparedFile != null && preparedFile.exists() && preparedFile.length() > 0L) {
-                MediaItem.fromUri(Uri.fromFile(preparedFile))
+        if (isYouTubeVideo) {
+            val cachedFile = withContext(Dispatchers.IO) {
+                YouTubeCanvasClipMuxer.getCachedClipFile(context, normalized)
+            }
+            if (cachedFile != null && cachedFile.exists() && cachedFile.length() > 0L) {
+                exoPlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(cachedFile)))
+                exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = currentIsPlaying
             } else {
-                // Smooth fallback if muxing fails: loop a single 12s highlight window in RAM (no 3s seeks).
+                // Start playback IMMEDIATELY on a smooth 12s highlight window (no waiting for mux),
+                // while muxing the 4x 3s highlight clips in the background and swapping seamlessly when ready.
                 val durMs = YouTubeCanvasClipMuxer.parseDurationMsFromUrl(normalized)
-                MediaItem.Builder().setUri(normalized).apply {
-                    if (durMs != null && durMs > 30_000L) {
-                        val startMs = (durMs * 0.25).toLong()
+                val immediateItem = MediaItem.Builder().setUri(normalized).apply {
+                    if (durMs != null && durMs > 28_000L) {
+                        val startMs = (durMs * 0.24).toLong()
                         val endMs = (startMs + 12_000L).coerceAtMost(durMs - 2_000L)
                         if (endMs > startMs + 3_000L) {
                             setClippingConfiguration(
@@ -1061,18 +1068,71 @@ internal fun CanvasArtworkPlayer(
                         }
                     }
                 }.build()
+                exoPlayer.setMediaItem(immediateItem)
+                exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = currentIsPlaying
+
+                launch {
+                    val preparedFile = YouTubeCanvasClipMuxer.prepareClips(
+                        context = context,
+                        url = normalized,
+                        dataSourceFactory = okHttpDataSourceFactory,
+                    )
+                    if (preparedFile != null && preparedFile.exists() && preparedFile.length() > 0L) {
+                        exoPlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(preparedFile)))
+                        exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = currentIsPlaying
+                    }
+                }
             }
         } else {
             val mimeType = if (lowerUrl.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null
-            MediaItem.Builder().setUri(normalized).apply {
+            val mediaItem = MediaItem.Builder().setUri(normalized).apply {
                 if (mimeType != null) setMimeType(mimeType)
             }.build()
+            exoPlayer.setMediaItem(mediaItem)
+            exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = currentIsPlaying
         }
+    }
 
-        exoPlayer.setMediaItem(mediaItem)
-        exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = currentIsPlaying
+    // Metrolist-style baked-in cinema letterbox detection: smoothly zooms out black bars
+    // on widescreen YouTube music videos (e.g. 21:9 encoded in 16:9) without distorting normal videos.
+    LaunchedEffect(currentUrl, textureViewRef, isVideoReady, isPlaying) {
+        val tv = textureViewRef ?: return@LaunchedEffect
+        if (!isVideoReady) {
+            tv.animate().cancel()
+            tv.scaleX = 1f
+            tv.scaleY = 1f
+            return@LaunchedEffect
+        }
+        var appliedZoom = tv.scaleX.takeIf { it in 1f..1.6f } ?: 1f
+        val sampleDelays = longArrayOf(120L, 480L, 900L, 2_000L)
+        var step = 0
+        while (true) {
+            delay(sampleDelays[step.coerceAtMost(sampleDelays.lastIndex)])
+            step++
+            if (!isPlaying || !tv.isAvailable || tv.width <= 0 || tv.height <= 0) continue
+            val sample = runCatching { tv.getBitmap(48, 48) }.getOrNull() ?: continue
+            val detected = try {
+                detectCanvasLetterboxZoom(sample)
+            } finally {
+                sample.recycle()
+            }
+            if (detected != null && abs(detected - appliedZoom) > 0.04f) {
+                appliedZoom = detected
+                tv.pivotX = tv.width / 2f
+                tv.pivotY = tv.height / 2f
+                tv.animate()
+                    .scaleX(appliedZoom)
+                    .scaleY(appliedZoom)
+                    .setDuration(220L)
+                    .start()
+            }
+        }
     }
 
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
@@ -1090,6 +1150,7 @@ internal fun CanvasArtworkPlayer(
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                     isOpaque = false
                 }
+                textureViewRef = textureView
                 PlayerView(viewContext).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
                     player = exoPlayer
@@ -1111,6 +1172,7 @@ internal fun CanvasArtworkPlayer(
                 if (view.player !== exoPlayer) {
                     view.player = exoPlayer
                     (view.tag as? android.view.TextureView)?.let { tv ->
+                        textureViewRef = tv
                         exoPlayer.setVideoTextureView(tv)
                     }
                 }
@@ -1118,6 +1180,42 @@ internal fun CanvasArtworkPlayer(
             modifier = modifier.alpha(alpha),
         )
     }
+}
+
+private fun detectCanvasLetterboxZoom(bitmap: Bitmap): Float? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 8 || h < 12) return null
+
+    fun isDarkRow(y: Int): Boolean {
+        var darkCount = 0
+        for (x in 0 until w) {
+            val px = bitmap.getPixel(x, y)
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            val maxCh = max(r, max(g, b))
+            val luma = (r * 77 + g * 150 + b * 29) shr 8
+            if (luma <= 18 && maxCh <= 28) darkCount++
+        }
+        return darkCount >= (w * 9) / 10
+    }
+
+    var topBars = 0
+    while (topBars < h / 2 && isDarkRow(topBars)) topBars++
+
+    var bottomBars = 0
+    while (bottomBars < h / 2 && isDarkRow(h - 1 - bottomBars)) bottomBars++
+
+    val totalDarkFrac = (topBars + bottomBars).toFloat() / h.toFloat()
+    // Ignore near-black transition frames so we don't falsely zoom during fade-to-black scenes.
+    if (totalDarkFrac > 0.56f) return null
+
+    val maxBarFrac = max(topBars, bottomBars).toFloat() / h.toFloat()
+    if (maxBarFrac < 0.035f) return 1f
+
+    val contentFrac = (1f - 2f * maxBarFrac).coerceAtLeast(0.55f)
+    return ((1f / contentFrac) * 1.04f).coerceIn(1f, 1.55f)
 }
 
 @Volatile

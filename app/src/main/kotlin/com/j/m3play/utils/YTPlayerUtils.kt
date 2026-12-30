@@ -939,13 +939,32 @@ object YTPlayerUtils {
         val durationMs: Long?,
     )
 
+    private fun validateVideoCanvasStatus(url: String, userAgent: String): Boolean {
+        return try {
+            val httpUrl = url.toHttpUrlOrNull() ?: return false
+            val clientParam = httpUrl.queryParameter("c")?.trim().orEmpty()
+            val resolvedUserAgent = StreamClientUtils.resolveUserAgent(clientParam).ifEmpty { userAgent }
+            val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
+            val request = okhttp3.Request.Builder()
+                .header("User-Agent", resolvedUserAgent)
+                .header("Range", "bytes=0-1023")
+                .apply {
+                    originReferer.origin?.let { header("Origin", it) }
+                    originReferer.referer?.let { header("Referer", it) }
+                }
+                .url(url)
+                .build()
+            val code = currentStreamClient().newCall(request).execute().use { it.code }
+            code in 200..399 || code == 416
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     /**
-     * Resolves a validated, playable video-only stream for YouTube Music Video Canvas.
-     * Supports both signed-in accounts (SAPISID + Web PoToken + Zemer Cipher) and
-     * anonymous/guest sessions (visitorData + Web PoToken + non-auth fallback clients).
-     *
-     * When [skipAudioTrackOnly] is true, returns null immediately if YouTube reports
-     * the video as an Art Track (`MUSIC_VIDEO_TYPE_ATV`) or podcast.
+     * Fast video-only stream resolver for YouTube Music Video Canvas.
+     * Uses top working clients for both signed-in and guest sessions with a single
+     * lightweight Range probe so playback starts quickly and fallback stays snappy.
      */
     suspend fun resolveVideoCanvasStream(
         videoId: String,
@@ -990,15 +1009,8 @@ object YTPlayerUtils {
                     WEB_REMIX,
                     TVHTML5,
                     MWEB,
-                    WEB,
-                    WEB_EMBEDDED,
                     ANDROID_VR_NO_AUTH,
-                    ANDROID_VR_1_61_48,
-                    VISIONOS,
-                    ANDROID_CREATOR,
-                    TVHTML5_SIMPLY_EMBEDDED_PLAYER,
-                    ANDROID_MUSIC,
-                    IOS,
+                    WEB_EMBEDDED,
                 )
             } else {
                 listOf(
@@ -1007,12 +1019,6 @@ object YTPlayerUtils {
                     WEB_EMBEDDED,
                     TVHTML5_SIMPLY_EMBEDDED_PLAYER,
                     MWEB,
-                    ANDROID_VR_1_61_48,
-                    VISIONOS,
-                    ANDROID_CREATOR,
-                    TVHTML5,
-                    WEB,
-                    IOS,
                 )
             }
         ).distinct().filterNot { client ->
@@ -1075,7 +1081,7 @@ object YTPlayerUtils {
                 )
             }
 
-            for (candidate in orderedCandidates.take(4)) {
+            for (candidate in orderedCandidates.take(2)) {
                 val baseUrl = findUrlOrNull(candidate, videoId, client) ?: continue
                 val finalUrl = if (requiresWebPoToken(client)) {
                     getWebTokens()?.streamingDataPoToken?.let { token ->
@@ -1084,8 +1090,8 @@ object YTPlayerUtils {
                 } else {
                     baseUrl
                 }
-                if (!validateStatus(finalUrl, client.userAgent)) {
-                    Timber.tag(logTag).d("Video canvas stream validation failed for $videoId via ${client.clientName} itag=${candidate.itag}")
+                if (!validateVideoCanvasStatus(finalUrl, client.userAgent)) {
+                    Timber.tag(logTag).d("Video canvas probe failed for $videoId via ${client.clientName} itag=${candidate.itag}")
                     continue
                 }
                 Timber.tag(logTag).i(

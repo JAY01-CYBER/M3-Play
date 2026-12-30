@@ -56,6 +56,15 @@ object YouTubeCanvasClipMuxer {
         return dur?.takeIf { it > 0.0 }?.times(1000.0)?.toLong()
     }
 
+    fun getCachedClipFile(context: Context, url: String): File? {
+        val cacheDir = File(context.cacheDir, CACHE_DIR_NAME)
+        if (!cacheDir.exists()) return null
+        val key = buildStableCacheKey(url)
+        return findCachedFile(cacheDir, key)?.also {
+            it.setLastModified(System.currentTimeMillis())
+        }
+    }
+
     @OptIn(UnstableApi::class)
     suspend fun prepareClips(
         context: Context,

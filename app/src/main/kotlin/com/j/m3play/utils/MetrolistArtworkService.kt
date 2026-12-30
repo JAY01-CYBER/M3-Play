@@ -8,6 +8,12 @@
 
 package com.j.m3play.utils
 
+import kotlinx.coroutines.withTimeoutOrNull
+
+import kotlinx.coroutines.coroutineScope
+
+import kotlinx.coroutines.async
+
 import java.security.MessageDigest
 
 import com.j.m3play.innertube.utils.parseCookieString
@@ -855,52 +861,76 @@ object MetrolistArtworkService {
         artist: String,
         rawArtist: String,
         quality: YouTubeCanvasQuality,
-    ): CanvasArtwork? {
-        if (videoId.isBlank()) return null
+    ): CanvasArtwork? = withTimeoutOrNull(8_500L) {
+        if (videoId.isBlank()) return@withTimeoutOrNull null
 
-        val directVideo = YTPlayerUtils.resolveVideoCanvasStream(
-            videoId = videoId,
-            maxHeight = quality.maxHeight,
-            skipAudioTrackOnly = true,
-        )
-        if (directVideo != null) {
-            return CanvasArtwork(
-                name = directVideo.title ?: title.takeIf { it.isNotBlank() },
-                artist = directVideo.author ?: artist.takeIf { it.isNotBlank() },
-                animated = directVideo.streamUrl,
-                videoUrl = directVideo.streamUrl,
-            )
-        }
+        coroutineScope {
+            // Run authoritative /next counterpart lookup and OMV search in parallel so ATV tracks
+            // never stall on sequential HTTP round-trips before resolving the music video stream.
+            val counterpartDeferred = async { findYouTubeMusicVideoCounterpart(videoId) }
+            val searchDeferred = async {
+                searchOfficialYouTubeMusicVideos(
+                    sourceVideoId = videoId,
+                    title = title,
+                    artist = artist,
+                    rawArtist = rawArtist,
+                )
+            }
 
-        val counterpartId = findYouTubeMusicVideoCounterpart(videoId)
-        val searchCandidates = if (counterpartId != null) {
-            listOf(counterpartId)
-        } else {
-            searchOfficialYouTubeMusicVideos(
-                sourceVideoId = videoId,
-                title = title,
-                artist = artist,
-                rawArtist = rawArtist,
-            )
-        }
+            val counterpart = counterpartDeferred.await()
+            if (counterpart != null) {
+                val targetId = if (counterpart.second) videoId else counterpart.first
+                searchDeferred.cancel()
+                val resolved = YTPlayerUtils.resolveVideoCanvasStream(
+                    videoId = targetId,
+                    maxHeight = quality.maxHeight,
+                    skipAudioTrackOnly = true,
+                )
+                if (resolved != null) {
+                    return@coroutineScope CanvasArtwork(
+                        name = resolved.title ?: title.takeIf { it.isNotBlank() },
+                        artist = resolved.author ?: artist.takeIf { it.isNotBlank() },
+                        animated = resolved.streamUrl,
+                        videoUrl = resolved.streamUrl,
+                    )
+                }
+            }
 
-        for (candidateId in searchCandidates.take(2)) {
-            val resolved = YTPlayerUtils.resolveVideoCanvasStream(
-                videoId = candidateId,
+            // No authoritative counterpart: try current videoId (succeeds immediately if already an OMV;
+            // skips quickly if ATV), then consume the already-running OMV search candidates.
+            val directVideo = YTPlayerUtils.resolveVideoCanvasStream(
+                videoId = videoId,
                 maxHeight = quality.maxHeight,
                 skipAudioTrackOnly = true,
             )
-            if (resolved != null) {
-                return CanvasArtwork(
-                    name = resolved.title ?: title.takeIf { it.isNotBlank() },
-                    artist = resolved.author ?: artist.takeIf { it.isNotBlank() },
-                    animated = resolved.streamUrl,
-                    videoUrl = resolved.streamUrl,
+            if (directVideo != null) {
+                searchDeferred.cancel()
+                return@coroutineScope CanvasArtwork(
+                    name = directVideo.title ?: title.takeIf { it.isNotBlank() },
+                    artist = directVideo.author ?: artist.takeIf { it.isNotBlank() },
+                    animated = directVideo.streamUrl,
+                    videoUrl = directVideo.streamUrl,
                 )
             }
-        }
 
-        return null
+            val searchCandidates = runCatching { searchDeferred.await() }.getOrDefault(emptyList())
+            for (candidateId in searchCandidates.take(2)) {
+                val resolved = YTPlayerUtils.resolveVideoCanvasStream(
+                    videoId = candidateId,
+                    maxHeight = quality.maxHeight,
+                    skipAudioTrackOnly = true,
+                )
+                if (resolved != null) {
+                    return@coroutineScope CanvasArtwork(
+                        name = resolved.title ?: title.takeIf { it.isNotBlank() },
+                        artist = resolved.author ?: artist.takeIf { it.isNotBlank() },
+                        animated = resolved.streamUrl,
+                        videoUrl = resolved.streamUrl,
+                    )
+                }
+            }
+            null
+        }
     }
 
     private fun buildYouTubeMusicWebHeaders(includeAuth: Boolean): Map<String, String> =
@@ -927,7 +957,7 @@ object MetrolistArtworkService {
             }
         }
 
-    private suspend fun findYouTubeMusicVideoCounterpart(sourceVideoId: String): String? {
+    private suspend fun findYouTubeMusicVideoCounterpart(sourceVideoId: String): Pair<String, Boolean>? {
         val hl = YouTube.locale.hl.ifBlank { "en" }
         val gl = YouTube.locale.gl.ifBlank { "US" }
         val payload = buildJsonObject {
@@ -962,26 +992,45 @@ object MetrolistArtworkService {
         return extractCounterpartVideoId(root, sourceVideoId)
     }
 
-    private fun extractCounterpartVideoId(root: JsonElement, sourceVideoId: String): String? {
+    private fun extractCounterpartVideoId(root: JsonElement, sourceVideoId: String): Pair<String, Boolean>? {
         fun panelVideoId(holder: JsonObject?): String? =
             (holder?.get("playlistPanelVideoRenderer") as? JsonObject)
                 ?.get("videoId")?.let { it as? JsonPrimitive }
                 ?.contentOrNull
                 ?.takeIf { it.isNotBlank() }
 
-        fun walk(el: JsonElement): String? {
+        fun findMusicVideoType(el: JsonElement?): String? = when (el) {
+            is JsonObject -> {
+                (el["musicVideoType"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: el.values.firstNotNullOfOrNull { findMusicVideoType(it) }
+            }
+            is JsonArray -> el.firstNotNullOfOrNull { findMusicVideoType(it) }
+            else -> null
+        }
+
+        fun walk(el: JsonElement): Pair<String, Boolean>? {
             when (el) {
                 is JsonObject -> {
                     val wrapper = el["playlistPanelVideoWrapperRenderer"] as? JsonObject
                     if (wrapper != null) {
-                        val primaryId = panelVideoId(wrapper["primaryRenderer"] as? JsonObject)
+                        val primaryHolder = wrapper["primaryRenderer"] as? JsonObject
+                        val primaryId = panelVideoId(primaryHolder)
                         val counterparts = wrapper["counterpart"] as? JsonArray
                         if (primaryId != null && counterparts != null) {
                             for (entry in counterparts) {
                                 val cp = entry as? JsonObject ?: continue
-                                val cpId = panelVideoId(cp["counterpartRenderer"] as? JsonObject) ?: continue
-                                if (primaryId == sourceVideoId && cpId != sourceVideoId) return cpId
-                                if (cpId == sourceVideoId && primaryId != sourceVideoId) return primaryId
+                                val cpHolder = cp["counterpartRenderer"] as? JsonObject
+                                val cpId = panelVideoId(cpHolder) ?: continue
+                                if (primaryId == sourceVideoId && cpId != sourceVideoId) {
+                                    val targetType = findMusicVideoType(cpHolder)
+                                    val isAtv = targetType?.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true) == true
+                                    return cpId to isAtv
+                                }
+                                if (cpId == sourceVideoId && primaryId != sourceVideoId) {
+                                    val targetType = findMusicVideoType(primaryHolder)
+                                    val isAtv = targetType?.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true) == true
+                                    return primaryId to isAtv
+                                }
                             }
                         }
                     }
