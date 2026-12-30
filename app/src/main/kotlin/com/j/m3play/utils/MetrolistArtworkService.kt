@@ -237,6 +237,40 @@ object MetrolistArtworkService {
         resolved
     }
 
+    /**
+     * Resolves ONLY Apple Music animated album artwork (editorialVideo).
+     * Never falls back to Spotify Canvas or YouTube Music video canvas.
+     */
+    suspend fun resolveAppleMusicAnimatedCoverOnly(
+        mediaId: String,
+        songTitle: String,
+        artistName: String,
+        albumName: String?,
+        resolution: AnimatedCoverResolution,
+        preferTall: Boolean = true,
+    ): CanvasArtwork? = withContext(Dispatchers.IO) {
+        val cleanTitle = normalizeSongTitle(songTitle)
+        val cleanArtist = normalizeArtistName(artistName)
+        val cleanAlbum = albumName?.trim().orEmpty()
+        val key = "am_only|$mediaId|${cleanTitle.lowercase()}|${cleanArtist.lowercase()}|${cleanAlbum.lowercase()}|$preferTall|${resolution.name}"
+        val now = System.currentTimeMillis()
+        trackCache[key]?.takeIf { it.expiresAtMs > now }?.let { return@withContext it.artwork }
+
+        val resolved = runCatching {
+            fetchAppleMusicAnimatedCover(
+                song = cleanTitle,
+                artist = cleanArtist,
+                album = cleanAlbum,
+                preferTall = preferTall,
+                resolution = resolution,
+            )
+        }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
+
+        val ttlMs = if (resolved != null) 20 * 60_000L else 60_000L
+        trackCache[key] = CachedArtworkEntry(resolved, now + ttlMs)
+        resolved
+    }
+
     suspend fun fetchAppleMusicArtistArtwork(
         context: Context,
         artistName: String,

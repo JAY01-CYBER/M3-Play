@@ -1331,16 +1331,12 @@ fun BottomSheetPlayer(
                                 }
                             ),
                     ) {
-                        LiquidBackground(
+                        AppleMusicBackground(
                             artworkUrl = enrichedMetadata?.thumbnailUrl,
                             isPlaying = isPlaying,
                             visible = !state.isCollapsed,
+                            dimForOverlay = amLyricsOpen || amQueueOpen,
                             modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f)),
                         )
                         Column(
                             modifier = Modifier
@@ -1617,16 +1613,12 @@ fun BottomSheetPlayer(
                                 }
                             ),
                     ) {
-                        LiquidBackground(
+                        AppleMusicBackground(
                             artworkUrl = enrichedMetadata?.thumbnailUrl,
                             isPlaying = isPlaying,
                             visible = !state.isCollapsed,
+                            dimForOverlay = amLyricsOpen || amQueueOpen,
                             modifier = Modifier.fillMaxSize(),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black.copy(alpha = 0.35f)),
                         )
                         Column(
                             modifier = Modifier

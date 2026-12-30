@@ -2,27 +2,14 @@
  * M3Play — Music, thoughtfully crafted.
  * SPDX-License-Identifier: GPL-3.0-only
  *
- * Apple Music player design ported 1:1 from LunarTune (AppleMusicPlayer.kt,
- * QueueComponents.kt, PlayerOutputDevice.kt, AudioOutputResolver.kt).
+ * Apple Music player design with Apple Music-only animated covers,
+ * pause-shrink rounded card artwork, spring micro-animations, vibrancy,
+ * inline lyrics, and inline Playing Next queue.
  */
 
 @file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package com.j.m3play.ui.player
-
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-
-import androidx.compose.ui.geometry.Offset
-
-import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
-
-import com.j.m3play.ui.utils.ShowMediaInfo
-
-import com.j.m3play.ui.component.LocalBottomSheetPageState
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -43,17 +30,23 @@ import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -63,6 +56,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -118,7 +112,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
@@ -133,6 +129,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -154,11 +153,18 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
+import com.j.m3play.canvas.CanvasArtwork
+import com.j.m3play.constants.AnimatedCoverResolution
+import com.j.m3play.constants.AnimatedCoverResolutionKey
 import com.j.m3play.constants.AutoLoadMoreKey
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+import com.j.m3play.constants.EnableAnimatedCoversKey
+import com.j.m3play.constants.M3PlayCanvasKey
 import com.j.m3play.constants.QueueEditLockKey
 import com.j.m3play.constants.UseLyricsV2Key
 import com.j.m3play.db.entities.FormatEntity
@@ -166,13 +172,17 @@ import com.j.m3play.db.entities.LyricsEntity
 import com.j.m3play.extensions.metadata
 import com.j.m3play.models.MediaMetadata
 import com.j.m3play.ui.component.BottomSheetState
+import com.j.m3play.ui.component.LocalBottomSheetPageState
 import com.j.m3play.ui.component.LocalMenuState
 import com.j.m3play.ui.component.Lyrics
 import com.j.m3play.ui.component.LyricsV2
 import com.j.m3play.ui.component.MenuState
 import com.j.m3play.ui.menu.LyricsMenu
 import com.j.m3play.ui.menu.PlayerMenu
+import com.j.m3play.ui.utils.ShowMediaInfo
+import com.j.m3play.utils.MetrolistArtworkService
 import com.j.m3play.utils.makeTimeString
+import com.j.m3play.utils.rememberEnumPreference
 import com.j.m3play.utils.rememberPreference
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -180,6 +190,7 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val AppleMusicGutter = 26.dp
@@ -190,7 +201,7 @@ private const val LYRICS_HANDOVER_REVEAL_MS = 460
 private const val LYRICS_HANDOVER_REVEAL_DELAY_MS = 60
 
 // =========================================================================
-// Output Device Detection (1:1 LunarTune PlayerOutputDevice / AudioOutputResolver)
+// Output Device Detection (Bluetooth Earbuds / Headphones / Car)
 // =========================================================================
 
 internal enum class AmOutputDeviceType(val isProduct: Boolean, val defaultName: String) {
@@ -401,15 +412,15 @@ private fun openSystemOutputSwitcher(context: Context) {
 }
 
 // =========================================================================
-// Format label helper (exact LunarTune "OPUS • 154 kbps • 48.0 kHz")
+// Codec Pill Badge helper (Apple Music Lossless / Hi-Res / OPUS / AAC style)
 // =========================================================================
 
-private fun formatAppleMusicCodecLine(format: FormatEntity): String {
+private fun formatAppleMusicCodecBadge(format: FormatEntity): String {
     val codec = when {
+        format.codecs.contains("flac", ignoreCase = true) -> "Lossless"
+        format.codecs.contains("alac", ignoreCase = true) -> "Lossless"
         format.codecs.contains("opus", ignoreCase = true) -> "OPUS"
         format.codecs.contains("mp4a", ignoreCase = true) || format.mimeType.contains("mp4", ignoreCase = true) -> "AAC"
-        format.codecs.contains("flac", ignoreCase = true) -> "FLAC"
-        format.codecs.contains("alac", ignoreCase = true) -> "ALAC"
         format.codecs.contains("vorbis", ignoreCase = true) -> "VORBIS"
         format.codecs.contains("mp3", ignoreCase = true) || format.mimeType.contains("mpeg", ignoreCase = true) -> "MP3"
         format.codecs.isNotBlank() -> format.codecs.substringBefore(".").uppercase(Locale.ROOT)
@@ -423,7 +434,7 @@ private fun formatAppleMusicCodecLine(format: FormatEntity): String {
 }
 
 // =========================================================================
-// Exact LunarTune Flat Pill Slider (V8FlatSlider — no thumb, no gap, no dot)
+// Apple Music Flat Pill Slider (Scrub Glow + Rubber-Band Edge Stretch)
 // =========================================================================
 
 @Composable
@@ -443,11 +454,33 @@ private fun AppleMusicFlatSlider(
     val fraction = ((value - safeStart) / (safeEnd - safeStart)).coerceIn(0f, 1f)
 
     var isPressed by remember { mutableStateOf(false) }
+    var overscrollPx by remember { mutableFloatStateOf(0f) }
+
     val targetHeight = if (isPressed) maxOf(trackHeight, 10.dp) else trackHeight
     val animatedHeight by animateDpAsState(
         targetValue = targetHeight,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
         label = "amSliderHeight",
+    )
+    val resolvedActiveColor by animateColorAsState(
+        targetValue = if (isPressed) Color.White else activeColor,
+        animationSpec = tween(durationMillis = 150),
+        label = "amSliderActiveColor",
+    )
+    val resolvedInactiveColor by animateColorAsState(
+        targetValue = if (isPressed) Color.White.copy(alpha = 0.30f) else inactiveColor,
+        animationSpec = tween(durationMillis = 150),
+        label = "amSliderInactiveColor",
+    )
+    val stretchScaleX by animateFloatAsState(
+        targetValue = 1f + (abs(overscrollPx) / 260f).coerceAtMost(0.045f),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 460f),
+        label = "amSliderStretch",
+    )
+    val stretchShiftX by animateFloatAsState(
+        targetValue = (overscrollPx * 0.08f).coerceIn(-12f, 12f),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 460f),
+        label = "amSliderShift",
     )
 
     val latestStart by rememberUpdatedState(safeStart)
@@ -468,7 +501,13 @@ private fun AppleMusicFlatSlider(
                     isPressed = true
 
                     fun emitForX(x: Float) {
-                        val f = (x / size.width.toFloat()).coerceIn(0f, 1f)
+                        val w = size.width.toFloat()
+                        overscrollPx = when {
+                            x < 0f -> x
+                            x > w -> x - w
+                            else -> 0f
+                        }
+                        val f = (x / w).coerceIn(0f, 1f)
                         latestOnChange(latestStart + f * (latestEnd - latestStart))
                     }
 
@@ -486,6 +525,7 @@ private fun AppleMusicFlatSlider(
                         }
                     } finally {
                         isPressed = false
+                        overscrollPx = 0f
                         latestOnFinished()
                     }
                 }
@@ -494,7 +534,11 @@ private fun AppleMusicFlatSlider(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(animatedHeight),
+                .height(animatedHeight)
+                .graphicsLayer {
+                    scaleX = stretchScaleX
+                    translationX = stretchShiftX
+                },
         ) {
             val h = size.height
             val w = size.width
@@ -505,14 +549,14 @@ private fun AppleMusicFlatSlider(
             }
             clipPath(pillPath) {
                 drawRoundRect(
-                    color = inactiveColor,
+                    color = resolvedInactiveColor,
                     size = Size(w, h),
                     cornerRadius = radius,
                 )
                 if (fraction > 0f) {
                     val activeW = (w * fraction).coerceAtLeast(h)
                     drawRoundRect(
-                        color = activeColor,
+                        color = resolvedActiveColor,
                         size = Size(activeW.coerceAtMost(w), h),
                         cornerRadius = radius,
                     )
@@ -523,7 +567,7 @@ private fun AppleMusicFlatSlider(
 }
 
 // =========================================================================
-// Main Apple Music Portrait Content (1:1 LunarTune layout & motion)
+// Main Apple Music Portrait Content
 // =========================================================================
 
 @Composable
@@ -564,6 +608,66 @@ internal fun AppleMusicPlayerPortrait(
     val density = LocalDensity.current
     val rootView = LocalView.current
     val (useLyricsV2) = rememberPreference(UseLyricsV2Key, defaultValue = true)
+
+    // Strictly Apple Music-only animated cover preferences (never Spotify or YouTube canvas)
+    val (canvasEnabled) = rememberPreference(M3PlayCanvasKey, false)
+    val (animatedCoversEnabled) = rememberPreference(EnableAnimatedCoversKey, false)
+    val (disableOnMobileData) = rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+    val (animatedCoverResolution) = rememberEnumPreference(
+        AnimatedCoverResolutionKey,
+        AnimatedCoverResolution.HIGH_1080,
+    )
+    val allowAppleAnimatedCover = canvasEnabled || animatedCoversEnabled
+
+    var appleAnimatedArtwork by remember(mediaMetadata.id) { mutableStateOf<CanvasArtwork?>(null) }
+    var appleVideoReady by remember(mediaMetadata.id) { mutableStateOf(false) }
+
+    LaunchedEffect(
+        mediaMetadata.id,
+        mediaMetadata.title,
+        mediaMetadata.album?.title,
+        allowAppleAnimatedCover,
+        disableOnMobileData,
+        animatedCoverResolution,
+    ) {
+        appleVideoReady = false
+        if (!allowAppleAnimatedCover) {
+            appleAnimatedArtwork = null
+            return@LaunchedEffect
+        }
+        if (disableOnMobileData && MetrolistArtworkService.isOnMobileData(context)) {
+            appleAnimatedArtwork = null
+            return@LaunchedEffect
+        }
+        appleAnimatedArtwork = MetrolistArtworkService.resolveAppleMusicAnimatedCoverOnly(
+            mediaId = mediaMetadata.id,
+            songTitle = mediaMetadata.title,
+            artistName = mediaMetadata.artists.joinToString(", ") { it.name },
+            albumName = mediaMetadata.album?.title,
+            resolution = animatedCoverResolution,
+            preferTall = true,
+        )
+    }
+
+    val hasAppleMotionUrl = !appleAnimatedArtwork?.animated.isNullOrBlank() ||
+        !appleAnimatedArtwork?.videoUrl.isNullOrBlank()
+    val hasActiveMotionCover = hasAppleMotionUrl && appleVideoReady
+
+    // Smoothly transitions between Apple Music rounded static card (0f) and full-bleed motion cover (1f)
+    val motionBlend by animateFloatAsState(
+        targetValue = if (hasActiveMotionCover) 1f else 0f,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "amMotionBlend",
+    )
+    val motionBlendProvider = rememberUpdatedState(motionBlend)
+
+    // Real Apple Music pause-shrink / play-spring-bounce for static album artwork
+    val staticPlayScale by animateFloatAsState(
+        targetValue = if (isPlaying || lyricsOpen || queueOpen) 1f else 0.80f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 360f),
+        label = "amStaticPlayScale",
+    )
+    val staticPlayScaleProvider = rememberUpdatedState(staticPlayScale)
 
     BackHandler(enabled = lyricsOpen || queueOpen) {
         if (queueOpen) onCloseQueue() else onCloseLyrics()
@@ -710,44 +814,93 @@ internal fun AppleMusicPlayerPortrait(
         var controlsMetadataHeightPx by remember { mutableIntStateOf(0) }
         val controlsHeight = with(density) { controlsHeightPx.toDp() }
         val controlsReserve = (controlsHeight - with(density) { controlsMetadataHeightPx.toDp() }).coerceAtLeast(0.dp)
-        val artHeight = if (controlsHeightPx == 0) {
+
+        // Full-bleed motion cover height (only used when Apple Music animated cover is active)
+        val fullBleedArtHeight = if (controlsHeightPx == 0) {
             fullArt
         } else {
             maxOf(fullArt, maxHeight - controlsHeight + 56.dp).coerceAtMost(maxHeight)
         }
 
-        // Full-bleed artwork smoothly collapsing into 56dp mini header thumbnail
+        // Centered rounded square artwork card geometry (real Apple Music static cover behavior)
+        val grabberTopClearance = statusTop + 36.dp
+        val availableStaticHeight = if (controlsHeightPx == 0) {
+            (maxWidth - AppleMusicGutter * 2).coerceAtLeast(180.dp)
+        } else {
+            (maxHeight - controlsHeight - grabberTopClearance - 22.dp).coerceAtLeast(180.dp)
+        }
+        val staticCardMax = minOf(maxWidth - AppleMusicGutter * 2, availableStaticHeight).coerceAtLeast(160.dp)
+
+        // Artwork container: smoothly morphs between static rounded card (with pause-shrink),
+        // full-bleed Apple Music animated cover, and 56dp mini header thumbnail.
+        val cornerRadiusDp = lerp(lerp(14.dp, 0.dp, motionBlend), 8.dp, collapse)
+        val cardElevationDp = lerp(
+            if (isPlaying) 24.dp else 10.dp,
+            0.dp,
+            maxOf(motionBlend, collapse),
+        )
+
         Box(
             modifier = Modifier
                 .layout { measurable, _ ->
                     val t = p()
-                    val w = lerp(fullArt, thumb, t).roundToPx()
-                    val h = lerp(artHeight, thumb, t).roundToPx()
+                    val m = motionBlendProvider.value
+                    val playScale = staticPlayScaleProvider.value
+
+                    val staticSize = staticCardMax * playScale
+                    val staticX = (maxWidth - staticSize) / 2f
+                    val staticY = grabberTopClearance + ((availableStaticHeight - staticSize) / 2f).coerceAtLeast(0.dp)
+
+                    val expandedW = lerp(staticSize, fullArt, m)
+                    val expandedH = lerp(staticSize, fullBleedArtHeight, m)
+                    val expandedX = lerp(staticX, 0.dp, m)
+                    val expandedY = lerp(staticY, 0.dp, m)
+
+                    val w = lerp(expandedW, thumb, t).roundToPx().coerceAtLeast(1)
+                    val h = lerp(expandedH, thumb, t).roundToPx().coerceAtLeast(1)
                     val placeable = measurable.measure(Constraints.fixed(w, h))
                     layout(w, h) {
                         placeable.place(
-                            lerp(0.dp, thumbStart, t).roundToPx(),
-                            lerp(0.dp, statusTop + thumbTop, t).roundToPx(),
+                            lerp(expandedX, thumbStart, t).roundToPx(),
+                            lerp(expandedY, statusTop + thumbTop, t).roundToPx(),
                         )
                     }
                 }
+                .then(
+                    if (cardElevationDp > 0.5.dp) {
+                        Modifier.shadow(
+                            elevation = cardElevationDp,
+                            shape = RoundedCornerShape(cornerRadiusDp),
+                            ambientColor = Color.Black.copy(alpha = 0.55f),
+                            spotColor = Color.Black.copy(alpha = 0.65f),
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .graphicsLayer {
                     val t = p()
-                    shape = RoundedCornerShape(lerp(0.dp, 8.dp, t))
-                    clip = t > 0f
+                    val m = motionBlendProvider.value
+                    shape = RoundedCornerShape(lerp(lerp(14.dp, 0.dp, m), 8.dp, t))
+                    clip = true
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
                     drawContent()
+                    // Bottom dissolve fade ONLY for full-bleed Apple Music animated cover (fades into backdrop)
                     val t = p()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Black,
-                            0.72f to Color.Black,
-                            1f to Color.Black.copy(alpha = t),
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
+                    val m = motionBlendProvider.value
+                    val fadeStrength = m * (1f - t)
+                    if (fadeStrength > 0.01f) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Black,
+                                0.70f to Color.Black,
+                                1f to Color.Black.copy(alpha = 1f - fadeStrength),
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                 },
         ) {
             AsyncImage(
@@ -756,6 +909,50 @@ internal fun AppleMusicPlayerPortrait(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (hasAppleMotionUrl) {
+                val videoAlpha by animateFloatAsState(
+                    targetValue = if (appleVideoReady) 1f else 0f,
+                    animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+                    label = "amVideoFadeIn",
+                )
+                CanvasArtworkPlayer(
+                    primaryUrl = appleAnimatedArtwork?.animated,
+                    fallbackUrl = appleAnimatedArtwork?.videoUrl,
+                    isPlaying = isPlaying && collapse < 0.95f,
+                    onVideoReadyChanged = { ready -> appleVideoReady = ready },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = videoAlpha },
+                )
+            }
+        }
+
+        // Real Apple Music top translucent grabber pill (tap to collapse player)
+        if (collapse < 0.5f) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = statusTop + 6.dp)
+                    .width(68.dp)
+                    .height(22.dp)
+                    .graphicsLayer {
+                        alpha = (1f - p() * 2.2f).coerceIn(0f, 1f)
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { playerBottomSheetState.collapseSoft() },
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(5.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.36f)),
+                )
+            }
         }
 
         // Mini header beside collapsed 56dp thumbnail
@@ -765,7 +962,7 @@ internal fun AppleMusicPlayerPortrait(
                 modifier = Modifier
                     .padding(
                         start = thumbStart + thumb + 12.dp,
-                        end = AppleMusicGutter - 8.dp,
+                        end = AppleMusicGutter - 6.dp,
                         top = statusTop + thumbTop,
                     )
                     .height(thumb)
@@ -796,28 +993,34 @@ internal fun AppleMusicPlayerPortrait(
                     )
                     Text(
                         text = mediaMetadata.artists.joinToString { it.name },
-                        color = foreground.copy(alpha = 0.6f),
+                        color = foreground.copy(alpha = 0.68f),
                         fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                AppleMusicPlainIcon(
+                Spacer(Modifier.width(8.dp))
+                AppleMusicBounceIcon(
                     iconRes = if (currentSongLiked) R.drawable.star_filled else R.drawable.am_star,
-                    tint = if (currentSongLiked) Color(0xFFFFC83D) else foreground.copy(alpha = 0.55f),
-                    iconSize = 22.dp,
+                    tint = if (currentSongLiked) Color(0xFFFFC83D) else foreground.copy(alpha = 0.9f),
+                    iconSize = 18.dp,
+                    boxSize = 32.dp,
+                    pillBackground = true,
                     onClick = onToggleLike,
                 )
-                AppleMusicPlainIcon(
+                Spacer(Modifier.width(8.dp))
+                AppleMusicBounceIcon(
                     iconRes = R.drawable.am_more_horiz,
-                    tint = foreground.copy(alpha = 0.8f),
-                    iconSize = 24.dp,
+                    tint = foreground.copy(alpha = 0.9f),
+                    iconSize = 18.dp,
+                    boxSize = 32.dp,
+                    pillBackground = true,
                     onClick = { if (lyricsOpen) showLyricsMenu() else showTrackMenu() },
                 )
             }
         }
 
-        // Inline Lyrics pane (uses user's selected LyricsV2 / Lyrics animation, always crisp white)
+        // Inline Lyrics pane (uses user's selected LyricsV2 / Lyrics animation, crisp white)
         val lyricsAlphaState = animateFloatAsState(
             targetValue = if (lyricsOpen) 1f else 0f,
             animationSpec = tween(
@@ -890,7 +1093,7 @@ internal fun AppleMusicPlayerPortrait(
             }
         }
 
-        // Inline Queue pane (exact LunarTune "Playing Next" — hides controls on scroll down like Apple Music)
+        // Inline Queue pane ("Playing Next" — hides controls on scroll down like Apple Music)
         AnimatedVisibility(
             visible = queueOpen,
             enter = fadeIn(tween(400, easing = FastOutSlowInEasing)),
@@ -920,89 +1123,90 @@ internal fun AppleMusicPlayerPortrait(
 
         // Bottom controls column (unmounted when fully hidden so queue/lyrics can be scrolled & tapped all the way down)
         if (controlsVisible || controlsAlpha > 0.02f) {
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .onSizeChanged { if (it.height > 0) controlsHeightPx = it.height }
-                .graphicsLayer {
-                    alpha = controlsAlpha
-                    translationY = (1f - controlsAlpha) * 24.dp.toPx()
-                }
-                .padding(horizontal = AppleMusicGutter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .onSizeChanged { controlsMetadataHeightPx = it.height }
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { if (it.height > 0) controlsHeightPx = it.height }
                     .graphicsLayer {
-                        val t = p()
-                        alpha = (1f - t / 0.6f).coerceIn(0f, 1f)
-                        translationY = -t * 24.dp.toPx()
-                    },
-            ) {
-                AppleMusicMetadataRow(
-                    title = mediaMetadata.title,
-                    artists = mediaMetadata.artists,
-                    liked = currentSongLiked,
-                    foreground = foreground,
-                    interactive = collapse < 0.5f,
-                    onToggleLike = onToggleLike,
-                    onTitleClick = {
-                        mediaMetadata.album?.id?.let { albumId ->
-                            navController.navigate("album/$albumId")
-                            playerBottomSheetState.collapseSoft()
-                        } ?: onShowLyricsScreen()
-                    },
-                    onArtistClick = { artistId ->
-                        navController.navigate("artist/$artistId")
-                        playerBottomSheetState.collapseSoft()
-                    },
-                    onMenuClick = showTrackMenu,
-                )
-            }
-            Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
-            AppleMusicProgress(
-                sliderPosition = sliderPosition,
-                position = position,
-                duration = duration,
-                currentFormat = currentFormat,
-                foreground = foreground,
-                onSliderValueChange = onSliderValueChange,
-                onSliderValueChangeFinished = onSliderValueChangeFinished,
-            )
-            Spacer(Modifier.height(gap))
-            AppleMusicTransport(
-                isPlaying = isPlaying,
-                isLoading = isLoading,
-                canSkipPrevious = canSkipPrevious,
-                canSkipNext = canSkipNext,
-                foreground = foreground,
-                onPreviousClick = onPreviousClick,
-                onPlayPauseClick = onPlayPauseClick,
-                onNextClick = onNextClick,
-            )
-            Spacer(Modifier.height(gap))
-            AppleMusicVolume(
-                volume = volume,
-                foreground = foreground,
-                onVolumeChange = { newVol ->
-                    isDraggingVolume = true
-                    val clamped = newVol.coerceIn(0f, 1f)
-                    volume = clamped
-                    audioManager?.let { am ->
-                        val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                        am.setStreamVolume(
-                            AudioManager.STREAM_MUSIC,
-                            (clamped * maxVol).roundToInt().coerceIn(0, maxVol),
-                            0,
-                        )
+                        alpha = controlsAlpha
+                        translationY = (1f - controlsAlpha) * 24.dp.toPx()
                     }
-                },
-                onVolumeChangeFinished = { isDraggingVolume = false },
-            )
-            Spacer(Modifier.height(2.dp))
-        }
+                    .padding(horizontal = AppleMusicGutter),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .onSizeChanged { controlsMetadataHeightPx = it.height }
+                        .graphicsLayer {
+                            val t = p()
+                            alpha = (1f - t / 0.6f).coerceIn(0f, 1f)
+                            translationY = -t * 24.dp.toPx()
+                        },
+                ) {
+                    AppleMusicMetadataRow(
+                        title = mediaMetadata.title,
+                        artists = mediaMetadata.artists,
+                        liked = currentSongLiked,
+                        foreground = foreground,
+                        interactive = collapse < 0.5f,
+                        onToggleLike = onToggleLike,
+                        onTitleClick = {
+                            mediaMetadata.album?.id?.let { albumId ->
+                                navController.navigate("album/$albumId")
+                                playerBottomSheetState.collapseSoft()
+                            } ?: onShowLyricsScreen()
+                        },
+                        onArtistClick = { artistId ->
+                            navController.navigate("artist/$artistId")
+                            playerBottomSheetState.collapseSoft()
+                        },
+                        onMenuClick = showTrackMenu,
+                    )
+                }
+                Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
+                AppleMusicProgress(
+                    sliderPosition = sliderPosition,
+                    position = position,
+                    duration = duration,
+                    currentFormat = currentFormat,
+                    foreground = foreground,
+                    onCodecBadgeClick = onShowDetailsDialog,
+                    onSliderValueChange = onSliderValueChange,
+                    onSliderValueChangeFinished = onSliderValueChangeFinished,
+                )
+                Spacer(Modifier.height(gap))
+                AppleMusicTransport(
+                    isPlaying = isPlaying,
+                    isLoading = isLoading,
+                    canSkipPrevious = canSkipPrevious,
+                    canSkipNext = canSkipNext,
+                    foreground = foreground,
+                    onPreviousClick = onPreviousClick,
+                    onPlayPauseClick = onPlayPauseClick,
+                    onNextClick = onNextClick,
+                )
+                Spacer(Modifier.height(gap))
+                AppleMusicVolume(
+                    volume = volume,
+                    foreground = foreground,
+                    onVolumeChange = { newVol ->
+                        isDraggingVolume = true
+                        val clamped = newVol.coerceIn(0f, 1f)
+                        volume = clamped
+                        audioManager?.let { am ->
+                            val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                            am.setStreamVolume(
+                                AudioManager.STREAM_MUSIC,
+                                (clamped * maxVol).roundToInt().coerceIn(0, maxVol),
+                                0,
+                            )
+                        }
+                    },
+                    onVolumeChangeFinished = { isDraggingVolume = false },
+                )
+                Spacer(Modifier.height(2.dp))
+            }
         }
     }
 }
@@ -1026,7 +1230,7 @@ private fun AppleMusicMetadataRow(
                 text = title,
                 color = foreground,
                 fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1040,8 +1244,9 @@ private fun AppleMusicMetadataRow(
             )
             Text(
                 text = artists.joinToString { it.name },
-                color = foreground.copy(alpha = 0.6f),
+                color = foreground.copy(alpha = 0.68f),
                 fontSize = 18.sp,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1053,20 +1258,26 @@ private fun AppleMusicMetadataRow(
                     ) { artists.firstOrNull()?.id?.let(onArtistClick) },
             )
         }
-        AppleMusicPlainIcon(
+        Spacer(Modifier.width(10.dp))
+        AppleMusicBounceIcon(
             iconRes = if (liked) R.drawable.star_filled else R.drawable.am_star,
-            tint = if (liked) Color(0xFFFFC83D) else foreground.copy(alpha = 0.55f),
-            iconSize = 22.dp,
+            tint = if (liked) Color(0xFFFFC83D) else foreground.copy(alpha = 0.92f),
+            iconSize = 18.dp,
+            boxSize = 32.dp,
+            pillBackground = true,
             enabled = interactive,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onToggleLike()
             },
         )
-        AppleMusicPlainIcon(
+        Spacer(Modifier.width(10.dp))
+        AppleMusicBounceIcon(
             iconRes = R.drawable.am_more_horiz,
-            tint = foreground.copy(alpha = 0.8f),
-            iconSize = 24.dp,
+            tint = foreground.copy(alpha = 0.92f),
+            iconSize = 18.dp,
+            boxSize = 32.dp,
+            pillBackground = true,
             enabled = interactive,
             onClick = onMenuClick,
         )
@@ -1074,21 +1285,49 @@ private fun AppleMusicMetadataRow(
 }
 
 @Composable
-private fun AppleMusicPlainIcon(
+private fun AppleMusicBounceIcon(
     iconRes: Int,
     tint: Color,
     iconSize: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     boxSize: Dp = 40.dp,
+    pillBackground: Boolean = false,
     enabled: Boolean = true,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.84f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 520f),
+        label = "amBounceScale",
+    )
+    val bgAlpha by animateFloatAsState(
+        targetValue = when {
+            pressed && enabled -> if (pillBackground) 0.28f else 0.20f
+            pillBackground -> 0.14f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = if (pressed) 80 else 220),
+        label = "amBounceBg",
+    )
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(boxSize)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
-            .clickable(enabled = enabled, onClick = onClick),
+            .background(Color.White.copy(alpha = bgAlpha))
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            ),
     ) {
         Icon(
             painter = painterResource(iconRes),
@@ -1106,20 +1345,26 @@ private fun AppleMusicProgress(
     duration: Long,
     currentFormat: FormatEntity?,
     foreground: Color,
+    onCodecBadgeClick: () -> Unit,
     onSliderValueChange: (Long) -> Unit,
     onSliderValueChangeFinished: () -> Unit,
 ) {
     val safeDuration = if (duration <= 0L || duration == C.TIME_UNSET) 0f else duration.toFloat()
     val current = (sliderPosition ?: position).coerceAtLeast(0L)
     val safeValue = current.toFloat().coerceIn(0f, safeDuration.coerceAtLeast(0f))
-    val dimmed = foreground.copy(alpha = 0.55f)
+    val scrubbing = sliderPosition != null
+    val timeColor by animateColorAsState(
+        targetValue = foreground.copy(alpha = if (scrubbing) 0.95f else 0.58f),
+        animationSpec = tween(150),
+        label = "amTimeColor",
+    )
     Column(modifier = Modifier.fillMaxWidth()) {
         AppleMusicFlatSlider(
             value = safeValue,
             valueRange = 0f..safeDuration.coerceAtLeast(1f),
             activeColor = foreground.copy(alpha = 0.85f),
             inactiveColor = foreground.copy(alpha = 0.22f),
-            trackHeight = if (sliderPosition != null) 10.dp else 6.dp,
+            trackHeight = if (scrubbing) 10.dp else 6.dp,
             onValueChange = { onSliderValueChange(it.toLong()) },
             onValueChangeFinished = onSliderValueChangeFinished,
             enabled = safeDuration > 0f,
@@ -1130,7 +1375,7 @@ private fun AppleMusicProgress(
                 text = makeTimeString(current),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = dimmed,
+                color = timeColor,
                 modifier = Modifier.align(Alignment.CenterStart),
             )
             if (currentFormat != null) {
@@ -1140,24 +1385,32 @@ private fun AppleMusicProgress(
                     currentFormat.bitrate,
                     currentFormat.sampleRate,
                 ) {
-                    formatAppleMusicCodecLine(currentFormat)
+                    formatAppleMusicCodecBadge(currentFormat)
                 }
                 if (label.isNotBlank()) {
-                    Text(
-                        text = label,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = dimmed,
-                        maxLines = 1,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color.White.copy(alpha = 0.13f))
+                            .clickable(onClick = onCodecBadgeClick)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = foreground.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
             Text(
                 text = if (safeDuration > 0f) "-" + makeTimeString((duration - current).coerceAtLeast(0L)) else "",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = dimmed,
+                color = timeColor,
                 modifier = Modifier.align(Alignment.CenterEnd),
             )
         }
@@ -1181,7 +1434,7 @@ private fun AppleMusicTransport(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AppleMusicPlainIcon(
+        AppleMusicBounceIcon(
             iconRes = R.drawable.am_skip_previous,
             tint = foreground,
             iconSize = 40.dp,
@@ -1192,23 +1445,61 @@ private fun AppleMusicTransport(
                 onPreviousClick()
             },
         )
-        Box(modifier = Modifier.size(80.dp), contentAlignment = Alignment.Center) {
-            if (isLoading) {
-                CircularProgressIndicator(color = foreground, strokeWidth = 3.dp, modifier = Modifier.size(40.dp))
-            } else {
-                AppleMusicPlainIcon(
-                    iconRes = if (isPlaying) R.drawable.am_pause else R.drawable.am_play,
-                    tint = foreground,
-                    iconSize = 54.dp,
-                    boxSize = 80.dp,
+
+        val playInteraction = remember { MutableInteractionSource() }
+        val playPressed by playInteraction.collectIsPressedAsState()
+        val playScale by animateFloatAsState(
+            targetValue = if (playPressed) 0.84f else 1f,
+            animationSpec = spring(dampingRatio = 0.52f, stiffness = 500f),
+            label = "amPlayScale",
+        )
+        val playGlow by animateFloatAsState(
+            targetValue = if (playPressed) 0.22f else 0f,
+            animationSpec = tween(durationMillis = if (playPressed) 70 else 220),
+            label = "amPlayGlow",
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(80.dp)
+                .graphicsLayer {
+                    scaleX = playScale
+                    scaleY = playScale
+                }
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = playGlow))
+                .clickable(
+                    enabled = !isLoading,
+                    interactionSource = playInteraction,
+                    indication = null,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onPlayPauseClick()
                     },
-                )
+                ),
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(color = foreground, strokeWidth = 3.dp, modifier = Modifier.size(40.dp))
+            } else {
+                AnimatedContent(
+                    targetState = isPlaying,
+                    transitionSpec = {
+                        (fadeIn(tween(140)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.65f, stiffness = 480f)))
+                            .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.72f, animationSpec = tween(110)))
+                    },
+                    label = "amPlayPauseMorph",
+                ) { playing ->
+                    Icon(
+                        painter = painterResource(if (playing) R.drawable.am_pause else R.drawable.am_play),
+                        contentDescription = null,
+                        tint = foreground,
+                        modifier = Modifier.size(54.dp),
+                    )
+                }
             }
         }
-        AppleMusicPlainIcon(
+
+        AppleMusicBounceIcon(
             iconRes = R.drawable.am_skip_next,
             tint = foreground,
             iconSize = 40.dp,
@@ -1229,7 +1520,7 @@ private fun AppleMusicVolume(
     onVolumeChange: (Float) -> Unit,
     onVolumeChangeFinished: () -> Unit,
 ) {
-    val dimmed = foreground.copy(alpha = 0.55f)
+    val dimmed = foreground.copy(alpha = 0.58f)
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.am_volume_off), null, tint = dimmed, modifier = Modifier.size(16.dp))
         AppleMusicFlatSlider(
@@ -1247,7 +1538,7 @@ private fun AppleMusicVolume(
 }
 
 // =========================================================================
-// Inline Apple Music Queue Pane ("Playing Next" — exact LunarTune port)
+// Inline Apple Music Queue Pane ("Playing Next")
 // =========================================================================
 
 private val Timeline.Window.amQueueKey: Long
@@ -1286,7 +1577,6 @@ private fun AppleMusicQueuePane(
         lazyListState = listState,
         scrollThresholdPadding = PaddingValues(top = 56.dp, bottom = 56.dp),
     ) { from, to ->
-        // Item 0 is the "Now Playing" header item
         val f = from.index - 1
         val t = (to.index - 1).coerceIn(0, upcoming.lastIndex.coerceAtLeast(0))
         if (f in upcoming.indices && t in upcoming.indices && f != t) {
@@ -1322,8 +1612,6 @@ private fun AppleMusicQueuePane(
         upcoming.addAll(queueWindows.drop((currentWindowIndex + 1).coerceAtLeast(0)))
     }
 
-    // Hide playback controls on scroll down (like Apple Music) so users can see all songs down to the last track;
-    // bring controls back when scrolling up or returning to the top of the list.
     val latestSetControlsVisible by rememberUpdatedState(onSetControlsVisible)
     val queueScrollConnection = remember(reorderState) {
         object : NestedScrollConnection {
@@ -1367,7 +1655,6 @@ private fun AppleMusicQueuePane(
 
     Box(modifier = modifier) {
         Column(Modifier.fillMaxSize()) {
-            // Header: "Playing Next" + "From <title>" + Lock button
             Row(
                 verticalAlignment = Alignment.Bottom,
                 modifier = Modifier
@@ -1385,7 +1672,7 @@ private fun AppleMusicQueuePane(
                     if (!queueTitle.isNullOrBlank()) {
                         Text(
                             text = "From $queueTitle",
-                            color = Color.White.copy(alpha = 0.55f),
+                            color = Color.White.copy(alpha = 0.58f),
                             fontSize = 14.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1397,7 +1684,7 @@ private fun AppleMusicQueuePane(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = if (locked) 0.12f else 0.9f))
+                        .background(Color.White.copy(alpha = if (locked) 0.14f else 0.9f))
                         .clickable { locked = !locked },
                 ) {
                     Crossfade(locked, label = "amQueueLock") { isLocked ->
@@ -1413,7 +1700,6 @@ private fun AppleMusicQueuePane(
 
             Spacer(Modifier.height(12.dp))
 
-            // 3 Apple Music control pills: Shuffle, Repeat, Autoplay
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
@@ -1423,11 +1709,11 @@ private fun AppleMusicQueuePane(
                 @Composable
                 fun Pill(icon: Int, active: Boolean, onClick: () -> Unit) {
                     val bg by animateColorAsState(
-                        if (active) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f),
+                        if (active) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.14f),
                         label = "amQueuePill",
                     )
                     val fg by animateColorAsState(
-                        if (active) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.85f),
+                        if (active) Color.Black.copy(alpha = 0.78f) else Color.White.copy(alpha = 0.88f),
                         label = "amQueuePillFg",
                     )
                     Box(
@@ -1483,14 +1769,13 @@ private fun AppleMusicQueuePane(
                         )
                     },
             ) {
-                // Now Playing card
                 item(key = "am_now_playing") {
                     val nowMeta = queueWindows.getOrNull(currentWindowIndex)?.mediaItem?.metadata
                     if (nowMeta != null) {
                         Column(Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Now Playing",
-                                color = Color.White.copy(alpha = 0.55f),
+                                color = Color.White.copy(alpha = 0.58f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(horizontal = AppleMusicGutter, vertical = 4.dp),
@@ -1501,7 +1786,7 @@ private fun AppleMusicQueuePane(
                                     .fillMaxWidth()
                                     .padding(horizontal = AppleMusicGutter - 8.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .background(Color.White.copy(alpha = 0.12f))
                                     .padding(horizontal = 8.dp, vertical = 7.dp),
                             ) {
                                 AsyncImage(
@@ -1524,7 +1809,7 @@ private fun AppleMusicQueuePane(
                                     )
                                     Text(
                                         text = nowMeta.artists.joinToString { it.name },
-                                        color = Color.White.copy(alpha = 0.6f),
+                                        color = Color.White.copy(alpha = 0.65f),
                                         fontSize = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1533,14 +1818,14 @@ private fun AppleMusicQueuePane(
                                 Icon(
                                     painter = painterResource(if (isPlayingNow) R.drawable.am_volume_up else R.drawable.am_pause),
                                     contentDescription = null,
-                                    tint = Color.White.copy(alpha = 0.7f),
+                                    tint = Color.White.copy(alpha = 0.72f),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
                             if (upcoming.isNotEmpty()) {
                                 Text(
                                     text = "Up Next",
-                                    color = Color.White.copy(alpha = 0.55f),
+                                    color = Color.White.copy(alpha = 0.58f),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(
@@ -1555,7 +1840,6 @@ private fun AppleMusicQueuePane(
                     }
                 }
 
-                // Upcoming items
                 items(upcoming.size, key = { upcoming[it].amQueueKey }) { idx ->
                     val window = upcoming[idx]
                     val itemKey = window.amQueueKey
@@ -1640,7 +1924,7 @@ private fun AppleMusicQueuePane(
                                     }
                                     Text(
                                         text = subtitle,
-                                        color = Color.White.copy(alpha = 0.55f),
+                                        color = Color.White.copy(alpha = 0.58f),
                                         fontSize = 14.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1660,7 +1944,7 @@ private fun AppleMusicQueuePane(
                                         Icon(
                                             painter = painterResource(R.drawable.am_more_horiz),
                                             contentDescription = null,
-                                            tint = Color.White.copy(alpha = 0.7f),
+                                            tint = Color.White.copy(alpha = 0.72f),
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
@@ -1733,7 +2017,7 @@ private fun AppleMusicQueuePane(
 }
 
 // =========================================================================
-// Exact LunarTune Apple Music Bottom Bar (Lyrics | Live Device | Queue)
+// Apple Music Bottom Bar (Lyrics | Live Output Device | Queue)
 // =========================================================================
 
 @Composable
@@ -1747,7 +2031,7 @@ internal fun AppleMusicBottomBar(
 ) {
     val context = LocalContext.current
     val device = rememberAmActiveOutputDevice()
-    val tint = textBackgroundColor.copy(alpha = 0.7f)
+    val tint = textBackgroundColor.copy(alpha = 0.72f)
     val isBluetooth = device.type == AmOutputDeviceType.Bluetooth
     val deviceIconRes = if (isBluetooth) {
         when (device.bluetoothCategory) {
@@ -1779,7 +2063,7 @@ internal fun AppleMusicBottomBar(
         @Composable
         fun Plain(onClick: () -> Unit, active: Boolean = false, content: @Composable () -> Unit) {
             val bg by animateColorAsState(
-                if (active) Color.White.copy(alpha = 0.2f) else Color.Transparent,
+                if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent,
                 label = "amButtonBg",
             )
             Box(
