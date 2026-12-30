@@ -14,12 +14,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,8 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -47,6 +45,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
@@ -55,6 +54,7 @@ import com.j.m3play.constants.AnimatedCoverResolutionKey
 import com.j.m3play.constants.AppleMusicArtistImagesKey
 import com.j.m3play.constants.AppleMusicArtistVideoResolutionKey
 import com.j.m3play.constants.AppleMusicArtistVideosKey
+import com.j.m3play.constants.ArtworkSource
 import com.j.m3play.constants.ArtworkSourcesEnabledKey
 import com.j.m3play.constants.ArtworkSourcesOrderKey
 import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
@@ -63,11 +63,17 @@ import com.j.m3play.constants.M3PlayCanvasKey
 import com.j.m3play.constants.YouTubeCanvasQuality
 import com.j.m3play.constants.YouTubeCanvasQualityKey
 import com.j.m3play.ui.component.EnumDialog
+import com.j.m3play.ui.component.IconButton as M3PlayIconButton
 import com.j.m3play.ui.component.Material3SettingsGroup
 import com.j.m3play.ui.component.Material3SettingsItem
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeTopBarSource
+import com.j.m3play.ui.utils.backToMain
 import com.j.m3play.utils.MetrolistArtworkService
 import com.j.m3play.utils.rememberEnumPreference
 import com.j.m3play.utils.rememberPreference
+import dev.chrisbanes.haze.rememberHazeState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +119,8 @@ fun ArtworkSettings(
     val enabledSources = remember(sourcesEnabledCsv) {
         MetrolistArtworkService.parseEnabledSources(sourcesEnabledCsv)
     }
+    val anyAnimatedEnabled = canvasEnabled || enableAnimatedCovers
+    val youtubeCanvasEnabled = canvasEnabled && ArtworkSource.YOUTUBE_VIDEO in enabledSources
 
     var showCoverQualityDialog by remember { mutableStateOf(false) }
     var showYouTubeQualityDialog by remember { mutableStateOf(false) }
@@ -160,12 +168,18 @@ fun ArtworkSettings(
         )
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = { Text("Artwork") },
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
+                title = { Text("Artwork", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = navController::navigateUp) {
+                    M3PlayIconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
                         Icon(
                             painter = painterResource(R.drawable.arrow_back),
                             contentDescription = null,
@@ -173,20 +187,19 @@ fun ArtworkSettings(
                     }
                 },
                 scrollBehavior = scrollBehavior,
+                colors = hazeGlassTopBarColors(),
             )
         },
+        containerColor = MaterialTheme.colorScheme.surface,
     ) { innerPadding ->
+        val bottomInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
-                .padding(top = innerPadding.calculateTopPadding())
-                .windowInsetsPadding(
-                    LocalPlayerAwareWindowInsets.current.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                    )
-                ),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                .hazeTopBarSource(topBarHazeState)
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + 8.dp, bottom = bottomInsets + 40.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item {
@@ -200,7 +213,7 @@ fun ArtworkSettings(
                                 Text("Play Spotify and YouTube Canvas videos behind the expanded player when available. Uses more storage and mobile data.")
                             },
                             trailingContent = {
-                                ArtworkSwitch(
+                                SettingsSwitch(
                                     checked = canvasEnabled,
                                     onCheckedChange = onCanvasEnabledChange,
                                 )
@@ -211,10 +224,10 @@ fun ArtworkSettings(
                             icon = painterResource(R.drawable.auto_awesome),
                             title = { Text("Enable animated covers") },
                             description = {
-                                Text("Show animated covers from Spotify and Apple Music when available. Uses more storage and mobile data.")
+                                Text("Show animated covers from Apple Music inside the album artwork when available. Uses more storage and mobile data.")
                             },
                             trailingContent = {
-                                ArtworkSwitch(
+                                SettingsSwitch(
                                     checked = enableAnimatedCovers,
                                     onCheckedChange = onEnableAnimatedCoversChange,
                                 )
@@ -227,9 +240,11 @@ fun ArtworkSettings(
                             description = {
                                 Text("Show static artwork on mobile data, even when animations are cached")
                             },
+                            enabled = anyAnimatedEnabled,
                             trailingContent = {
-                                ArtworkSwitch(
+                                SettingsSwitch(
                                     checked = disableOnMobileData,
+                                    enabled = anyAnimatedEnabled,
                                     onCheckedChange = onDisableOnMobileDataChange,
                                 )
                             },
@@ -241,6 +256,7 @@ fun ArtworkSettings(
                             description = {
                                 Text("${animatedCoverResolution.displayLabel} • Single-resolution clips use their original resolution")
                             },
+                            enabled = enableAnimatedCovers,
                             onClick = { showCoverQualityDialog = true },
                         ),
                     ),
@@ -248,31 +264,31 @@ fun ArtworkSettings(
             }
 
             item {
-                val anyAnimatedEnabled = canvasEnabled || enableAnimatedCovers
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .alpha(if (anyAnimatedEnabled) 1f else 0.55f),
+                        .alpha(if (anyAnimatedEnabled) 1f else 0.5f),
                 ) {
                     Text(
                         text = "Artwork sources",
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.8.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp),
                     )
-                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = "Choose which animated artwork source the app tries first",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
                     )
-                    Spacer(Modifier.height(6.dp))
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(32.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             orderedSources.forEachIndexed { index, source ->
@@ -284,7 +300,7 @@ fun ArtworkSettings(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        .padding(horizontal = 20.dp, vertical = 10.dp),
                                 ) {
                                     Text(
                                         text = source.displayLabel,
@@ -306,7 +322,7 @@ fun ArtworkSettings(
                                             painter = painterResource(R.drawable.expand_less),
                                             contentDescription = "Move up",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                alpha = if (canMoveUp) 1f else 0.3f
+                                                alpha = if (canMoveUp) 1f else 0.3f,
                                             ),
                                         )
                                     }
@@ -324,11 +340,11 @@ fun ArtworkSettings(
                                             painter = painterResource(R.drawable.expand_more),
                                             contentDescription = "Move down",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                alpha = if (canMoveDown) 1f else 0.3f
+                                                alpha = if (canMoveDown) 1f else 0.3f,
                                             ),
                                         )
                                     }
-                                    ArtworkSwitch(
+                                    SettingsSwitch(
                                         checked = isChecked,
                                         enabled = anyAnimatedEnabled,
                                         onCheckedChange = { checked ->
@@ -341,6 +357,7 @@ fun ArtworkSettings(
                                 if (index < orderedSources.lastIndex) {
                                     HorizontalDivider(
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        modifier = Modifier.padding(horizontal = 20.dp),
                                     )
                                 }
                             }
@@ -359,6 +376,7 @@ fun ArtworkSettings(
                             description = {
                                 Text("${youtubeCanvasQuality.displayLabel} • Resolution for YouTube music videos used as canvas backgrounds")
                             },
+                            enabled = youtubeCanvasEnabled,
                             onClick = { showYouTubeQualityDialog = true },
                         ),
                     ),
@@ -376,7 +394,7 @@ fun ArtworkSettings(
                                 Text("Use high-resolution Apple Music profile images on artist pages")
                             },
                             trailingContent = {
-                                ArtworkSwitch(
+                                SettingsSwitch(
                                     checked = appleMusicArtistImages,
                                     onCheckedChange = onAppleMusicArtistImagesChange,
                                 )
@@ -390,7 +408,7 @@ fun ArtworkSettings(
                                 Text("Play animated Apple Music profile videos on artist pages when available")
                             },
                             trailingContent = {
-                                ArtworkSwitch(
+                                SettingsSwitch(
                                     checked = appleMusicArtistVideos,
                                     onCheckedChange = onAppleMusicArtistVideosChange,
                                 )
@@ -401,37 +419,14 @@ fun ArtworkSettings(
                             icon = painterResource(R.drawable.tune),
                             title = { Text("Artist profile video quality") },
                             description = {
-                                Text("${artistVideoResolution.displayLabel} • Choose the maximum resolution for animated artist profile videos")
+                                Text("${artistVideoResolution.displayLabel} • Maximum resolution for animated artist profile videos")
                             },
+                            enabled = appleMusicArtistVideos,
                             onClick = { showArtistVideoQualityDialog = true },
                         ),
                     ),
                 )
             }
-
-            item {
-                Spacer(Modifier.height(24.dp))
-            }
         }
     }
-}
-
-@Composable
-private fun ArtworkSwitch(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true,
-) {
-    Switch(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-        enabled = enabled,
-        thumbContent = {
-            Icon(
-                painter = painterResource(if (checked) R.drawable.check else R.drawable.close),
-                contentDescription = null,
-                modifier = Modifier.size(SwitchDefaults.IconSize),
-            )
-        },
-    )
 }

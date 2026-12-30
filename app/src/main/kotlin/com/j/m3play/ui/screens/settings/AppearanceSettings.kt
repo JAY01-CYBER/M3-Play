@@ -123,7 +123,8 @@ fun AppearanceSettings(
     val (useRoundedRectPlayButton, onUseRoundedRectPlayButtonChange) = rememberPreference(RoundedRectPlayButtonKey, false)
     val (monochromePlayerControls, onMonochromePlayerControlsChange) = rememberPreference(MonochromePlayerControlsKey, true)
     val (immersivePlayer, onImmersivePlayerChange) = rememberPreference(ImmersivePlayerKey, false)
-    val (archiveTuneCanvasEnabled, onM3PlayCanvasEnabledChange) = rememberPreference(M3PlayCanvasKey, false)
+    val (archiveTuneCanvasEnabled, _) = rememberPreference(M3PlayCanvasKey, false)
+    val (enableAnimatedCovers, _) = rememberPreference(EnableAnimatedCoversKey, false)
     val (thumbnailCornerRadius, onThumbnailCornerRadiusChange) = rememberPreference(ThumbnailCornerRadiusKey, 16f)
     val (cropThumbnailToSquare, onCropThumbnailToSquareChange) = rememberPreference(CropThumbnailToSquareKey, false)
     val (playerBackground, onPlayerBackgroundChange) = rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
@@ -570,145 +571,42 @@ fun AppearanceSettings(
             }
 
             item {
+                val effectivePlayerBg = playerBackground.takeUnless { it == PlayerBackgroundStyle.LIQUID_GLASS } ?: PlayerBackgroundStyle.DEFAULT
+                val artworkSummary = when {
+                    archiveTuneCanvasEnabled && enableAnimatedCovers -> "Canvas & animated covers enabled"
+                    archiveTuneCanvasEnabled -> "Canvas enabled • Sources & artist artwork"
+                    enableAnimatedCovers -> "Animated covers enabled • Sources & artist artwork"
+                    else -> "Canvas, animated covers, sources, and artist artwork"
+                }
                 Material3SettingsGroup(
                     title = stringResource(R.string.player),
-                    items = buildList {
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.palette),
-                            title = { Text(stringResource(R.string.player_design_style)) },
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.tune),
+                            title = { Text("Player style") },
                             description = {
-                                Text(
-                                    when (playerDesignStyle) {
-                                        PlayerDesignStyle.MODERN -> "Modern (Metrolist)"
-                                        PlayerDesignStyle.VINTAGE -> "Vintage (Metrolist)"
-                                        PlayerDesignStyle.CLASSIC -> "Classic (Metrolist)"
-                                        else -> playerDesignStyle.name
-                                    }
-                                )
-                            },
-                            onClick = { showPlayerDesignDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.nav_bar),
-                            title = { Text(stringResource(R.string.mini_player_style)) },
-                            description = { Text(miniPlayerStyle.name) },
-                            onClick = { showMiniPlayerStyleDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.gradient),
-                            title = { Text(stringResource(R.string.player_background_style)) },
-                            description = { Text(playerBackgroundStyleLabel(playerBackground.takeUnless { it == PlayerBackgroundStyle.LIQUID_GLASS } ?: PlayerBackgroundStyle.DEFAULT)) },
-                            onClick = { showPlayerBackgroundDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.gradient),
-                            title = { Text(stringResource(R.string.mini_player_background_style)) },
-                            description = { Text(playerBackgroundStyleLabel(miniPlayerBackground)) },
-                            onClick = { showMiniPlayerBackgroundDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.image),
-                            title = { Text("Thumbnail") },
-                            description = {
-                                Text(
-                                    when (playerThumbnailStyle) {
-                                        PlayerThumbnailStyle.COMPACT -> "Compact rounded"
-                                        PlayerThumbnailStyle.FULLSCREEN -> "Full screen"
-                                    }
-                                )
+                                Text("${playerDesignStyleLabel(playerDesignStyle)} • ${playerThumbnailStyleLabel(playerThumbnailStyle)} • ${playerBackgroundStyleLabel(effectivePlayerBg)}")
                             },
                             showChevron = true,
-                            onClick = { showPlayerThumbnailStyleDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.tune),
-                            title = { Text("Player actions at the bottom") },
-                            description = {
-                                Text(
-                                    if (playerDesignStyle == PlayerDesignStyle.CLASSIC)
-                                        "Classic style keeps collapse at the top bar"
-                                    else
-                                        "Move collapse into the bottom controls, within reach of your thumb"
-                                )
-                            },
-                            trailingContent = { Switch(checked = playerActionsAtBottom, onCheckedChange = onPlayerActionsAtBottomChange, thumbContent = { Icon(painterResource(if (playerActionsAtBottom) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onPlayerActionsAtBottomChange(!playerActionsAtBottom) }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.play),
-                            title = { Text("Rounded rectangle play button") },
-                            trailingContent = { Switch(checked = useRoundedRectPlayButton, onCheckedChange = onUseRoundedRectPlayButtonChange, thumbContent = { Icon(painterResource(if (useRoundedRectPlayButton) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onUseRoundedRectPlayButtonChange(!useRoundedRectPlayButton) }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.palette),
-                            title = { Text("Monochrome player controls") },
-                            description = { Text("Use white buttons on dark/artwork backdrops and black buttons in light mode") },
-                            trailingContent = { Switch(checked = monochromePlayerControls, onCheckedChange = onMonochromePlayerControlsChange, thumbContent = { Icon(painterResource(if (monochromePlayerControls) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onMonochromePlayerControlsChange(!monochromePlayerControls) }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.fullscreen),
-                            title = { Text("Immersive player") },
-                            description = { Text("Hide system bars while the player is expanded") },
-                            trailingContent = { Switch(checked = immersivePlayer, onCheckedChange = onImmersivePlayerChange, thumbContent = { Icon(painterResource(if (immersivePlayer) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onImmersivePlayerChange(!immersivePlayer) }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.hide_image),
-                            title = { Text(stringResource(R.string.hide_player_thumbnail)) },
-                            description = { Text(stringResource(R.string.hide_player_thumbnail_desc)) },
-                            trailingContent = { Switch(checked = hidePlayerThumbnail, onCheckedChange = onHidePlayerThumbnailChange, thumbContent = { Icon(painterResource(if (hidePlayerThumbnail) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onHidePlayerThumbnailChange(!hidePlayerThumbnail) }
-                        ))
-                        add(Material3SettingsItem(
+                            onClick = { navController.navigate("settings/appearance/player_style") },
+                        ),
+                        Material3SettingsItem(
                             icon = painterResource(R.drawable.motion_photos_on),
                             title = { Text("Artwork") },
-                            description = { Text("Canvas, animated covers, sources, and artist artwork") },
+                            description = { Text(artworkSummary) },
                             showChevron = true,
-                            onClick = { navController.navigate("settings/appearance/artwork") }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.motion_photos_on),
-                            title = { Text(stringResource(R.string.m3play_canvas)) },
-                            description = { Text(stringResource(R.string.m3play_canvas_desc)) },
-                            trailingContent = { Switch(checked = archiveTuneCanvasEnabled, onCheckedChange = onM3PlayCanvasEnabledChange, thumbContent = { Icon(painterResource(if (archiveTuneCanvasEnabled) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onM3PlayCanvasEnabledChange(!archiveTuneCanvasEnabled) }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.image),
-                            title = { Text(stringResource(R.string.crop_thumbnail_to_square)) },
-                            description = { Text(stringResource(R.string.crop_thumbnail_to_square_desc)) },
-                            trailingContent = { Switch(checked = cropThumbnailToSquare, onCheckedChange = onCropThumbnailToSquareChange, thumbContent = { Icon(painterResource(if (cropThumbnailToSquare) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onCropThumbnailToSquareChange(!cropThumbnailToSquare) }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.palette),
-                            title = { Text(stringResource(R.string.player_buttons_style)) },
-                            description = { Text(playerButtonsStyle.name) },
-                            onClick = { showPlayerButtonsDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.sliders),
-                            title = { Text(stringResource(R.string.player_slider_style)) },
-                            description = { Text(sliderStyle.name) },
-                            onClick = { showSliderOptionDialog = true }
-                        ))
-                        add(Material3SettingsItem(
-                            icon = painterResource(R.drawable.swipe),
-                            title = { Text(stringResource(R.string.enable_swipe_thumbnail)) },
-                            trailingContent = { Switch(checked = swipeThumbnail, onCheckedChange = onSwipeThumbnailChange, thumbContent = { Icon(painterResource(if (swipeThumbnail) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
-                            onClick = { onSwipeThumbnailChange(!swipeThumbnail) }
-                        ))
-                        if (swipeThumbnail) {
-                            add(Material3SettingsItem(
-                                icon = painterResource(R.drawable.tune),
-                                title = { Text(stringResource(R.string.swipe_sensitivity)) },
-                                description = { Text(stringResource(R.string.sensitivity_percentage, (swipeSensitivity * 100).roundToInt())) },
-                                onClick = { showSensitivityDialog = true }
-                            ))
-                        }
-                    }
+                            onClick = { navController.navigate("settings/appearance/artwork") },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.nav_bar),
+                            title = { Text("Mini player") },
+                            description = {
+                                Text("${miniPlayerStyleLabel(miniPlayerStyle)} • ${playerBackgroundStyleLabel(miniPlayerBackground)}")
+                            },
+                            showChevron = true,
+                            onClick = { navController.navigate("settings/appearance/mini_player") },
+                        ),
+                    ),
                 )
             }
 
@@ -822,7 +720,27 @@ enum class DarkMode { ON, OFF, AUTO }
 enum class NavigationTab { HOME, SEARCH, LIBRARY }
 enum class PlayerTextAlignment { SIDED, CENTER }
 
-private fun playerBackgroundStyleLabel(style: PlayerBackgroundStyle): String = when (style) {
+internal fun playerDesignStyleLabel(style: PlayerDesignStyle): String = when (style) {
+    PlayerDesignStyle.MODERN -> "Modern (Metrolist)"
+    PlayerDesignStyle.VINTAGE -> "Vintage (Metrolist)"
+    PlayerDesignStyle.CLASSIC -> "Classic (Metrolist)"
+    else -> style.name
+}
+
+internal fun playerThumbnailStyleLabel(style: PlayerThumbnailStyle): String = when (style) {
+    PlayerThumbnailStyle.COMPACT -> "Compact rounded"
+    PlayerThumbnailStyle.FULLSCREEN -> "Full screen"
+}
+
+internal fun miniPlayerStyleLabel(style: MiniPlayerStyle): String = when (style) {
+    MiniPlayerStyle.MODERN -> "Modern"
+    MiniPlayerStyle.LEGACY -> "Legacy"
+    MiniPlayerStyle.MINIMAL -> "Minimal"
+    MiniPlayerStyle.FLOATING -> "Floating"
+    MiniPlayerStyle.APPLE_MUSIC -> "Apple Music"
+}
+
+internal fun playerBackgroundStyleLabel(style: PlayerBackgroundStyle): String = when (style) {
     PlayerBackgroundStyle.DEFAULT -> "Default"
     PlayerBackgroundStyle.GRADIENT -> "Gradient"
     PlayerBackgroundStyle.BLUR -> "Blur"
@@ -835,7 +753,7 @@ private fun playerBackgroundStyleLabel(style: PlayerBackgroundStyle): String = w
     PlayerBackgroundStyle.LIQUID_GLASS -> "Liquid Glass"
 }
 
-private fun playerBackgroundStyleDescription(style: PlayerBackgroundStyle): String = when (style) {
+internal fun playerBackgroundStyleDescription(style: PlayerBackgroundStyle): String = when (style) {
     PlayerBackgroundStyle.DEFAULT -> "Clean surface matching your active theme"
     PlayerBackgroundStyle.GRADIENT -> "Smooth vertical blend from album artwork colors"
     PlayerBackgroundStyle.BLUR -> "Soft frosted album artwork backdrop"

@@ -19,6 +19,8 @@
 package com.j.m3play.ui.screens
 
 import com.j.m3play.ui.screens.settings.ArtworkSettings
+import com.j.m3play.ui.screens.settings.MiniPlayerSettings
+import com.j.m3play.ui.screens.settings.PlayerStyleSettings
 import com.j.m3play.ui.screens.settings.DonationScreen
 
 import com.j.m3play.ui.screens.settings.AndroidAutoSettings
@@ -365,8 +367,14 @@ fun NavGraphBuilder.navigationBuilder(
     composable("settings/appearance/font") {
         FontSettings() 
     }
+    composable("settings/appearance/player_style") {
+        PlayerStyleSettings(navController, scrollBehavior)
+    }
     composable("settings/appearance/artwork") {
         ArtworkSettings(navController, scrollBehavior)
+    }
+    composable("settings/appearance/mini_player") {
+        MiniPlayerSettings(navController, scrollBehavior)
     }
     // 👆======================================👆
 
