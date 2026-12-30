@@ -317,8 +317,39 @@ fun BottomSheetPlayer(
             playerDesignStyle == PlayerDesignStyle.VINTAGE ||
             playerDesignStyle == PlayerDesignStyle.CLASSIC
     val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC
+    // In Compact mode, when Canvas / Animated Cover is discovered for the current track,
+    // automatically promote to the fullscreen Canvas backdrop and show the mini-thumbnail beside the title.
+    var compactCanvasArtwork by remember(mediaMetadata?.id) {
+        mutableStateOf(mediaMetadata?.id?.let { CanvasArtworkPlaybackCache.get(it) })
+    }
+    LaunchedEffect(mediaMetadata?.id, playerThumbnailStyle, fullscreenCanvasEnabled) {
+        val metadataId = mediaMetadata?.id
+        if (metadataId.isNullOrBlank() || !fullscreenCanvasEnabled || playerThumbnailStyle != PlayerThumbnailStyle.COMPACT) {
+            compactCanvasArtwork = null
+            return@LaunchedEffect
+        }
+        val immediate = CanvasArtworkPlaybackCache.get(metadataId)
+        if (immediate != null) {
+            compactCanvasArtwork = immediate
+            return@LaunchedEffect
+        }
+        repeat(60) {
+            val cached = CanvasArtworkPlaybackCache.get(metadataId)
+            if (cached != null) {
+                compactCanvasArtwork = cached
+                return@LaunchedEffect
+            }
+            delay(150)
+        }
+    }
+    val isCompactCanvasActive =
+        playerThumbnailStyle == PlayerThumbnailStyle.COMPACT &&
+            fullscreenCanvasEnabled &&
+            compactCanvasArtwork != null &&
+            playerDesignStyle != PlayerDesignStyle.V5 &&
+            playerDesignStyle != PlayerDesignStyle.V7
     val isFullscreenThumbnail =
-        playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
+        (playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN || isCompactCanvasActive) &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
             playerDesignStyle != PlayerDesignStyle.V7
     var fullscreenControlsBounds by remember { mutableStateOf<Rect?>(null) }
@@ -1114,6 +1145,7 @@ fun BottomSheetPlayer(
                 onSliderValueChangeFinished = onSliderValueChangeFinished,
                 currentFormat = currentFormat,
                 showInlineLyrics = showInlineLyrics,
+                showSmallArtwork = isFullscreenThumbnail,
                 isFullScreen = isFullScreen,
                 onToggleFullScreen = { isFullScreen = !isFullScreen }
             )

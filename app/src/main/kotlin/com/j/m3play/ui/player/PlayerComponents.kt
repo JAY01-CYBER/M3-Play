@@ -18,6 +18,10 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.animation.shrinkHorizontally
+
+import androidx.compose.animation.expandHorizontally
+
 import androidx.compose.ui.draw.scale
 
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -3184,6 +3188,8 @@ fun PlayerControlsContent(
     showInlineLyrics: Boolean = false, 
     isFullScreen: Boolean = false,
     onToggleFullScreen: () -> Unit = {}
+,
+    showSmallArtwork: Boolean = false
 ) {
     if (playerDesignStyle == PlayerDesignStyle.V7) {
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -3232,25 +3238,22 @@ fun PlayerControlsContent(
             .padding(horizontal = PlayerHorizontalPadding),
     ) {
         
-        AnimatedContent(
-            targetState = showInlineLyrics,
-            label = "CompactThumbnail",
-            transitionSpec = { fadeIn() togetherWith fadeOut() }
-        ) { showLyrics ->
-            if (showLyrics) {
-                Row {
-                    AsyncImage(
-                        model = mediaMetadata.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                }
-            } else {
-                Spacer(modifier = Modifier.width(0.dp))
+        AnimatedVisibility(
+            visible = (showInlineLyrics || showSmallArtwork) && !mediaMetadata.thumbnailUrl.isNullOrBlank(),
+            enter = expandHorizontally(clip = false) + fadeIn(),
+            exit = shrinkHorizontally(clip = false) + fadeOut(),
+            label = "SmallArtworkBesideTitle",
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AsyncImage(
+                    model = mediaMetadata.thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+                Spacer(modifier = Modifier.width(12.dp))
             }
         }
 
