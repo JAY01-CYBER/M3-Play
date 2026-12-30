@@ -77,8 +77,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -426,64 +424,88 @@ private fun AppleMusicFlatSlider(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val safeEnd = valueRange.endInclusive.coerceAtLeast(valueRange.start + 0.0001f)
-    val safeRange = valueRange.start..safeEnd
+    val safeStart = valueRange.start
+    val safeEnd = valueRange.endInclusive.coerceAtLeast(safeStart + 0.0001f)
+    val fraction = ((value - safeStart) / (safeEnd - safeStart)).coerceIn(0f, 1f)
+
+    var isPressed by remember { mutableStateOf(false) }
+    val targetHeight = if (isPressed) maxOf(trackHeight, 10.dp) else trackHeight
     val animatedHeight by animateDpAsState(
-        targetValue = trackHeight,
+        targetValue = targetHeight,
         animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
         label = "amSliderHeight",
     )
-    val colors = SliderDefaults.colors(
-        activeTrackColor = activeColor,
-        activeTickColor = Color.Transparent,
-        thumbColor = Color.Transparent,
-        inactiveTrackColor = inactiveColor,
-        inactiveTickColor = Color.Transparent,
-    )
 
-    Slider(
-        value = value.coerceIn(safeRange),
-        valueRange = safeRange,
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        enabled = enabled,
-        colors = colors,
-        thumb = { Spacer(modifier = Modifier.size(0.dp)) },
-        track = { sliderState ->
-            val rangeStart = sliderState.valueRange.start
-            val span = (sliderState.valueRange.endInclusive - rangeStart).coerceAtLeast(0.0001f)
-            val fraction = ((sliderState.value - rangeStart) / span).coerceIn(0f, 1f)
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(animatedHeight),
-            ) {
-                val h = size.height
-                val w = size.width
-                if (w <= 0f || h <= 0f) return@Canvas
-                val radius = CornerRadius(h / 2f, h / 2f)
-                val pillPath = Path().apply {
-                    addRoundRect(RoundRect(0f, 0f, w, h, radius))
-                }
-                clipPath(pillPath) {
-                    drawRoundRect(
-                        color = inactiveColor,
-                        size = Size(w, h),
-                        cornerRadius = radius,
-                    )
-                    if (fraction > 0f) {
-                        val activeW = (w * fraction).coerceAtLeast(h)
-                        drawRoundRect(
-                            color = activeColor,
-                            size = Size(activeW.coerceAtMost(w), h),
-                            cornerRadius = radius,
-                        )
+    val latestStart by rememberUpdatedState(safeStart)
+    val latestEnd by rememberUpdatedState(safeEnd)
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+    val latestEnabled by rememberUpdatedState(enabled)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(28.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!latestEnabled || size.width <= 0) return@awaitEachGesture
+                    down.consume()
+                    isPressed = true
+
+                    fun emitForX(x: Float) {
+                        val f = (x / size.width.toFloat()).coerceIn(0f, 1f)
+                        latestOnChange(latestStart + f * (latestEnd - latestStart))
+                    }
+
+                    emitForX(down.position.x)
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            change.consume()
+                            emitForX(change.position.x)
+                        }
+                    } finally {
+                        isPressed = false
+                        latestOnFinished()
                     }
                 }
+            },
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(animatedHeight),
+        ) {
+            val h = size.height
+            val w = size.width
+            if (w <= 0f || h <= 0f) return@Canvas
+            val radius = CornerRadius(h / 2f, h / 2f)
+            val pillPath = Path().apply {
+                addRoundRect(RoundRect(0f, 0f, w, h, radius))
             }
-        },
-        modifier = modifier.height(28.dp),
-    )
+            clipPath(pillPath) {
+                drawRoundRect(
+                    color = inactiveColor,
+                    size = Size(w, h),
+                    cornerRadius = radius,
+                )
+                if (fraction > 0f) {
+                    val activeW = (w * fraction).coerceAtLeast(h)
+                    drawRoundRect(
+                        color = activeColor,
+                        size = Size(activeW.coerceAtMost(w), h),
+                        cornerRadius = radius,
+                    )
+                }
+            }
+        }
+    }
 }
 
 // =========================================================================
@@ -1270,7 +1292,7 @@ private fun AppleMusicQueuePane(
         undoJob = scope.launch {
             val title = window.mediaItem.metadata?.title ?: "Track"
             val result = snackbarHostState.showSnackbar(
-                message = "Removed "$title" from queue",
+                message = "Removed $title from queue",
                 actionLabel = "Undo",
                 duration = SnackbarDuration.Short,
             )
