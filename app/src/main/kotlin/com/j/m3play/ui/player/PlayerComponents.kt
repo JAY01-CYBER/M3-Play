@@ -625,7 +625,7 @@ fun PlayerTopActions(
             }
         }
 
-        PlayerDesignStyle.V3, PlayerDesignStyle.V5 -> {
+        PlayerDesignStyle.V3, PlayerDesignStyle.V5, PlayerDesignStyle.APPLE_MUSIC -> {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -2082,7 +2082,7 @@ fun PlayerPlaybackControls(
             }
         }
 
-        PlayerDesignStyle.V1, PlayerDesignStyle.V5 -> {
+        PlayerDesignStyle.V1, PlayerDesignStyle.V5, PlayerDesignStyle.APPLE_MUSIC -> {
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
