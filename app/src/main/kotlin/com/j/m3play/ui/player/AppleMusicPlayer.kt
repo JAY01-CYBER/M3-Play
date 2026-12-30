@@ -649,6 +649,27 @@ internal fun AppleMusicPlayerPortrait(
         )
     }
 
+    // Prefetch next upcoming song's Apple Music animated cover so track switches are instant
+    val prefetchConn = LocalPlayerConnection.current
+    val prefetchWindows by (prefetchConn?.queueWindows ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList()) }).collectAsState()
+    val prefetchIdx by (prefetchConn?.currentWindowIndex ?: remember { kotlinx.coroutines.flow.MutableStateFlow(-1) }).collectAsState()
+    val nextMeta = remember(prefetchWindows, prefetchIdx) {
+        prefetchWindows.getOrNull(prefetchIdx + 1)?.mediaItem?.metadata
+    }
+    LaunchedEffect(nextMeta?.id, allowAppleAnimatedCover, disableOnMobileData, animatedCoverResolution) {
+        val next = nextMeta ?: return@LaunchedEffect
+        if (!allowAppleAnimatedCover) return@LaunchedEffect
+        if (disableOnMobileData && MetrolistArtworkService.isOnMobileData(context)) return@LaunchedEffect
+        MetrolistArtworkService.resolveAppleMusicAnimatedCoverOnly(
+            mediaId = next.id,
+            songTitle = next.title,
+            artistName = next.artists.joinToString(", ") { it.name },
+            albumName = next.album?.title,
+            resolution = animatedCoverResolution,
+            preferTall = true,
+        )
+    }
+
     val hasAppleMotionUrl = !appleAnimatedArtwork?.animated.isNullOrBlank() ||
         !appleAnimatedArtwork?.videoUrl.isNullOrBlank()
     val hasActiveMotionCover = hasAppleMotionUrl && appleVideoReady
@@ -669,9 +690,6 @@ internal fun AppleMusicPlayerPortrait(
     )
     val staticPlayScaleProvider = rememberUpdatedState(staticPlayScale)
 
-    BackHandler(enabled = lyricsOpen || queueOpen) {
-        if (queueOpen) onCloseQueue() else onCloseLyrics()
-    }
 
     val statusTop = maxOf(
         WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
@@ -1567,6 +1585,8 @@ private fun AppleMusicQueuePane(
     val shuffleOn by playerConnection.shuffleModeEnabled.collectAsState()
     val repeatMode by playerConnection.repeatMode.collectAsState()
     val isPlayingNow by playerConnection.isPlaying.collectAsState()
+    val automix by playerConnection.service.automixItems.collectAsState()
+    val automixLoading by playerConnection.service.automixLoading.collectAsState()
     var autoplay by rememberPreference(AutoLoadMoreKey, defaultValue = true)
     var locked by rememberPreference(QueueEditLockKey, defaultValue = true)
 
@@ -1742,8 +1762,27 @@ private fun AppleMusicQueuePane(
                         else -> Player.REPEAT_MODE_OFF
                     }
                 }
-                Pill(R.drawable.am_all_inclusive, autoplay) {
-                    autoplay = !autoplay
+                Box(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth()) {
+                        Pill(R.drawable.am_all_inclusive, autoplay) {
+                            val next = !autoplay
+                            autoplay = next
+                            if (next) {
+                                if (automix.isEmpty() && upcoming.size <= 3) {
+                                    playerConnection.service.startRadioSeamlessly()
+                                }
+                            } else {
+                                playerConnection.service.clearAutomix()
+                            }
+                        }
+                    }
+                    if (automixLoading && autoplay) {
+                        CircularProgressIndicator(
+                            color = Color.Black.copy(alpha = 0.65f),
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.align(Alignment.Center).size(16.dp),
+                        )
+                    }
                 }
             }
 
@@ -2001,6 +2040,125 @@ private fun AppleMusicQueuePane(
                             )
                         } else {
                             rowContent()
+                        }
+                    }
+                }
+
+                // Infinite Autoplay section (shown when ♾️ is enabled and automix items are ready/loading)
+                if (autoplay && (automix.isNotEmpty() || automixLoading)) {
+                    item(key = "am_autoplay_header") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = AppleMusicGutter,
+                                    end = AppleMusicGutter,
+                                    top = 18.dp,
+                                    bottom = 4.dp,
+                                ),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.am_all_inclusive),
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.62f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Autoplay",
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (automixLoading) {
+                                Spacer(Modifier.width(8.dp))
+                                CircularProgressIndicator(
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    strokeWidth = 1.5.dp,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+                    }
+                    items(automix.size, key = { "am_automix_${automix[it].mediaId}_$it" }) { idx ->
+                        val item = automix[idx]
+                        val meta = item.metadata
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    playerConnection.service.addToQueueAutomix(item, idx)
+                                    val target = (player.mediaItemCount - 1).coerceAtLeast(0)
+                                    player.seekToDefaultPosition(target)
+                                    player.playWhenReady = true
+                                }
+                                .padding(start = AppleMusicGutter, end = AppleMusicGutter - 10.dp, top = 7.dp, bottom = 7.dp),
+                        ) {
+                            AsyncImage(
+                                model = meta?.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = meta?.title ?: item.mediaMetadata.title?.toString().orEmpty(),
+                                    color = Color.White.copy(alpha = 0.92f),
+                                    fontSize = 16.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val artistText = meta?.artists?.joinToString { it.name }.orEmpty()
+                                val subtitle = if (meta != null && meta.duration > 0) {
+                                    "$artistText • ${makeTimeString(meta.duration * 1000L)}"
+                                } else {
+                                    artistText
+                                }
+                                Text(
+                                    text = subtitle,
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (meta != null) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            menuState.show {
+                                                PlayerMenu(
+                                                    mediaMetadata = meta,
+                                                    navController = navController,
+                                                    playerBottomSheetState = playerBottomSheetState,
+                                                    isQueueTrigger = true,
+                                                    onShowDetailsDialog = {
+                                                        bottomSheetPageState.show {
+                                                            ShowMediaInfo(item.mediaId)
+                                                        }
+                                                    },
+                                                    onDismiss = menuState::dismiss,
+                                                )
+                                            }
+                                        },
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.am_more_horiz),
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -343,6 +343,8 @@ fun BottomSheetPlayer(
             playerDesignStyle == PlayerDesignStyle.VINTAGE ||
             playerDesignStyle == PlayerDesignStyle.CLASSIC
     val isAppleMusicStyle = playerDesignStyle == PlayerDesignStyle.APPLE_MUSIC
+    var amLyricsOpen by rememberSaveable { mutableStateOf(false) }
+    var amQueueOpen by rememberSaveable { mutableStateOf(false) }
     val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC && !isAppleMusicStyle
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     // In Compact mode, resolve ONLY real Canvas sources (Spotify Canvas / YouTube Video Canvas;
@@ -1316,8 +1318,7 @@ fun BottomSheetPlayer(
         when (LocalConfiguration.current.orientation) {
             Configuration.ORIENTATION_LANDSCAPE -> {
                 if (isAppleMusicStyle) {
-                    var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
-                    var amQueueOpen by remember { mutableStateOf(false) }
+
                     val amForeground = Color.White
                     Box(
                         modifier = Modifier
@@ -1598,8 +1599,7 @@ fun BottomSheetPlayer(
 
             else -> {
                 if (isAppleMusicStyle) {
-                    var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
-                    var amQueueOpen by remember { mutableStateOf(false) }
+
                     val amForeground = Color.White
                     Box(
                         modifier = Modifier

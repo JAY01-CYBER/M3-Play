@@ -90,22 +90,29 @@ private val APPLE_MUSIC_MESH_SHADER =
         float2 n = frag / max(viewport, float2(1.0));
         float2 centered = n - float2(0.5);
 
-        float2 uv1 = rot(centered * 0.85, cosines.x, sines.x) + float2(0.5);
-        float2 uv2 = rot(centered * 0.95 + float2(0.22, -0.18), cosines.y, sines.y) + float2(0.5);
-        float2 uv3 = rot(centered * 0.90 + float2(-0.20, 0.24), cosines.z, sines.z) + float2(0.5);
-        float2 uv4 = rot(centered * 1.05 + float2(0.14, 0.20), cosines.w, sines.w) + float2(0.5);
+        // Four drifting spatial pockets so complementary colors stay distinct & jewel-toned
+        float2 p1 = float2(0.24 + 0.18 * cosines.x, 0.22 + 0.14 * sines.x);
+        float2 p2 = float2(0.76 + 0.16 * sines.y,   0.28 + 0.16 * cosines.y);
+        float2 p3 = float2(0.26 + 0.18 * sines.z,   0.74 + 0.14 * cosines.z);
+        float2 p4 = float2(0.74 + 0.16 * cosines.w, 0.72 + 0.16 * sines.w);
+
+        float w1 = exp(-dot(n - p1, n - p1) * 3.1);
+        float w2 = exp(-dot(n - p2, n - p2) * 3.1);
+        float w3 = exp(-dot(n - p3, n - p3) * 3.1);
+        float w4 = exp(-dot(n - p4, n - p4) * 3.1);
+        float wSum = max(w1 + w2 + w3 + w4, 0.0001);
+
+        float2 uv1 = rot(centered * 0.72, cosines.x, sines.x) + float2(0.32, 0.30);
+        float2 uv2 = rot(centered * 0.78, cosines.y, sines.y) + float2(0.68, 0.32);
+        float2 uv3 = rot(centered * 0.76, cosines.z, sines.z) + float2(0.32, 0.70);
+        float2 uv4 = rot(centered * 0.80, cosines.w, sines.w) + float2(0.68, 0.68);
 
         half3 c1 = sampleCloud(uv1, usePrev).rgb;
         half3 c2 = sampleCloud(uv2, usePrev).rgb;
         half3 c3 = sampleCloud(uv3, usePrev).rgb;
         half3 c4 = sampleCloud(uv4, usePrev).rgb;
 
-        // Smooth organic weight blend across screen regions
-        float wTop = clamp(1.0 - n.y * 1.15, 0.0, 1.0);
-        float wBot = clamp(n.y * 1.15, 0.0, 1.0);
-        half3 upper = mix(c1, c2, 0.48);
-        half3 lower = mix(c3, c4, 0.52);
-        return mix(upper, lower, half(wBot * 0.62 + (1.0 - wTop) * 0.18));
+        return (c1 * half(w1) + c2 * half(w2) + c3 * half(w3) + c4 * half(w4)) / half(wSum);
     }
 
     half4 main(float2 frag) {
@@ -115,27 +122,29 @@ private val APPLE_MUSIC_MESH_SHADER =
             col = mix(prevCol, col, half(crossfade));
         }
 
-        // Prevent pitch-black crush on very dark artwork while keeping deep tone
-        col = max(col, half3(0.045, 0.045, 0.055));
+        // Post-blend vibrance lift (prevents complementary colors from turning grey/brown)
+        float luma = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
+        col = clamp(mix(half3(half(luma)), col, half(1.26)), half3(0.0), half3(1.0));
 
-        // Perceptual luminance soft-clamp: keeps bright/pastel covers glowing & colorful
-        // while guaranteeing crisp readability for white Apple Music text and sliders.
+        // Keep rich deep floor on dark covers
+        col = max(col, half3(0.04, 0.04, 0.05));
+
+        // Soft perceptual luminance ceiling so white text & controls stay crisp
         float lum = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
-        float targetMaxLum = 0.44;
+        float targetMaxLum = 0.42;
         if (lum > targetMaxLum) {
-            float compressed = targetMaxLum + (lum - targetMaxLum) * 0.16;
+            float compressed = targetMaxLum + (lum - targetMaxLum) * 0.14;
             col *= half(compressed / max(lum, 0.001));
         }
 
-        // Subtle bottom depth gradient behind playback controls (Apple Music style)
+        // Subtle bottom depth behind playback controls
         float ny = clamp(frag.y / max(viewport.y, 1.0), 0.0, 1.0);
-        float t = clamp((ny - 0.42) / 0.58, 0.0, 1.0);
+        float t = clamp((ny - 0.45) / 0.55, 0.0, 1.0);
         float smoothT = t * t * (3.0 - 2.0 * t);
-        float bottomDepth = mix(1.0, 0.74, smoothT);
-        col *= half(bottomDepth);
+        col *= half(mix(1.0, 0.78, smoothT));
 
         // Smooth dim when inline Lyrics or Playing Next queue is open
-        col *= half(1.0 - overlayDim * 0.24);
+        col *= half(1.0 - overlayDim * 0.22);
 
         return half4(col, 1.0);
     }

@@ -1243,8 +1243,12 @@ object MetrolistArtworkService {
         resolution: AnimatedCoverResolution,
     ): CanvasArtwork? {
         if (song.isBlank() && album.isBlank()) return null
-        val collectionId = searchAppleCollectionId(song, artist, album) ?: return null
-        val token = getAppleMusicDevToken() ?: return null
+        val (collectionId, token) = coroutineScope {
+            val idDeferred = async { searchAppleCollectionId(song, artist, album) }
+            val tokenDeferred = async { getAppleMusicDevToken() }
+            idDeferred.await() to tokenDeferred.await()
+        }
+        if (collectionId == null || token == null) return null
 
         val url = "https://amp-api.music.apple.com/v1/catalog/us/albums/$collectionId"
             .toHttpUrl()
@@ -1290,7 +1294,7 @@ object MetrolistArtworkService {
 
         val fallbackMaster = if (firstMaster == tallMaster) squareMaster else tallMaster
         val primaryResolved = resolveBestHlsVariant(firstMaster, resolution) ?: firstMaster
-        val fallbackResolved = fallbackMaster?.let { resolveBestHlsVariant(it, resolution) ?: it }
+        val fallbackResolved = fallbackMaster
 
         return CanvasArtwork(
             name = song,
