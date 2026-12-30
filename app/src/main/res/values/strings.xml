@@ -366,6 +366,8 @@
     <string name="player">Player</string>
     <string name="player_text_alignment">Player text alignment</string>
     <string name="lyrics_text_position">Lyrics text position</string>
+    <string name="lyrics_above_artwork">Lyrics above artwork</string>
+    <string name="lyrics_above_artwork_description">Show the active synced lyric line above the album art in the player</string>
     <string name="sided">Sided</string>
     <string name="left">Left</string>
     <string name="center">Center</string>

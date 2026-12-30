@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import com.j.m3play.constants.ActiveLyricsAboveArtworkKey
+
 import com.j.m3play.constants.EnableAnimatedCoversKey
 
 import androidx.compose.runtime.derivedStateOf
@@ -448,6 +450,8 @@ fun BottomSheetPlayer(
     }
 
     val showInlineLyrics = false
+    val activeLyricsAboveArtwork by rememberPreference(ActiveLyricsAboveArtworkKey, false)
+    val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
     var showLyricsScreen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(mediaMetadata?.id) {
         if (mediaMetadata == null) showLyricsScreen = false
@@ -1507,13 +1511,66 @@ fun BottomSheetPlayer(
                                                 },
                                             )
                                         },
-                                )
+                                ) {
+                                    if (activeLyricsAboveArtwork) {
+                                        ActiveLyricsAboveArtwork(
+                                            lyricsEntity = currentLyrics,
+                                            songId = mediaMetadata?.id,
+                                            isPlaying = isPlaying,
+                                            isActive = state.isExpanded && !showLyricsScreen,
+                                            sliderPosition = sliderPosition,
+                                            positionProvider = {
+                                                sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
+                                            },
+                                            textColor = Color.White,
+                                            hasBackdrop = true,
+                                            onClick = { showLyricsScreen = true },
+                                            modifier = Modifier
+                                                .align(Alignment.TopCenter)
+                                                .fillMaxWidth()
+                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                .padding(start = 24.dp, end = 24.dp, top = 56.dp),
+                                        )
+                                    }
+                                }
                             } else {
-                                Thumbnail(
-                                    sliderPositionProvider = { sliderPosition },
-                                    modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                    isPlayerExpanded = state.isExpanded,
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.fillMaxSize(),
+                                ) {
+                                    if (activeLyricsAboveArtwork) {
+                                        ActiveLyricsAboveArtwork(
+                                            lyricsEntity = currentLyrics,
+                                            songId = mediaMetadata?.id,
+                                            isPlaying = isPlaying,
+                                            isActive = state.isExpanded && !showLyricsScreen,
+                                            sliderPosition = sliderPosition,
+                                            positionProvider = {
+                                                sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
+                                            },
+                                            textColor = TextBackgroundColor,
+                                            hasBackdrop = TextBackgroundColor == Color.White,
+                                            onClick = { showLyricsScreen = true },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp),
+                                        )
+                                    }
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .weight(1f, fill = false),
+                                    ) {
+                                        Thumbnail(
+                                            sliderPositionProvider = { sliderPosition },
+                                            modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
+                                            isPlayerExpanded = state.isExpanded,
+                                        )
+                                    }
+                                }
                             }
                         }
 

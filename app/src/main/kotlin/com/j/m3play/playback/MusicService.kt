@@ -19,6 +19,8 @@
 
 package com.j.m3play.playback
 
+import com.j.m3play.constants.ActiveLyricsAboveArtworkKey
+
 import com.j.m3play.constants.MediaSessionConstants.CommandAddToTargetPlaylist
 
 import com.j.m3play.constants.MediaSessionConstants
@@ -919,7 +921,7 @@ class MusicService :
 
         combine(
             currentMediaMetadata.distinctUntilChangedBy { it?.id },
-            dataStore.data.map { it[ShowLyricsKey] ?: false }.distinctUntilChanged(),
+            dataStore.data.map { (it[ShowLyricsKey] ?: false) || (it[ActiveLyricsAboveArtworkKey] ?: false) }.distinctUntilChanged(),
         ) { mediaMetadata, showLyrics ->
             mediaMetadata to showLyrics
         }.collectLatest(ioScope) { (mediaMetadata, showLyrics) ->

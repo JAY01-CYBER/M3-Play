@@ -96,6 +96,7 @@ fun LyricsSettings(
 
     // Display & Engine preferences
     val (useLyricsV2, onUseLyricsV2Change) = rememberPreference(UseLyricsV2Key, true)
+    val (lyricsAboveArtwork, onLyricsAboveArtworkChange) = rememberPreference(ActiveLyricsAboveArtworkKey, false)
     val (lyricsPosition, onLyricsPositionChange) = rememberEnumPreference(LyricsTextPositionKey, LyricsPosition.LEFT)
     val (lyricsAnimation, onLyricsAnimationChange) = rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE)
     val (lyricsClick, onLyricsClickChange) = rememberPreference(LyricsClickKey, true)
@@ -317,6 +318,25 @@ fun LyricsSettings(
                                 )
                             },
                             onClick = { onUseLyricsV2Change(!useLyricsV2) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
+                            title = { Text(stringResource(R.string.lyrics_above_artwork)) },
+                            description = { Text(stringResource(R.string.lyrics_above_artwork_description)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = lyricsAboveArtwork,
+                                    onCheckedChange = onLyricsAboveArtworkChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (lyricsAboveArtwork) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onLyricsAboveArtworkChange(!lyricsAboveArtwork) },
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.lyrics),
