@@ -500,6 +500,7 @@ enum class PlayerBackgroundStyle {
     GLOW,
     GLOW_ANIMATED,
     LIVE_MESH,
+    LIQUID,
     LIQUID_GLASS
 }
 

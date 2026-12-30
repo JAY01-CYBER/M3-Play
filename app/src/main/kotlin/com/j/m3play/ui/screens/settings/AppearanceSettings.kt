@@ -831,6 +831,7 @@ private fun playerBackgroundStyleLabel(style: PlayerBackgroundStyle): String = w
     PlayerBackgroundStyle.GLOW -> "Glow"
     PlayerBackgroundStyle.GLOW_ANIMATED -> "Animated Glow"
     PlayerBackgroundStyle.LIVE_MESH -> "Live Mesh"
+    PlayerBackgroundStyle.LIQUID -> "Liquid"
     PlayerBackgroundStyle.LIQUID_GLASS -> "Liquid Glass"
 }
 
@@ -843,5 +844,6 @@ private fun playerBackgroundStyleDescription(style: PlayerBackgroundStyle): Stri
     PlayerBackgroundStyle.GLOW -> "Layered radial color aura behind controls"
     PlayerBackgroundStyle.GLOW_ANIMATED -> "Slowly drifting multi-point color glow"
     PlayerBackgroundStyle.LIVE_MESH -> "Saturated rotating fluid artwork mesh"
+    PlayerBackgroundStyle.LIQUID -> "Smooth fluid rotating artwork shader"
     PlayerBackgroundStyle.LIQUID_GLASS -> "Translucent refractive glass backdrop"
 }

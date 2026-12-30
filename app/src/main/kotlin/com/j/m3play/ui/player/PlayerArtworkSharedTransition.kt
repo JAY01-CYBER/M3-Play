@@ -29,3 +29,12 @@ internal val PlayerAlbumArtBoundsTransform = BoundsTransform { _, _ ->
         dampingRatio = Spring.DampingRatioNoBouncy,
     )
 }
+
+private val HIGH_RES_EQ_WH_REGEX = Regex("=[wh]\\d+-[wh]\\d+.*")
+private val HIGH_RES_DASH_WH_REGEX = Regex("-[wh]\\d+-[wh]\\d+.*")
+private val HIGH_RES_EQ_S_REGEX = Regex("=s\\d+.*")
+
+internal fun highResArtworkUrl(url: String?): String? =
+    url?.replace(HIGH_RES_EQ_WH_REGEX, "=w1080-h1080-l90-rj")
+        ?.replace(HIGH_RES_DASH_WH_REGEX, "-w1080-h1080-l90-rj")
+        ?.replace(HIGH_RES_EQ_S_REGEX, "=s1080-l90-rj")

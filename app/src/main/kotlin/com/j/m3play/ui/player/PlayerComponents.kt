@@ -3243,10 +3243,25 @@ fun PlayerControlsContent(
     ) {
         
         val playerSharedScope = LocalPlayerArtworkSharedScope.current
+        val smallThumbUrl = remember(mediaMetadata.thumbnailUrl) {
+            highResArtworkUrl(mediaMetadata.thumbnailUrl)
+        }
+        val smallThumbRequest = remember(smallThumbUrl, context) {
+            ImageRequest.Builder(context)
+                .data(smallThumbUrl)
+                .crossfade(false)
+                .build()
+        }
         AnimatedVisibility(
             visible = (showInlineLyrics || showSmallArtwork) && !mediaMetadata.thumbnailUrl.isNullOrBlank(),
-            enter = expandHorizontally(clip = false) + fadeIn(),
-            exit = shrinkHorizontally(clip = false) + fadeOut(),
+            enter = expandHorizontally(
+                animationSpec = tween(260, easing = FastOutSlowInEasing),
+                clip = false,
+            ) + fadeIn(tween(180)),
+            exit = shrinkHorizontally(
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                clip = false,
+            ) + fadeOut(tween(150)),
             label = "SmallArtworkBesideTitle",
         ) {
             val smallArtShape = RoundedCornerShape(10.dp)
@@ -3271,7 +3286,7 @@ fun PlayerControlsContent(
                         .clip(smallArtShape),
                 ) {
                     AsyncImage(
-                        model = mediaMetadata.thumbnailUrl,
+                        model = smallThumbRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
@@ -3376,7 +3391,9 @@ fun PlayerBackground(
     playerCustomBlur: Float,
     playerCustomContrast: Float,
     playerCustomBrightness: Float,
-    showInlineLyrics: Boolean = false
+    showInlineLyrics: Boolean = false,
+    isPlaying: Boolean = true,
+    isVisible: Boolean = true,
 ) {
     val context = LocalContext.current
     val blurEnabled = com.j.m3play.ui.theme.LocalBlurEnabled.current
@@ -3723,6 +3740,15 @@ fun PlayerBackground(
                         )
                     }
                 }
+            }
+
+            PlayerBackgroundStyle.LIQUID -> {
+                LiquidBackground(
+                    artworkUrl = mediaMetadata?.thumbnailUrl,
+                    isPlaying = isPlaying,
+                    visible = isVisible,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
             PlayerBackgroundStyle.LIVE_MESH -> {

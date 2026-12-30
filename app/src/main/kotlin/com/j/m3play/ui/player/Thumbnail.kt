@@ -537,7 +537,6 @@ fun Thumbnail(
 
     Box(
         modifier = modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     ) {
         AnimatedVisibility(
             visible = error != null,
@@ -880,11 +879,7 @@ private fun ThumbnailImage(
     cropArtwork: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val highResUri = remember(artworkUri) {
-        artworkUri?.replace(Regex("=[wh]\\d+-[wh]\\d+.*"), "=w1080-h1080-l90-rj")
-            ?.replace(Regex("-[wh]\\d+-[wh]\\d+.*"), "-w1080-h1080-l90-rj")
-            ?.replace(Regex("=s\\d+.*"), "=s1080-l90-rj")
-    }
+    val highResUri = remember(artworkUri) { highResArtworkUrl(artworkUri) }
 
     Box(
         modifier = modifier

@@ -1385,6 +1385,14 @@ fun MiniPlayerBackgroundLayer(
             )
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
         }
+        PlayerBackgroundStyle.LIQUID -> {
+            LiquidBackground(
+                artworkUrl = mediaMetadata?.thumbnailUrl,
+                isPlaying = true,
+                visible = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         PlayerBackgroundStyle.LIVE_MESH -> {
             val infiniteTransition = rememberInfiniteTransition(label = "liveMesh")
             val rotation = infiniteTransition.animateFloat(

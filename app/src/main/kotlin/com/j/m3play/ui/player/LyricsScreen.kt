@@ -308,7 +308,8 @@ fun LyricsScreen(
                 playerCustomImageUri = playerCustomImageUri,
                 playerCustomBlur = playerCustomBlur,
                 playerCustomContrast = playerCustomContrast,
-                playerCustomBrightness = playerCustomBrightness
+                playerCustomBrightness = playerCustomBrightness,
+                isPlaying = isPlaying,
             )
         }
 

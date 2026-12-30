@@ -272,6 +272,7 @@ fun FullscreenArtworkBackground(
     immersivePlayer: Boolean = false,
     preloadedCanvas: CanvasArtwork? = null,
     onCanvasVideoReadyChanged: (Boolean) -> Unit = {},
+    canvasOnly: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -364,9 +365,9 @@ fun FullscreenArtworkBackground(
             .clipToBounds(),
     ) {
         val viewport = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
-        val activeArtwork = rememberFullscreenArtworkBitmap(thumbnailUrl.orEmpty())
+        val activeArtwork = if (!canvasOnly) rememberFullscreenArtworkBitmap(thumbnailUrl.orEmpty()) else null
 
-        AnimatedContent(
+        if (!canvasOnly) AnimatedContent(
             targetState = thumbnailUrl.orEmpty(),
             transitionSpec = {
                 fadeIn(tween(CROSSFADE_DURATION_MS)) togetherWith fadeOut(tween(CROSSFADE_DURATION_MS))

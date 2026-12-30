@@ -1266,7 +1266,9 @@ fun BottomSheetPlayer(
                     playerCustomImageUri = playerCustomImageUri,
                     playerCustomBlur = playerCustomBlur,
                     playerCustomContrast = playerCustomContrast,
-                    playerCustomBrightness = playerCustomBrightness
+                    playerCustomBrightness = playerCustomBrightness,
+                    isPlaying = isPlaying,
+                    isVisible = !state.isCollapsed && compactCanvasBackdropAlpha < 0.99f,
                 )
                 val readyCompactCanvas = compactCanvasArtwork
                 if (readyCompactCanvas != null && canvasSettingEnabled) {
@@ -1284,6 +1286,7 @@ fun BottomSheetPlayer(
                         immersivePlayer = immersivePlayer,
                         preloadedCanvas = readyCompactCanvas,
                         onCanvasVideoReadyChanged = { ready -> isCompactCanvasVideoReady = ready },
+                        canvasOnly = true,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = compactCanvasBackdropAlpha },
@@ -1627,8 +1630,7 @@ fun BottomSheetPlayer(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                                    .padding(bottom = bottomPadding)
-                                    .animateContentSize(),
+                                    .padding(bottom = bottomPadding),
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
