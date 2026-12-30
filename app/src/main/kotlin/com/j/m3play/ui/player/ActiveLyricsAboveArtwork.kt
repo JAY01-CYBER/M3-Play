@@ -34,20 +34,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.structuralEqualityPolicy
-import androidx.compose.runtime.withFrameMillis
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
@@ -55,16 +58,37 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.j.m3play.LocalDatabase
 import com.j.m3play.constants.LyricsAnimationStyle
 import com.j.m3play.constants.LyricsAnimationStyleKey
+import com.j.m3play.constants.UseLyricsV2Key
 import com.j.m3play.db.entities.LyricsEntity
+import com.j.m3play.di.LyricsHelperEntryPoint
 import com.j.m3play.lyrics.LyricsEntry
 import com.j.m3play.lyrics.LyricsUtils
+import com.j.m3play.models.MediaMetadata
 import com.j.m3play.utils.rememberEnumPreference
+import com.j.m3play.utils.rememberPreference
+import com.j.m3play.utils.reportException
+import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
+import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
+import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeSyllable
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLineText
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 private val ActiveLyricsContextSpacing = 4.dp
+private const val V2_DRIFT_SNAP_MS = 250.0
+private const val V2_DRIFT_CORRECTION = 0.08
+private const val V2_MAX_FRAME_CORRECTION_MS = 2.0
 
 @Composable
 internal fun activeLyricsMinSlotHeight(): Dp {
@@ -74,20 +98,23 @@ internal fun activeLyricsMinSlotHeight(): Dp {
 
 /**
  * Metrolist-style active synced lyric block for Compact (above artwork with optional
- * previous/next context lines) and Fullscreen (bottom of artwork above title/controls).
- * Supports TTML, QRC, and LRC/Rich-LRC and renders word-by-word animation matching the
- * user's selected [LyricsAnimationStyle].
+ * previous/next context lines) and Fullscreen (bottom of artwork right above song title).
+ *
+ * - When Lyrics V2 is enabled, word-synced lines render with Accompanist [KaraokeLineText]
+ *   so the animation matches LyricsV2 identically.
+ * - When Lyrics V1 is enabled, word-synced lines match the user's [LyricsAnimationStyle].
+ * - Automatically fetches missing lyrics if the DB has not cached the current song yet.
  */
 @Composable
 internal fun ActiveLyricsAboveArtwork(
+    mediaMetadata: MediaMetadata?,
     lyricsEntity: LyricsEntity?,
-    songId: String?,
-    songDurationSec: Int?,
     isPlaying: Boolean,
     isActive: Boolean,
     playbackPositionMs: Long,
     sliderPosition: Long?,
     positionProvider: () -> Long,
+    playbackSpeedProvider: () -> Float,
     textColor: Color,
     hasBackdrop: Boolean,
     aboveArtwork: Boolean,
@@ -96,10 +123,39 @@ internal fun ActiveLyricsAboveArtwork(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val database = LocalDatabase.current
+    val useLyricsV2 by rememberPreference(UseLyricsV2Key, true)
     val animationStyle by rememberEnumPreference(LyricsAnimationStyleKey, LyricsAnimationStyle.APPLE)
 
+    // Ensure lyrics are fetched if the toggle was enabled mid-song or MusicService missed an emission.
+    LaunchedEffect(mediaMetadata?.id, lyricsEntity) {
+        val meta = mediaMetadata ?: return@LaunchedEffect
+        if (lyricsEntity != null) return@LaunchedEffect
+        delay(350L)
+        withContext(Dispatchers.IO) {
+            try {
+                val entryPoint = EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LyricsHelperEntryPoint::class.java,
+                )
+                val result = entryPoint.lyricsHelper().getLyrics(meta)
+                database.query {
+                    upsert(LyricsEntity(meta.id, result.lyrics, result.providerName))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                reportException(e)
+            }
+        }
+    }
+
+    val songId = mediaMetadata?.id
+    val songDurationSec = mediaMetadata?.duration
+
     val parsedResult = remember(lyricsEntity?.id, lyricsEntity?.lyrics, songDurationSec) {
-        val raw = lyricsEntity?.lyrics?.trim().orEmpty()
+        val raw = lyricsEntity?.lyrics?.trimStart('\uFEFF')?.trim().orEmpty()
         if (raw.isBlank() || raw == LyricsEntity.LYRICS_NOT_FOUND) {
             Triple(emptyList<LyricsEntry>(), false, 250L)
         } else {
@@ -110,7 +166,13 @@ internal fun ActiveLyricsAboveArtwork(
                     isTtml -> LyricsUtils.parseTtml(raw, songDurationSec)
                     else -> LyricsUtils.parseLyrics(raw)
                 }
-            }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList()).map { entry ->
+                if (entry.text.isBlank() && !entry.words.isNullOrEmpty()) {
+                    entry.copy(text = entry.words.joinToString("") { it.text }.trim())
+                } else {
+                    entry
+                }
+            }
             val hasTiming = parsed.isNotEmpty() &&
                 (parsed.any { it.time > 0L } || parsed.any { !it.words.isNullOrEmpty() })
             val leadMs = if (isTtml || isQrc || parsed.any { !it.words.isNullOrEmpty() }) 0L else 250L
@@ -121,6 +183,7 @@ internal fun ActiveLyricsAboveArtwork(
     val leadMs = parsedResult.third
 
     val currentPositionProvider by rememberUpdatedState(positionProvider)
+    val currentSpeedProvider by rememberUpdatedState(playbackSpeedProvider)
     var syncedPositionMs by remember(songId) {
         mutableLongStateOf(currentPositionProvider().coerceAtLeast(0L))
     }
@@ -131,12 +194,31 @@ internal fun ActiveLyricsAboveArtwork(
         }
     }
 
+    // Drift-smoothed frame clock (matches LyricsV2.kt for silky 60/120Hz karaoke sweeps).
     LaunchedEffect(songId, isPlaying, isActive, sliderPosition, lines) {
-        syncedPositionMs = currentPositionProvider().coerceAtLeast(0L)
+        val initialPos = currentPositionProvider().coerceAtLeast(0L)
+        syncedPositionMs = initialPos
         if (lines.isEmpty() || !isActive || !isPlaying || sliderPosition != null) return@LaunchedEffect
+
+        var smoothed = initialPos.toDouble()
+        var lastFrameNs = 0L
         while (isActive) {
-            withFrameMillis {
-                syncedPositionMs = currentPositionProvider().coerceAtLeast(0L)
+            withFrameNanos { frameNs ->
+                val rawPos = currentPositionProvider().coerceAtLeast(0L).toDouble()
+                val speed = currentSpeedProvider().coerceAtLeast(0.1f).toDouble()
+                if (lastFrameNs != 0L) {
+                    val deltaMs = ((frameNs - lastFrameNs) / 1_000_000.0).coerceIn(0.0, 100.0)
+                    smoothed += deltaMs * speed
+                }
+                lastFrameNs = frameNs
+                val drift = rawPos - smoothed
+                if (abs(drift) > V2_DRIFT_SNAP_MS) {
+                    smoothed = rawPos
+                } else {
+                    smoothed += (drift * V2_DRIFT_CORRECTION)
+                        .coerceIn(-V2_MAX_FRAME_CORRECTION_MS, V2_MAX_FRAME_CORRECTION_MS)
+                }
+                syncedPositionMs = smoothed.roundToLong().coerceAtLeast(0L)
             }
         }
     }
@@ -155,18 +237,12 @@ internal fun ActiveLyricsAboveArtwork(
     val nextLine = lines.getOrNull(currentLineIndex + 1)
 
     val previousSungLine = remember(lines, currentLineIndex) {
-        if (currentLineIndex <= 0) {
-            null
-        } else {
-            lines.take(currentLineIndex).lastOrNull { it.text.isNotBlank() }
-        }
+        if (currentLineIndex <= 0) null
+        else lines.take(currentLineIndex).lastOrNull { it.text.isNotBlank() }
     }
     val nextSungLine = remember(lines, currentLineIndex) {
-        if (currentLineIndex < 0) {
-            null
-        } else {
-            lines.asSequence().drop(currentLineIndex + 1).firstOrNull { it.text.isNotBlank() }
-        }
+        if (currentLineIndex < 0) null
+        else lines.asSequence().drop(currentLineIndex + 1).firstOrNull { it.text.isNotBlank() }
     }
 
     val lineEndTime = remember(currentLine, nextLine) {
@@ -242,14 +318,24 @@ internal fun ActiveLyricsAboveArtwork(
                     .wrapContentHeight(Alignment.CenterVertically),
             ) { line ->
                 if (line != null && line.text.isNotBlank()) {
-                    ActiveLyricAnimatedText(
-                        line = line,
-                        lineEndTimeMs = lineEndTime,
-                        positionMs = syncedPositionMs,
-                        textColor = textColor,
-                        style = style,
-                        animationStyle = animationStyle,
-                    )
+                    if (useLyricsV2) {
+                        ActiveLyricV2Text(
+                            line = line,
+                            lineEndTimeMs = lineEndTime,
+                            positionProvider = { syncedPositionMs },
+                            textColor = textColor,
+                            style = style,
+                        )
+                    } else {
+                        ActiveLyricV1AnimatedText(
+                            line = line,
+                            lineEndTimeMs = lineEndTime,
+                            positionMs = syncedPositionMs,
+                            textColor = textColor,
+                            style = style,
+                            animationStyle = animationStyle,
+                        )
+                    }
                 }
             }
         }
@@ -334,6 +420,113 @@ internal fun ActiveLyricsAboveArtwork(
     }
 }
 
+@Composable
+private fun ActiveLyricV2Text(
+    line: LyricsEntry,
+    lineEndTimeMs: Long,
+    positionProvider: () -> Long,
+    textColor: Color,
+    style: TextStyle,
+) {
+    val karaokeLine = remember(line, lineEndTimeMs) {
+        buildV2KaraokeLine(line, lineEndTimeMs)
+    }
+
+    if (karaokeLine == null) {
+        Text(
+            text = line.text,
+            color = textColor,
+            style = style,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
+
+    val v2Style = style.copy(
+        fontWeight = FontWeight.Bold,
+        textMotion = TextMotion.Animated,
+    )
+    val accompanimentStyle = v2Style.copy(
+        fontSize = (style.fontSize.value * 0.82f).sp,
+    )
+    val phoneticStyle = MaterialTheme.typography.bodySmall.copy(
+        fontSize = (style.fontSize.value * 0.6f).sp,
+    )
+
+    KaraokeLineText(
+        line = karaokeLine,
+        currentTimeProvider = { positionProvider().coerceIn(0L, Int.MAX_VALUE.toLong()).toInt() },
+        modifier = Modifier.fillMaxWidth(),
+        normalLineTextStyle = v2Style,
+        translationTextStyle = phoneticStyle,
+        accompanimentLineTextStyle = accompanimentStyle,
+        phoneticTextStyle = phoneticStyle,
+        activeColor = textColor,
+        blendMode = BlendMode.SrcOver,
+        showTranslation = false,
+        showPhonetic = false,
+    )
+}
+
+private fun buildV2KaraokeLine(
+    line: LyricsEntry,
+    lineEndTimeMs: Long,
+): KaraokeLine.MainKaraokeLine? {
+    val rawWords = line.words
+        .orEmpty()
+        .filter { it.text.isNotEmpty() && it.startTime.isFinite() }
+    val hasWordTimings = rawWords.size >= 2 || (rawWords.size == 1 && rawWords[0].endTime > rawWords[0].startTime)
+    if (!hasWordTimings) return null
+
+    val mainWords = rawWords.filterNot { it.isBackground }.ifEmpty { rawWords }
+    val hasBuiltInSpaces = mainWords.any { it.text.endsWith(" ") || it.text.startsWith(" ") }
+
+    val syllables = mainWords.mapIndexed { index, word ->
+        val startMs = (word.startTime * 1000.0).roundToInt().coerceAtLeast(0)
+        val rawEndMs = if (word.endTime.isFinite() && word.endTime > word.startTime) {
+            (word.endTime * 1000.0).roundToInt()
+        } else {
+            val nextWordStart = mainWords.getOrNull(index + 1)?.startTime?.times(1000.0)?.roundToInt()
+            nextWordStart ?: lineEndTimeMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+        }
+        val endMs = rawEndMs.coerceAtLeast(startMs + 1)
+        val needsSpace = !hasBuiltInSpaces && index < mainWords.lastIndex && run {
+            val curLast = word.text.lastOrNull()
+            val nextFirst = mainWords[index + 1].text.firstOrNull()
+            curLast != null && nextFirst != null && !isCjkChar(curLast) && !isCjkChar(nextFirst)
+        }
+        val content = if (needsSpace) "${word.text} " else word.text
+        KaraokeSyllable(
+            content = content,
+            start = startMs,
+            end = endMs,
+            languageTag = null,
+        )
+    }
+    if (syllables.isEmpty()) return null
+
+    val lineStart = minOf(
+        line.time.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        syllables.minOf(KaraokeSyllable::start),
+    ).coerceAtLeast(0)
+    val lineEnd = maxOf(
+        lineStart + 1,
+        syllables.maxOf(KaraokeSyllable::end),
+    )
+
+    return KaraokeLine.MainKaraokeLine(
+        syllables = syllables,
+        translation = null,
+        alignment = KaraokeAlignment.Start,
+        start = lineStart,
+        end = lineEnd,
+        phonetic = null,
+        accompanimentLines = null,
+    )
+}
+
 private fun findActiveLineIndex(
     lines: List<LyricsEntry>,
     positionMs: Long,
@@ -369,7 +562,7 @@ private fun computeLineEndTimeMs(
 }
 
 @Composable
-private fun ActiveLyricAnimatedText(
+private fun ActiveLyricV1AnimatedText(
     line: LyricsEntry,
     lineEndTimeMs: Long,
     positionMs: Long,

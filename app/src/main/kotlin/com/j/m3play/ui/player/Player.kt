@@ -1325,18 +1325,212 @@ fun BottomSheetPlayer(
                                                 },
                                             )
                                         },
+                                )
+                            } else {
+                                val screenWidth = LocalConfiguration.current.screenWidthDp
+                                val thumbnailSize = (screenWidth * 0.4).dp
+                                Thumbnail(
+                                    sliderPositionProvider = { sliderPosition },
+                                    modifier = Modifier.size(thumbnailSize),
+                                    isPlayerExpanded = state.isExpanded,
+                                )
+                            }
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                .graphicsLayer {
+                                    translationX = (1f - expandProgressRaw) * 50.dp.toPx()
+                                    alpha = expandProgressSafeAlpha
+                                },
+                        ) {
+                            Spacer(Modifier.weight(1f))
+                            enrichedMetadata?.let { controlsContent(it) }
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            else -> {
+                if (playerDesignStyle == PlayerDesignStyle.V5) {
+                    val littleBackground = MaterialTheme.colorScheme.primaryContainer
+                    val littleTextColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    val displayPositionMs = sliderPosition ?: position
+                    val progressFraction =
+                        remember(displayPositionMs, duration) {
+                            if (duration <= 0L || duration == C.TIME_UNSET) 0f
+                            else (displayPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                        }
+                    val progressOverlayColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                    val seekEnabled = duration > 0L && duration != C.TIME_UNSET
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(littleBackground)
+                            .graphicsLayer {
+                                val scale = 0.85f + (0.15f * expandProgressRaw)
+                                scaleX = scale
+                                scaleY = scale
+                                translationY = (1f - expandProgressRaw) * 60.dp.toPx()
+                                alpha = expandProgressSafeAlpha
+                            },
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fillMaxHeight(progressFraction)
+                                .align(Alignment.TopStart)
+                                .background(progressOverlayColor),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .littlePlayerOverlayGestures(
+                                    seekEnabled = seekEnabled,
+                                    durationMs = duration,
+                                    progressFraction = progressFraction,
+                                    canSkipPrevious = canSkipPrevious,
+                                    canSkipNext = canSkipNext,
+                                    onSeekToPositionMs = updatedOnSliderValueChange,
+                                    onSeekFinished = updatedOnSliderValueChangeFinished,
+                                    onSkipPrevious = playerConnection::seekToPrevious,
+                                    onSkipNext = playerConnection::seekToNext,
+                                )
+                                .windowInsetsPadding(
+                                    WindowInsets.systemBars.only(
+                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom
+                                    )
+                                ),
+                        ) {
+                            enrichedMetadata?.let { metadata ->
+                                LandscapeLikeBox(modifier = Modifier.fillMaxSize()) {
+                                    LittlePlayerContent(
+                                        mediaMetadata = metadata,
+                                        sliderPosition = sliderPosition,
+                                        positionMs = position,
+                                        durationMs = duration,
+                                        textColor = littleTextColor,
+                                        liked = currentSongLiked,
+                                        onCollapse = state::collapseSoft,
+                                        onToggleLike = playerConnection::toggleLike,
+                                        onExpandQueue = queueSheetState::expandSoft,
+                                        onMenuClick = {
+                                            menuState.show {
+                                                PlayerMenu(
+                                                    mediaMetadata = metadata,
+                                                    navController = navController,
+                                                    playerBottomSheetState = state,
+                                                    onShowDetailsDialog = {
+                                                        bottomSheetPageState.show { ShowMediaInfo(metadata.id) }
+                                                    },
+                                                    onDismiss = menuState::dismiss
+                                                )
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else if (playerDesignStyle == PlayerDesignStyle.V7) {
+                    enrichedMetadata?.let { metadata ->
+                        V9PlayerContent(
+                            mediaMetadata = metadata,
+                            playbackState = playbackState,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            canSkipPrevious = canSkipPrevious,
+                            canSkipNext = canSkipNext,
+                            sliderPosition = sliderPosition,
+                            position = position,
+                            duration = duration,
+                            playerConnection = playerConnection,
+                            navController = navController,
+                            state = state,
+                            textBackgroundColor = TextBackgroundColor,
+                            textButtonColor = textButtonColor,
+                            iconButtonColor = iconButtonColor,
+                            canvasPrimaryUrl = v9CanvasArtwork?.animated,
+                            canvasFallbackUrl = v9CanvasArtwork?.videoUrl,
+                            onCollapseClick = { state.collapseSoft() },
+                            onQueueClick = { queueSheetState.expandSoft() },
+                            onLyricsClick = { showLyricsScreen = true },
+                            onSliderValueChange = onSliderValueChange,
+                            onSliderValueChangeFinished = onSliderValueChangeFinished,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(bottom = queueSheetState.collapsedBound)
+                                    .windowInsetsPadding(
+                                        WindowInsets.systemBars.only(
+                                            WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                                        ),
+                                    )
+                                    .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                            landscape = false,
+                            gradientColors = gradientColors,
+                        )
+                    }
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                            .padding(bottom = bottomPadding) 
+                            .animateContentSize(),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .graphicsLayer {
+                                    val scale = 0.75f + (0.25f * expandProgressRaw)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationY = (1f - expandProgressRaw) * 60.dp.toPx()
+                                    alpha = expandProgressSafeAlpha
+                                },
+                        ) {
+                            if (isFullscreenThumbnail) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                        .pointerInput(fullscreenSwipeEnabled, canSkipPrevious, canSkipNext) {
+                                            if (!fullscreenSwipeEnabled) return@pointerInput
+                                            var totalDrag = 0f
+                                            detectHorizontalDragGestures(
+                                                onDragStart = { totalDrag = 0f },
+                                                onHorizontalDrag = { _, dragAmount -> totalDrag += dragAmount },
+                                                onDragEnd = {
+                                                    val threshold = 110f
+                                                    if (totalDrag < -threshold && canSkipNext) {
+                                                        playerConnection.seekToNext()
+                                                    } else if (totalDrag > threshold && canSkipPrevious) {
+                                                        playerConnection.seekToPrevious()
+                                                    }
+                                                },
+                                            )
+                                        },
                                 ) {
                                     if (activeLyricsAboveArtwork) {
                                         ActiveLyricsAboveArtwork(
+                                            mediaMetadata = enrichedMetadata,
                                             lyricsEntity = currentLyrics,
-                                            songId = mediaMetadata?.id,
-                                            songDurationSec = mediaMetadata?.duration,
                                             isPlaying = isPlaying,
                                             isActive = state.isExpanded && !showLyricsScreen,
                                             playbackPositionMs = position,
                                             sliderPosition = sliderPosition,
                                             positionProvider = {
                                                 sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
+                                            },
+                                            playbackSpeedProvider = {
+                                                playerConnection.player.playbackParameters.speed
                                             },
                                             textColor = Color.White,
                                             hasBackdrop = true,
@@ -1346,7 +1540,7 @@ fun BottomSheetPlayer(
                                             modifier = Modifier
                                                 .align(Alignment.BottomCenter)
                                                 .fillMaxWidth()
-                                                .padding(start = 24.dp, end = 24.dp, bottom = 10.dp),
+                                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                                         )
                                     }
                                 }
@@ -1355,7 +1549,7 @@ fun BottomSheetPlayer(
                                     modifier = Modifier.fillMaxSize(),
                                 ) {
                                     val topSystemInset = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-                                    val topBarClearance = if (isMetrolistPlayerStyle && !effectiveActionsAtBottom) 52.dp else 8.dp
+                                    val topBarClearance = if (isMetrolistPlayerStyle && !effectiveActionsAtBottom) 48.dp else 8.dp
                                     val topSafePadding = topSystemInset + topBarClearance
                                     val minLyricsHeight = activeLyricsMinSlotHeight()
                                     val usableHeight = (maxHeight - topSafePadding).coerceAtLeast(220.dp)
@@ -1387,18 +1581,20 @@ fun BottomSheetPlayer(
                                                 .fillMaxWidth()
                                                 .weight(1f)
                                                 .onSizeChanged { activeLyricsBlockHeight = it.height }
-                                                .padding(horizontal = 24.dp),
+                                                .padding(horizontal = 16.dp),
                                         ) {
                                             ActiveLyricsAboveArtwork(
+                                                mediaMetadata = enrichedMetadata,
                                                 lyricsEntity = currentLyrics,
-                                                songId = mediaMetadata?.id,
-                                                songDurationSec = mediaMetadata?.duration,
                                                 isPlaying = isPlaying,
                                                 isActive = state.isExpanded && !showLyricsScreen,
                                                 playbackPositionMs = position,
                                                 sliderPosition = sliderPosition,
                                                 positionProvider = {
                                                     sliderPosition ?: if (isCasting) castPosition else playerConnection.player.currentPosition
+                                                },
+                                                playbackSpeedProvider = {
+                                                    playerConnection.player.playbackParameters.speed
                                                 },
                                                 textColor = TextBackgroundColor,
                                                 hasBackdrop = TextBackgroundColor == Color.White,
