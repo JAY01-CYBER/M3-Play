@@ -111,6 +111,7 @@ private const val MAX_FRAME_CORRECTION_MS = 2.0
 fun LyricsV2(
     sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
+    textColorOverride: Color? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val player = playerConnection.player
@@ -151,7 +152,7 @@ fun LyricsV2(
     }
     val rawPlayerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
     val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
-    val textColor = if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
+    val textColor = textColorOverride ?: if (playerBackground == PlayerBackgroundStyle.DEFAULT) {
         MaterialTheme.colorScheme.onBackground
     } else Color.White
 

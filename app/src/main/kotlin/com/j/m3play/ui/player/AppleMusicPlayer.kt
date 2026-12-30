@@ -2,26 +2,50 @@
  * M3Play — Music, thoughtfully crafted.
  * SPDX-License-Identifier: GPL-3.0-only
  *
- * Apple Music player design ported from LunarTune (AppleMusicPlayer.kt).
+ * Apple Music player design ported 1:1 from LunarTune (AppleMusicPlayer.kt,
+ * QueueComponents.kt, PlayerOutputDevice.kt, AudioOutputResolver.kt).
  */
+
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package com.j.m3play.ui.player
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.UiModeManager
+import android.bluetooth.BluetoothClass
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +53,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,31 +70,55 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -82,30 +131,364 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
+import com.j.m3play.constants.AutoLoadMoreKey
+import com.j.m3play.constants.QueueEditLockKey
+import com.j.m3play.constants.UseLyricsV2Key
 import com.j.m3play.db.entities.FormatEntity
 import com.j.m3play.db.entities.LyricsEntity
+import com.j.m3play.extensions.metadata
 import com.j.m3play.models.MediaMetadata
-import com.j.m3play.ui.component.Lyrics
 import com.j.m3play.ui.component.BottomSheetState
+import com.j.m3play.ui.component.LocalMenuState
+import com.j.m3play.ui.component.Lyrics
+import com.j.m3play.ui.component.LyricsV2
 import com.j.m3play.ui.component.MenuState
+import com.j.m3play.ui.menu.LyricsMenu
 import com.j.m3play.ui.menu.PlayerMenu
 import com.j.m3play.utils.makeTimeString
+import com.j.m3play.utils.rememberPreference
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private val AppleMusicGutter = 26.dp
+private val LyricsBottomFade = 48.dp
 private val LyricsHandoverEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val LYRICS_HANDOVER_COVER_MS = 320
 private const val LYRICS_HANDOVER_REVEAL_MS = 460
 private const val LYRICS_HANDOVER_REVEAL_DELAY_MS = 60
+
+// =========================================================================
+// Output Device Detection (1:1 LunarTune PlayerOutputDevice / AudioOutputResolver)
+// =========================================================================
+
+internal enum class AmOutputDeviceType(val isProduct: Boolean, val defaultName: String) {
+    Bluetooth(true, "Bluetooth"),
+    Usb(true, "USB"),
+    Headset(false, "Headset"),
+    Hdmi(false, "HDMI"),
+    BuiltinSpeaker(false, "Speaker"),
+    Unknown(false, "Speaker"),
+    ;
+
+    companion object {
+        fun from(info: AudioDeviceInfo?): AmOutputDeviceType = when (info?.type) {
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_HEARING_AID -> Bluetooth
+
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_ACCESSORY -> Usb
+
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> Headset
+
+            AudioDeviceInfo.TYPE_HDMI,
+            AudioDeviceInfo.TYPE_HDMI_ARC,
+            AudioDeviceInfo.TYPE_HDMI_EARC -> Hdmi
+
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> BuiltinSpeaker
+
+            else -> Unknown
+        }
+    }
+}
+
+@Immutable
+internal enum class AmBluetoothCategory { Earbuds, Headphones, Car }
+
+@Immutable
+internal data class AmActiveOutputDevice(
+    val type: AmOutputDeviceType,
+    val name: String,
+    val bluetoothCategory: AmBluetoothCategory = AmBluetoothCategory.Earbuds,
+)
+
+private val AM_CAR_KEYWORDS = listOf(
+    "carplay", "android auto", "car audio", "car multimedia", "car stereo", "car bt",
+    "carkit", "car kit", "my car", "handsfree link", "handsfreelink", "uconnect",
+    "idrive", "mbux", "entune", "mylink", "carlinkit", "aawireless", "toyota",
+    "honda", "hyundai", "kia", "mazda", "nissan", "subaru", "ford", "chevrolet",
+    "volkswagen", "audi", "bmw", "mercedes", "porsche", "lexus", "volvo", "tesla",
+    "suzuki", "maruti", "mahindra", "skoda", "renault", "peugeot", "jeep", "pioneer",
+)
+
+private val AM_EARBUDS_KEYWORDS = listOf(
+    "airpods", "earbuds", "earbud", "earpods", "buds", "wf-", "tws", "nothing ear",
+    "linkbuds", "beats fit", "powerbeats", "freebuds", "encobuds", "jabra elite",
+    "neckband", "bullets", "airdopes", "space a40", "liberty ",
+)
+
+private val AM_HEADPHONES_KEYWORDS = listOf(
+    "airpods max", "headphones", "headphone", "wh-", "xm3", "xm4", "xm5", "xm6",
+    "ult wear", "ch510", "ch520", "ch700", "ch710", "ch720", "quietcomfort",
+    "bose qc", "bose 700", "bose nc", "beats studio", "beats solo", "beats pro",
+    "momentum", "accentum", "hd 350", "hd 450", "space q", "space one", "life q",
+    "soundcore q", "anker q", "crusher", "hesh", "major ", "monitor ", "ath-m",
+    "px7", "px8", "bathys", "sonos ace", "jbl tune 5", "jbl tune 6", "jbl tune 7",
+    "jbl live 4", "jbl live 6", "jbl live 7", "rockerz 4", "rockerz 5", "rockerz 6",
+)
+
+private fun classifyAmBluetoothCategory(
+    deviceName: String?,
+    bluetoothDeviceClass: Int?,
+    isCarUiMode: Boolean,
+): AmBluetoothCategory {
+    if (isCarUiMode || bluetoothDeviceClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO) {
+        return AmBluetoothCategory.Car
+    }
+    val normalized = deviceName?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (normalized.isNotEmpty()) {
+        if (normalized.contains("airpods max")) return AmBluetoothCategory.Headphones
+        if (AM_CAR_KEYWORDS.any { normalized.contains(it) }) return AmBluetoothCategory.Car
+        if (AM_EARBUDS_KEYWORDS.any { normalized.contains(it) }) return AmBluetoothCategory.Earbuds
+        if (AM_HEADPHONES_KEYWORDS.any { normalized.contains(it) }) return AmBluetoothCategory.Headphones
+    }
+    if (bluetoothDeviceClass == BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES) {
+        return AmBluetoothCategory.Headphones
+    }
+    return AmBluetoothCategory.Earbuds
+}
+
+@SuppressLint("MissingPermission")
+private fun resolveAmActiveOutputDevice(context: Context, audioManager: AudioManager?): AmActiveOutputDevice {
+    if (audioManager == null) {
+        return AmActiveOutputDevice(AmOutputDeviceType.BuiltinSpeaker, AmOutputDeviceType.BuiltinSpeaker.defaultName)
+    }
+    val device: AudioDeviceInfo? = run {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val routed = runCatching { audioManager.getAudioDevicesForAttributes(attrs) }.getOrNull()
+            routed?.firstOrNull { AmOutputDeviceType.from(it) != AmOutputDeviceType.Unknown }?.let { return@run it }
+        }
+        val outputs = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        outputs.firstOrNull { AmOutputDeviceType.from(it) == AmOutputDeviceType.Bluetooth }
+            ?: outputs.firstOrNull { AmOutputDeviceType.from(it) == AmOutputDeviceType.Usb }
+            ?: outputs.firstOrNull { AmOutputDeviceType.from(it) == AmOutputDeviceType.Headset }
+            ?: outputs.firstOrNull { AmOutputDeviceType.from(it) == AmOutputDeviceType.Hdmi }
+            ?: outputs.firstOrNull { AmOutputDeviceType.from(it) == AmOutputDeviceType.BuiltinSpeaker }
+    }
+
+    val type = AmOutputDeviceType.from(device)
+    val rawProductName = device?.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+
+    if (type == AmOutputDeviceType.Bluetooth) {
+        var btName: String? = null
+        var btClass: Int? = null
+        val canReadBt = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        if (canReadBt) {
+            runCatching {
+                val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+                val bonded = adapter?.bondedDevices.orEmpty()
+                val addr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    device?.address?.trim()?.takeIf { it.isNotEmpty() && it != "02:00:00:00:00:00" }
+                } else null
+                val matched: BluetoothDevice? =
+                    (if (addr != null) bonded.firstOrNull { it.address.equals(addr, ignoreCase = true) } else null)
+                        ?: rawProductName?.let { raw ->
+                            bonded.firstOrNull { b ->
+                                val alias = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) b.alias else b.name
+                                alias.equals(raw, ignoreCase = true) || b.name.equals(raw, ignoreCase = true)
+                            }
+                        }
+                if (matched != null) {
+                    btName = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) matched.alias else matched.name)
+                        ?.trim()?.takeIf { it.isNotEmpty() } ?: matched.name?.trim()
+                    btClass = matched.bluetoothClass?.deviceClass
+                }
+            }
+        }
+        val resolvedName = btName
+            ?: rawProductName?.takeUnless { it.equals(Build.MODEL, ignoreCase = true) }
+            ?: rawProductName
+            ?: type.defaultName
+        val isCarUiMode = runCatching {
+            context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+        }.getOrDefault(false)
+        val category = classifyAmBluetoothCategory(resolvedName, btClass, isCarUiMode)
+        return AmActiveOutputDevice(type = type, name = resolvedName, bluetoothCategory = category)
+    }
+
+    val name = if (type.isProduct) rawProductName ?: type.defaultName else type.defaultName
+    return AmActiveOutputDevice(type = type, name = name)
+}
+
+@Composable
+internal fun rememberAmActiveOutputDevice(): AmActiveOutputDevice {
+    val context = LocalContext.current
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    var activeDevice by remember(audioManager) {
+        mutableStateOf(resolveAmActiveOutputDevice(context, audioManager))
+    }
+    DisposableEffect(context, audioManager) {
+        val am = audioManager ?: return@DisposableEffect onDispose {}
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                activeDevice = resolveAmActiveOutputDevice(context, am)
+            }
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                activeDevice = resolveAmActiveOutputDevice(context, am)
+            }
+        }
+        am.registerAudioDeviceCallback(callback, null)
+        activeDevice = resolveAmActiveOutputDevice(context, am)
+        onDispose { am.unregisterAudioDeviceCallback(callback) }
+    }
+    return activeDevice
+}
+
+private fun openSystemOutputSwitcher(context: Context) {
+    val launched = runCatching {
+        val intent = Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").apply {
+            setPackage("com.android.systemui")
+            putExtra("package_name", context.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.sendBroadcast(intent)
+        true
+    }.getOrDefault(false)
+
+    if (!launched || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        runCatching {
+            val panel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Intent(Settings.Panel.ACTION_VOLUME)
+            } else {
+                Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+            }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(panel)
+        }
+    }
+}
+
+// =========================================================================
+// Format label helper (exact LunarTune "OPUS • 154 kbps • 48.0 kHz")
+// =========================================================================
+
+private fun formatAppleMusicCodecLine(format: FormatEntity): String {
+    val codec = when {
+        format.codecs.contains("opus", ignoreCase = true) -> "OPUS"
+        format.codecs.contains("mp4a", ignoreCase = true) || format.mimeType.contains("mp4", ignoreCase = true) -> "AAC"
+        format.codecs.contains("flac", ignoreCase = true) -> "FLAC"
+        format.codecs.contains("alac", ignoreCase = true) -> "ALAC"
+        format.codecs.contains("vorbis", ignoreCase = true) -> "VORBIS"
+        format.codecs.contains("mp3", ignoreCase = true) || format.mimeType.contains("mpeg", ignoreCase = true) -> "MP3"
+        format.codecs.isNotBlank() -> format.codecs.substringBefore(".").uppercase(Locale.ROOT)
+        else -> format.mimeType.substringAfter("/").substringBefore(";").uppercase(Locale.ROOT)
+    }
+    val bitrateStr = format.bitrate.takeIf { it > 0 }?.let { "${(it / 1000.0).roundToInt()} kbps" }
+    val sampleRateStr = format.sampleRate?.takeIf { it > 0 }?.let {
+        String.format(Locale.US, "%.1f kHz", it / 1000f)
+    }
+    return listOfNotNull(codec.takeIf { it.isNotBlank() }, bitrateStr, sampleRateStr).joinToString(" • ")
+}
+
+// =========================================================================
+// Exact LunarTune Flat Pill Slider (V8FlatSlider — no thumb, no gap, no dot)
+// =========================================================================
+
+@Composable
+private fun AppleMusicFlatSlider(
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    activeColor: Color,
+    inactiveColor: Color,
+    trackHeight: Dp,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val safeEnd = valueRange.endInclusive.coerceAtLeast(valueRange.start + 0.0001f)
+    val safeRange = valueRange.start..safeEnd
+    val animatedHeight by animateDpAsState(
+        targetValue = trackHeight,
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        label = "amSliderHeight",
+    )
+    val colors = SliderDefaults.colors(
+        activeTrackColor = activeColor,
+        activeTickColor = Color.Transparent,
+        thumbColor = Color.Transparent,
+        inactiveTrackColor = inactiveColor,
+        inactiveTickColor = Color.Transparent,
+    )
+
+    Slider(
+        value = value.coerceIn(safeRange),
+        valueRange = safeRange,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        enabled = enabled,
+        colors = colors,
+        thumb = { Spacer(modifier = Modifier.size(0.dp)) },
+        track = { sliderState ->
+            val rangeStart = sliderState.valueRange.start
+            val span = (sliderState.valueRange.endInclusive - rangeStart).coerceAtLeast(0.0001f)
+            val fraction = ((sliderState.value - rangeStart) / span).coerceIn(0f, 1f)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(animatedHeight),
+            ) {
+                val h = size.height
+                val w = size.width
+                if (w <= 0f || h <= 0f) return@Canvas
+                val radius = CornerRadius(h / 2f, h / 2f)
+                val pillPath = Path().apply {
+                    addRoundRect(RoundRect(0f, 0f, w, h, radius))
+                }
+                clipPath(pillPath) {
+                    drawRoundRect(
+                        color = inactiveColor,
+                        size = Size(w, h),
+                        cornerRadius = radius,
+                    )
+                    if (fraction > 0f) {
+                        val activeW = (w * fraction).coerceAtLeast(h)
+                        drawRoundRect(
+                            color = activeColor,
+                            size = Size(activeW.coerceAtMost(w), h),
+                            cornerRadius = radius,
+                        )
+                    }
+                }
+            }
+        },
+        modifier = modifier.height(28.dp),
+    )
+}
+
+// =========================================================================
+// Main Apple Music Portrait Content (1:1 LunarTune layout & motion)
+// =========================================================================
 
 @Composable
 internal fun AppleMusicPlayerPortrait(
@@ -129,7 +512,7 @@ internal fun AppleMusicPlayerPortrait(
     currentFormat: FormatEntity?,
     foreground: Color,
     menuState: MenuState,
-    navController: androidx.navigation.NavController,
+    navController: NavController,
     playerBottomSheetState: BottomSheetState,
     onShowDetailsDialog: () -> Unit,
     onToggleLike: () -> Unit,
@@ -144,6 +527,11 @@ internal fun AppleMusicPlayerPortrait(
     val context = LocalContext.current
     val density = LocalDensity.current
     val rootView = LocalView.current
+    val (useLyricsV2) = rememberPreference(UseLyricsV2Key, defaultValue = true)
+
+    BackHandler(enabled = lyricsOpen || queueOpen) {
+        if (queueOpen) onCloseQueue() else onCloseLyrics()
+    }
 
     val statusTop = maxOf(
         WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
@@ -170,10 +558,8 @@ internal fun AppleMusicPlayerPortrait(
             return@LaunchedEffect
         }
         if (sliderPosition != null) return@LaunchedEffect
-        if (controlsPoke > 0) {
-            delay(5_000L)
-            controlsVisible = false
-        }
+        delay(5_000L)
+        controlsVisible = false
     }
 
     var controlsHoldSpace by remember { mutableStateOf(true) }
@@ -204,13 +590,60 @@ internal fun AppleMusicPlayerPortrait(
         label = "appleMusicControlsAlpha",
     )
 
+    // System media volume synced with hardware volume keys
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
-    var volume by remember(mediaMetadata.id) {
+    var volume by remember(audioManager) {
         val maxVol = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15
         val curVol = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: maxVol
-        mutableStateOf((curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f))
+        mutableFloatStateOf((curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f))
+    }
+    var isDraggingVolume by remember { mutableStateOf(false) }
+
+    DisposableEffect(context, audioManager) {
+        val am = audioManager ?: return@DisposableEffect onDispose {}
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) {
+                if (!isDraggingVolume) {
+                    val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    val curVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                    volume = (curVol.toFloat() / maxVol.toFloat()).coerceIn(0f, 1f)
+                }
+            }
+        }
+        val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+        }
+        onDispose { runCatching { context.unregisterReceiver(receiver) } }
+    }
+
+    val latestMetadata = rememberUpdatedState(mediaMetadata)
+    val showLyricsMenu = {
+        menuState.show {
+            LyricsMenu(
+                lyricsProvider = { currentLyrics },
+                mediaMetadataProvider = { latestMetadata.value },
+                onDismiss = menuState::dismiss,
+            )
+        }
+    }
+    val showTrackMenu = {
+        menuState.show {
+            PlayerMenu(
+                mediaMetadata = latestMetadata.value,
+                navController = navController,
+                playerBottomSheetState = playerBottomSheetState,
+                onShowDetailsDialog = onShowDetailsDialog,
+                onDismiss = menuState::dismiss,
+            )
+        }
     }
 
     val thumb = 56.dp
@@ -246,14 +679,14 @@ internal fun AppleMusicPlayerPortrait(
             maxOf(fullArt, maxHeight - controlsHeight + 56.dp).coerceAtMost(maxHeight)
         }
 
-        // Collapsing full-bleed artwork -> 56dp mini header thumbnail
+        // Full-bleed artwork smoothly collapsing into 56dp mini header thumbnail
         Box(
             modifier = Modifier
                 .layout { measurable, _ ->
                     val t = p()
                     val w = lerp(fullArt, thumb, t).roundToPx()
                     val h = lerp(artHeight, thumb, t).roundToPx()
-                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                    val placeable = measurable.measure(Constraints.fixed(w, h))
                     layout(w, h) {
                         placeable.place(
                             lerp(0.dp, thumbStart, t).roundToPx(),
@@ -288,7 +721,7 @@ internal fun AppleMusicPlayerPortrait(
             )
         }
 
-        // Mini header beside collapsed thumbnail
+        // Mini header beside collapsed 56dp thumbnail
         if (collapse > 0f) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -333,61 +766,112 @@ internal fun AppleMusicPlayerPortrait(
                     )
                 }
                 AppleMusicPlainIcon(
-                    iconRes = if (currentSongLiked) R.drawable.star_filled else R.drawable.star,
+                    iconRes = if (currentSongLiked) R.drawable.star_filled else R.drawable.am_star,
                     tint = if (currentSongLiked) Color(0xFFFFC83D) else foreground.copy(alpha = 0.55f),
                     iconSize = 22.dp,
                     onClick = onToggleLike,
                 )
                 AppleMusicPlainIcon(
-                    iconRes = R.drawable.more_horiz,
+                    iconRes = R.drawable.am_more_horiz,
                     tint = foreground.copy(alpha = 0.8f),
                     iconSize = 24.dp,
-                    onClick = {
-                        menuState.show {
-                            PlayerMenu(
-                                mediaMetadata = mediaMetadata,
-                                navController = navController,
-                                playerBottomSheetState = playerBottomSheetState,
-                                onShowDetailsDialog = onShowDetailsDialog,
-                                onDismiss = menuState::dismiss,
-                            )
-                        }
-                    },
+                    onClick = { if (lyricsOpen) showLyricsMenu() else showTrackMenu() },
                 )
             }
         }
 
-        // Inline lyrics pane under mini header
-        if (collapse > 0.01f && !queueOpen) {
-            val lyricsAlpha = ((collapse - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            val bottomClearance = if (controlsHoldSpace) controlsReserve else 0.dp
+        // Inline Lyrics pane (uses user's selected LyricsV2 / Lyrics animation, always crisp white)
+        val lyricsAlphaState = animateFloatAsState(
+            targetValue = if (lyricsOpen) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = if (lyricsOpen) 340 else 240,
+                easing = FastOutSlowInEasing,
+            ),
+            label = "appleMusicInlineLyricsAlpha",
+        )
+        val isLyricsVisible by remember { derivedStateOf { lyricsAlphaState.value > 0.001f } }
+
+        if (lyricsOpen || isLyricsVisible) {
+            val lyricsReserve = if (controlsHoldSpace) controlsReserve else 0.dp
+            val fadeLayerPaint = remember { Paint() }
+            val latestSliderPos = rememberUpdatedState(sliderPosition)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = miniHeaderHeight, bottom = bottomClearance)
                     .graphicsLayer {
-                        alpha = lyricsAlpha
-                        translationY = (1f - collapse) * 32.dp.toPx()
+                        val a = lyricsAlphaState.value.coerceIn(0f, 1f)
+                        alpha = a
+                        translationY = (1f - a) * 10.dp.toPx()
                     }
+                    .padding(top = miniHeaderHeight)
                     .drawWithContent {
-                        drawContent()
-                        val fadePx = with(density) { 48.dp.toPx() }
-                        val coverFrac = lyricsCover.value.coerceIn(0f, 1f)
-                        if (coverFrac > 0.01f && fadePx > 0f) {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Black,
-                                    (size.height - fadePx).coerceAtLeast(0f) to Color.Black,
-                                    size.height to Color.Black.copy(alpha = 1f - coverFrac),
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
+                        if (lyricsAlphaState.value <= 0.001f) return@drawWithContent
+                        val h = size.height.coerceAtLeast(1f)
+                        val coverPx = (controlsReserve * lyricsCover.value).toPx()
+                        val edgeY = (h - coverPx).coerceIn(0f, h)
+                        val stripTop = (edgeY - LyricsBottomFade.toPx()).coerceAtLeast(0f)
+                        clipRect(bottom = stripTop) {
+                            this@drawWithContent.drawContent()
                         }
-                    },
+                        if (edgeY > stripTop) {
+                            clipRect(top = stripTop) {
+                                drawIntoCanvas { canvas ->
+                                    canvas.saveLayer(Rect(0f, stripTop, size.width, h), fadeLayerPaint)
+                                    clipRect(bottom = edgeY) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0f to Color.Black,
+                                            1f to Color.Transparent,
+                                            startY = stripTop,
+                                            endY = edgeY,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                    canvas.restore()
+                                }
+                            }
+                        }
+                    }
+                    .padding(bottom = lyricsReserve)
+                    .padding(horizontal = AppleMusicGutter - 16.dp),
             ) {
-                Lyrics(
-                    sliderPositionProvider = { sliderPosition },
-                    modifier = Modifier.fillMaxSize(),
+                if (useLyricsV2) {
+                    LyricsV2(
+                        sliderPositionProvider = { latestSliderPos.value },
+                        textColorOverride = Color.White,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Lyrics(
+                        sliderPositionProvider = { latestSliderPos.value },
+                        textColorOverride = Color.White,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+
+        // Inline Queue pane (exact LunarTune "Playing Next" between mini header and controls)
+        AnimatedVisibility(
+            visible = queueOpen,
+            enter = fadeIn(tween(400, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(300, easing = FastOutSlowInEasing)),
+        ) {
+            var queueReady by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(140L)
+                queueReady = true
+            }
+            if (queueReady) {
+                AppleMusicQueuePane(
+                    navController = navController,
+                    playerBottomSheetState = playerBottomSheetState,
+                    onShowDetailsDialog = onShowDetailsDialog,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = miniHeaderHeight, bottom = controlsReserve),
                 )
             }
         }
@@ -421,18 +905,17 @@ internal fun AppleMusicPlayerPortrait(
                     foreground = foreground,
                     interactive = collapse < 0.5f,
                     onToggleLike = onToggleLike,
-                    onTitleClick = onShowLyricsScreen,
-                    onMenuClick = {
-                        menuState.show {
-                            PlayerMenu(
-                                mediaMetadata = mediaMetadata,
-                                navController = navController,
-                                playerBottomSheetState = playerBottomSheetState,
-                                onShowDetailsDialog = onShowDetailsDialog,
-                                onDismiss = menuState::dismiss,
-                            )
-                        }
+                    onTitleClick = {
+                        mediaMetadata.album?.id?.let { albumId ->
+                            navController.navigate("album/$albumId")
+                            playerBottomSheetState.collapseSoft()
+                        } ?: onShowLyricsScreen()
                     },
+                    onArtistClick = { artistId ->
+                        navController.navigate("artist/$artistId")
+                        playerBottomSheetState.collapseSoft()
+                    },
+                    onMenuClick = showTrackMenu,
                 )
             }
             Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
@@ -461,6 +944,7 @@ internal fun AppleMusicPlayerPortrait(
                 volume = volume,
                 foreground = foreground,
                 onVolumeChange = { newVol ->
+                    isDraggingVolume = true
                     val clamped = newVol.coerceIn(0f, 1f)
                     volume = clamped
                     audioManager?.let { am ->
@@ -472,6 +956,7 @@ internal fun AppleMusicPlayerPortrait(
                         )
                     }
                 },
+                onVolumeChangeFinished = { isDraggingVolume = false },
             )
             Spacer(Modifier.height(2.dp))
         }
@@ -487,6 +972,7 @@ private fun AppleMusicMetadataRow(
     interactive: Boolean,
     onToggleLike: () -> Unit,
     onTitleClick: () -> Unit,
+    onArtistClick: (artistId: String) -> Unit,
     onMenuClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -514,11 +1000,17 @@ private fun AppleMusicMetadataRow(
                 fontSize = 18.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(),
+                modifier = Modifier
+                    .basicMarquee()
+                    .clickable(
+                        enabled = interactive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { artists.firstOrNull()?.id?.let(onArtistClick) },
             )
         }
         AppleMusicPlainIcon(
-            iconRes = if (liked) R.drawable.star_filled else R.drawable.star,
+            iconRes = if (liked) R.drawable.star_filled else R.drawable.am_star,
             tint = if (liked) Color(0xFFFFC83D) else foreground.copy(alpha = 0.55f),
             iconSize = 22.dp,
             enabled = interactive,
@@ -528,7 +1020,7 @@ private fun AppleMusicMetadataRow(
             },
         )
         AppleMusicPlainIcon(
-            iconRes = R.drawable.more_horiz,
+            iconRes = R.drawable.am_more_horiz,
             tint = foreground.copy(alpha = 0.8f),
             iconSize = 24.dp,
             enabled = interactive,
@@ -578,22 +1070,18 @@ private fun AppleMusicProgress(
     val safeValue = current.toFloat().coerceIn(0f, safeDuration.coerceAtLeast(0f))
     val dimmed = foreground.copy(alpha = 0.55f)
     Column(modifier = Modifier.fillMaxWidth()) {
-        Slider(
+        AppleMusicFlatSlider(
             value = safeValue,
-            valueRange = 0f..safeDuration.coerceAtLeast(0f),
-            enabled = safeDuration > 0f,
+            valueRange = 0f..safeDuration.coerceAtLeast(1f),
+            activeColor = foreground.copy(alpha = 0.85f),
+            inactiveColor = foreground.copy(alpha = 0.22f),
+            trackHeight = if (sliderPosition != null) 10.dp else 6.dp,
             onValueChange = { onSliderValueChange(it.toLong()) },
             onValueChangeFinished = onSliderValueChangeFinished,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.Transparent,
-                activeTrackColor = foreground.copy(alpha = 0.85f),
-                inactiveTrackColor = foreground.copy(alpha = 0.22f),
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(if (sliderPosition != null) 22.dp else 16.dp),
+            enabled = safeDuration > 0f,
+            modifier = Modifier.fillMaxWidth(),
         )
-        Box(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
             Text(
                 text = makeTimeString(current),
                 fontSize = 12.sp,
@@ -602,13 +1090,24 @@ private fun AppleMusicProgress(
                 modifier = Modifier.align(Alignment.CenterStart),
             )
             if (currentFormat != null) {
-                Text(
-                    text = currentFormat.mimeType.substringAfter("/").uppercase(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = dimmed,
-                    modifier = Modifier.align(Alignment.Center),
-                )
+                val label = remember(
+                    currentFormat.mimeType,
+                    currentFormat.codecs,
+                    currentFormat.bitrate,
+                    currentFormat.sampleRate,
+                ) {
+                    formatAppleMusicCodecLine(currentFormat)
+                }
+                if (label.isNotBlank()) {
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = dimmed,
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
             }
             Text(
                 text = if (safeDuration > 0f) "-" + makeTimeString((duration - current).coerceAtLeast(0L)) else "",
@@ -639,7 +1138,7 @@ private fun AppleMusicTransport(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppleMusicPlainIcon(
-            iconRes = R.drawable.skip_previous,
+            iconRes = R.drawable.am_skip_previous,
             tint = foreground,
             iconSize = 40.dp,
             boxSize = 72.dp,
@@ -654,7 +1153,7 @@ private fun AppleMusicTransport(
                 CircularProgressIndicator(color = foreground, strokeWidth = 3.dp, modifier = Modifier.size(40.dp))
             } else {
                 AppleMusicPlainIcon(
-                    iconRes = if (isPlaying) R.drawable.pause else R.drawable.play,
+                    iconRes = if (isPlaying) R.drawable.am_pause else R.drawable.am_play,
                     tint = foreground,
                     iconSize = 54.dp,
                     boxSize = 80.dp,
@@ -666,7 +1165,7 @@ private fun AppleMusicTransport(
             }
         }
         AppleMusicPlainIcon(
-            iconRes = R.drawable.skip_next,
+            iconRes = R.drawable.am_skip_next,
             tint = foreground,
             iconSize = 40.dp,
             boxSize = 72.dp,
@@ -684,24 +1183,463 @@ private fun AppleMusicVolume(
     volume: Float,
     foreground: Color,
     onVolumeChange: (Float) -> Unit,
+    onVolumeChangeFinished: () -> Unit,
 ) {
     val dimmed = foreground.copy(alpha = 0.55f)
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.volume_off), null, tint = dimmed, modifier = Modifier.size(16.dp))
-        Slider(
+        Icon(painterResource(R.drawable.am_volume_off), null, tint = dimmed, modifier = Modifier.size(16.dp))
+        AppleMusicFlatSlider(
             value = volume.coerceIn(0f, 1f),
             valueRange = 0f..1f,
+            activeColor = foreground.copy(alpha = 0.85f),
+            inactiveColor = foreground.copy(alpha = 0.22f),
+            trackHeight = 6.dp,
             onValueChange = onVolumeChange,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.Transparent,
-                activeTrackColor = foreground.copy(alpha = 0.85f),
-                inactiveTrackColor = foreground.copy(alpha = 0.22f),
-            ),
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp).height(16.dp),
+            onValueChangeFinished = onVolumeChangeFinished,
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
         )
-        Icon(painterResource(R.drawable.volume_up), null, tint = dimmed, modifier = Modifier.size(18.dp))
+        Icon(painterResource(R.drawable.am_volume_up), null, tint = dimmed, modifier = Modifier.size(18.dp))
     }
 }
+
+// =========================================================================
+// Inline Apple Music Queue Pane ("Playing Next" — exact LunarTune port)
+// =========================================================================
+
+private val Timeline.Window.amQueueKey: Long
+    get() = (uid.hashCode().toLong() shl Int.SIZE_BITS) xor
+        (mediaItem.mediaId.hashCode().toLong() and UInt.MAX_VALUE.toLong())
+
+@Composable
+private fun AppleMusicQueuePane(
+    navController: NavController,
+    playerBottomSheetState: BottomSheetState,
+    onShowDetailsDialog: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val player = playerConnection.player
+    val menuState = LocalMenuState.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var undoJob by remember { mutableStateOf<Job?>(null) }
+
+    val queueWindows by playerConnection.queueWindows.collectAsState()
+    val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
+    val queueTitle by playerConnection.queueTitle.collectAsState()
+    val shuffleOn by playerConnection.shuffleModeEnabled.collectAsState()
+    val repeatMode by playerConnection.repeatMode.collectAsState()
+    val isPlayingNow by playerConnection.isPlaying.collectAsState()
+    var autoplay by rememberPreference(AutoLoadMoreKey, defaultValue = true)
+    var locked by rememberPreference(QueueEditLockKey, defaultValue = true)
+
+    val upcoming = remember { mutableStateListOf<Timeline.Window>() }
+    var dragMovedKey by remember { mutableStateOf<Long?>(null) }
+    val listState = rememberLazyListState()
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        // Item 0 is the "Now Playing" header item
+        val f = from.index - 1
+        val t = to.index - 1
+        if (f in upcoming.indices && t in upcoming.indices) {
+            if (dragMovedKey == null) dragMovedKey = upcoming[f].amQueueKey
+            upcoming.add(t, upcoming.removeAt(f))
+        }
+    }
+
+    LaunchedEffect(queueWindows, currentWindowIndex, reorderState.isAnyItemDragging) {
+        if (reorderState.isAnyItemDragging) return@LaunchedEffect
+        val key = dragMovedKey
+        if (key != null) {
+            dragMovedKey = null
+            val from = queueWindows.indexOfFirst { it.amQueueKey == key }
+            val newLocal = upcoming.indexOfFirst { it.amQueueKey == key }
+            val to = currentWindowIndex + 1 + newLocal
+            if (from >= 0 && newLocal >= 0 && from != to && to in queueWindows.indices) {
+                runCatching { player.moveMediaItem(from, to) }
+                return@LaunchedEffect
+            }
+        }
+        upcoming.clear()
+        upcoming.addAll(queueWindows.drop((currentWindowIndex + 1).coerceAtLeast(0)))
+    }
+
+    fun removeWithUndo(window: Timeline.Window) {
+        val removeIdx = window.firstPeriodIndex
+        runCatching { player.removeMediaItem(removeIdx) }
+        undoJob?.cancel()
+        undoJob = scope.launch {
+            val title = window.mediaItem.metadata?.title ?: "Track"
+            val result = snackbarHostState.showSnackbar(
+                message = "Removed "$title" from queue",
+                actionLabel = "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                runCatching {
+                    player.addMediaItem(window.mediaItem)
+                    player.moveMediaItem(player.mediaItemCount - 1, removeIdx.coerceAtMost(player.mediaItemCount - 1))
+                }
+            }
+        }
+    }
+
+    Box(modifier = modifier) {
+        Column(Modifier.fillMaxSize()) {
+            // Header: "Playing Next" + "From <title>" + Lock button
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppleMusicGutter)
+                    .padding(top = 8.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "Playing Next",
+                        color = Color.White,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (!queueTitle.isNullOrBlank()) {
+                        Text(
+                            text = "From $queueTitle",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = if (locked) 0.12f else 0.9f))
+                        .clickable { locked = !locked },
+                ) {
+                    Crossfade(locked, label = "amQueueLock") { isLocked ->
+                        Icon(
+                            painter = painterResource(if (isLocked) R.drawable.am_lock else R.drawable.am_lock_open),
+                            contentDescription = null,
+                            tint = if (isLocked) Color.White.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.75f),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // 3 Apple Music control pills: Shuffle, Repeat, Autoplay
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppleMusicGutter),
+            ) {
+                @Composable
+                fun Pill(icon: Int, active: Boolean, onClick: () -> Unit) {
+                    val bg by animateColorAsState(
+                        if (active) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.12f),
+                        label = "amQueuePill",
+                    )
+                    val fg by animateColorAsState(
+                        if (active) Color.Black.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.85f),
+                        label = "amQueuePillFg",
+                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bg)
+                            .clickable(onClick = onClick),
+                    ) {
+                        Icon(painterResource(icon), null, tint = fg, modifier = Modifier.size(20.dp))
+                    }
+                }
+
+                Pill(R.drawable.am_shuffle, shuffleOn) {
+                    player.shuffleModeEnabled = !shuffleOn
+                }
+                Pill(
+                    icon = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.am_repeat_one else R.drawable.am_repeat,
+                    active = repeatMode != Player.REPEAT_MODE_OFF,
+                ) {
+                    player.repeatMode = when (repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                }
+                Pill(R.drawable.am_all_inclusive, autoplay) {
+                    autoplay = !autoplay
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.04f to Color.Black,
+                                0.94f to Color.Black,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+            ) {
+                // Now Playing card
+                item(key = "am_now_playing") {
+                    val nowMeta = queueWindows.getOrNull(currentWindowIndex)?.mediaItem?.metadata
+                    if (nowMeta != null) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Now Playing",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = AppleMusicGutter, vertical = 4.dp),
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AppleMusicGutter - 8.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.1f))
+                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                            ) {
+                                AsyncImage(
+                                    model = nowMeta.thumbnailUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(6.dp)),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = nowMeta.title,
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = nowMeta.artists.joinToString { it.name },
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    painter = painterResource(if (isPlayingNow) R.drawable.am_volume_up else R.drawable.am_pause),
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            if (upcoming.isNotEmpty()) {
+                                Text(
+                                    text = "Up Next",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(
+                                        start = AppleMusicGutter,
+                                        end = AppleMusicGutter,
+                                        top = 14.dp,
+                                        bottom = 2.dp,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Upcoming items
+                items(upcoming.size, key = { upcoming[it].amQueueKey }) { idx ->
+                    val window = upcoming[idx]
+                    val itemKey = window.amQueueKey
+                    ReorderableItem(reorderState, key = itemKey) { dragging ->
+                        val currentWindow by rememberUpdatedState(window)
+                        val meta = window.mediaItem.metadata
+                        val lift by animateFloatAsState(if (dragging) 1f else 0f, label = "amQueueLift")
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            positionalThreshold = { it * 0.45f },
+                        )
+                        LaunchedEffect(dismissState.currentValue) {
+                            if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
+                                removeWithUndo(currentWindow)
+                            }
+                        }
+
+                        val rowContent: @Composable () -> Unit = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        scaleX = 1f + 0.03f * lift
+                                        scaleY = 1f + 0.03f * lift
+                                    }
+                                    .background(
+                                        Color.White.copy(alpha = 0.1f * lift),
+                                        RoundedCornerShape(10.dp),
+                                    )
+                                    .combinedClickable(
+                                        onClick = {
+                                            val targetIndex = window.firstPeriodIndex
+                                            player.seekToDefaultPosition(targetIndex)
+                                            player.playWhenReady = true
+                                        },
+                                        onLongClick = {
+                                            if (meta != null) {
+                                                menuState.show {
+                                                    PlayerMenu(
+                                                        mediaMetadata = meta,
+                                                        navController = navController,
+                                                        playerBottomSheetState = playerBottomSheetState,
+                                                        isQueueTrigger = true,
+                                                        onShowDetailsDialog = onShowDetailsDialog,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                    )
+                                    .padding(horizontal = AppleMusicGutter, vertical = 7.dp),
+                            ) {
+                                AsyncImage(
+                                    model = meta?.thumbnailUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.White.copy(alpha = 0.08f)),
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = meta?.title ?: window.mediaItem.mediaMetadata.title?.toString().orEmpty(),
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val artistText = meta?.artists?.joinToString { it.name }.orEmpty()
+                                    val subtitle = if (meta != null && meta.duration > 0) {
+                                        "$artistText • ${makeTimeString(meta.duration * 1000L)}"
+                                    } else {
+                                        artistText
+                                    }
+                                    Text(
+                                        text = subtitle,
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                if (meta == null) return@clickable
+                                                menuState.show {
+                                                    PlayerMenu(
+                                                        mediaMetadata = meta,
+                                                        navController = navController,
+                                                        playerBottomSheetState = playerBottomSheetState,
+                                                        isQueueTrigger = true,
+                                                        onShowDetailsDialog = onShowDetailsDialog,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.am_more_horiz),
+                                            contentDescription = null,
+                                            tint = Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    if (!locked) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .draggableHandle(),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.am_drag_handle),
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.5f),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!locked) {
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                enableDismissFromStartToEnd = false,
+                                enableDismissFromEndToStart = true,
+                                backgroundContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color(0xFFE53935).copy(alpha = 0.85f)),
+                                    )
+                                },
+                                content = { rowContent() },
+                            )
+                        } else {
+                            rowContent()
+                        }
+                    }
+                }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+// =========================================================================
+// Exact LunarTune Apple Music Bottom Bar (Lyrics | Live Device | Queue)
+// =========================================================================
 
 @Composable
 internal fun AppleMusicBottomBar(
@@ -712,13 +1650,31 @@ internal fun AppleMusicBottomBar(
     onExpandQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val device = rememberAmActiveOutputDevice()
     val tint = textBackgroundColor.copy(alpha = 0.7f)
+    val isBluetooth = device.type == AmOutputDeviceType.Bluetooth
+    val deviceIconRes = if (isBluetooth) {
+        when (device.bluetoothCategory) {
+            AmBluetoothCategory.Car -> R.drawable.am_car
+            AmBluetoothCategory.Headphones -> R.drawable.am_airpods_max
+            AmBluetoothCategory.Earbuds -> R.drawable.am_airpods
+        }
+    } else {
+        R.drawable.am_airplay_audio
+    }
+
     Row(
         horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.Top,
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp)
+            .padding(
+                start = 20.dp,
+                end = 20.dp,
+                top = 4.dp,
+                bottom = if (isBluetooth) 6.dp else 16.dp,
+            )
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
             .padding(
                 bottom = (WindowInsets.systemBars.asPaddingValues().calculateBottomPadding() - 4.dp)
@@ -726,7 +1682,7 @@ internal fun AppleMusicBottomBar(
             ),
     ) {
         @Composable
-        fun plain(onClick: () -> Unit, active: Boolean = false, content: @Composable () -> Unit) {
+        fun Plain(onClick: () -> Unit, active: Boolean = false, content: @Composable () -> Unit) {
             val bg by animateColorAsState(
                 if (active) Color.White.copy(alpha = 0.2f) else Color.Transparent,
                 label = "amButtonBg",
@@ -740,28 +1696,65 @@ internal fun AppleMusicBottomBar(
                     .clickable(onClick = onClick),
             ) { content() }
         }
-        plain(onToggleLyrics, active = lyricsOpen) {
+
+        Plain(onToggleLyrics, active = lyricsOpen) {
             Crossfade(lyricsOpen, label = "amLyricsIcon") { open ->
                 Icon(
-                    painterResource(if (open) R.drawable.am_quote_bubble_fill else R.drawable.am_quote_bubble),
-                    null,
+                    painter = painterResource(if (open) R.drawable.am_quote_bubble_fill else R.drawable.am_quote_bubble),
+                    contentDescription = null,
                     tint = if (open) Color.White else tint,
                     modifier = Modifier.size(25.dp),
                 )
             }
         }
-        plain(onClick = {}) {
-            Icon(
-                painterResource(R.drawable.am_airplay_audio),
-                null,
-                tint = tint,
-                modifier = Modifier.size(25.dp),
-            )
+
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier.width(112.dp),
+        ) {
+            if (isBluetooth) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { openSystemOutputSwitcher(context) }
+                        .padding(top = 9.5.dp, bottom = 2.dp, start = 4.dp, end = 4.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(deviceIconRes),
+                        contentDescription = device.name,
+                        tint = tint,
+                        modifier = Modifier.size(25.dp),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = device.name,
+                        color = tint,
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            } else {
+                Plain(onClick = { openSystemOutputSwitcher(context) }) {
+                    Icon(
+                        painter = painterResource(R.drawable.am_airplay_audio),
+                        contentDescription = device.name,
+                        tint = tint,
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
+            }
         }
-        plain(onExpandQueue, active = queueOpen) {
+
+        Plain(onExpandQueue, active = queueOpen) {
             Icon(
-                painterResource(R.drawable.am_list_bullet),
-                null,
+                painter = painterResource(R.drawable.am_list_bullet),
+                contentDescription = null,
                 tint = if (queueOpen) Color.White else tint,
                 modifier = Modifier.size(25.dp),
             )

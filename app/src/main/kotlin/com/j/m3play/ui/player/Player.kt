@@ -1317,7 +1317,7 @@ fun BottomSheetPlayer(
             Configuration.ORIENTATION_LANDSCAPE -> {
                 if (isAppleMusicStyle) {
                     var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
-                    val amQueueOpen = !queueSheetState.isCollapsed && !queueSheetState.isDismissed
+                    var amQueueOpen by remember { mutableStateOf(false) }
                     val amForeground = Color.White
                     Box(
                         modifier = Modifier
@@ -1346,14 +1346,17 @@ fun BottomSheetPlayer(
                                     mediaMetadata = meta,
                                     currentLyrics = currentLyrics,
                                     lyricsOpen = amLyricsOpen,
-                                    onToggleLyrics = { amLyricsOpen = !amLyricsOpen },
+                                    onToggleLyrics = {
+                                        amQueueOpen = false
+                                        amLyricsOpen = !amLyricsOpen
+                                    },
                                     onCloseLyrics = { amLyricsOpen = false },
                                     queueOpen = amQueueOpen,
                                     onToggleQueue = {
                                         amLyricsOpen = false
-                                        if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                        amQueueOpen = !amQueueOpen
                                     },
-                                    onCloseQueue = { queueSheetState.collapseSoft() },
+                                    onCloseQueue = { amQueueOpen = false },
                                     playbackState = playbackState,
                                     isPlaying = isPlaying,
                                     isLoading = playbackState == STATE_BUFFERING,
@@ -1392,12 +1395,12 @@ fun BottomSheetPlayer(
                                 lyricsOpen = amLyricsOpen,
                                 queueOpen = amQueueOpen,
                                 onToggleLyrics = {
-                                    if (amQueueOpen) queueSheetState.collapseSoft()
+                                    amQueueOpen = false
                                     amLyricsOpen = !amLyricsOpen
                                 },
                                 onExpandQueue = {
                                     amLyricsOpen = false
-                                    if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                    amQueueOpen = !amQueueOpen
                                 },
                             )
                         }
@@ -1592,7 +1595,7 @@ fun BottomSheetPlayer(
             else -> {
                 if (isAppleMusicStyle) {
                     var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
-                    val amQueueOpen = !queueSheetState.isCollapsed && !queueSheetState.isDismissed
+                    var amQueueOpen by remember { mutableStateOf(false) }
                     val amForeground = Color.White
                     Box(
                         modifier = Modifier
@@ -1621,14 +1624,17 @@ fun BottomSheetPlayer(
                                     mediaMetadata = meta,
                                     currentLyrics = currentLyrics,
                                     lyricsOpen = amLyricsOpen,
-                                    onToggleLyrics = { amLyricsOpen = !amLyricsOpen },
+                                    onToggleLyrics = {
+                                        amQueueOpen = false
+                                        amLyricsOpen = !amLyricsOpen
+                                    },
                                     onCloseLyrics = { amLyricsOpen = false },
                                     queueOpen = amQueueOpen,
                                     onToggleQueue = {
                                         amLyricsOpen = false
-                                        if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                        amQueueOpen = !amQueueOpen
                                     },
-                                    onCloseQueue = { queueSheetState.collapseSoft() },
+                                    onCloseQueue = { amQueueOpen = false },
                                     playbackState = playbackState,
                                     isPlaying = isPlaying,
                                     isLoading = playbackState == STATE_BUFFERING,
@@ -1667,12 +1673,12 @@ fun BottomSheetPlayer(
                                 lyricsOpen = amLyricsOpen,
                                 queueOpen = amQueueOpen,
                                 onToggleLyrics = {
-                                    if (amQueueOpen) queueSheetState.collapseSoft()
+                                    amQueueOpen = false
                                     amLyricsOpen = !amLyricsOpen
                                 },
                                 onExpandQueue = {
                                     amLyricsOpen = false
-                                    if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                    amQueueOpen = !amQueueOpen
                                 },
                             )
                         }
@@ -2097,7 +2103,7 @@ fun BottomSheetPlayer(
         }
 
         AnimatedVisibility(
-            visible = !isFullScreen,
+            visible = !isFullScreen && !isAppleMusicStyle,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
             exit = shrinkVertically(shrinkTowards = Alignment.Top) + slideOutVertically(targetOffsetY = { it }) + fadeOut()
         ) {
