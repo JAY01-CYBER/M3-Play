@@ -94,6 +94,7 @@ import com.j.m3play.db.entities.FormatEntity
 import com.j.m3play.db.entities.LyricsEntity
 import com.j.m3play.models.MediaMetadata
 import com.j.m3play.ui.component.Lyrics
+import com.j.m3play.ui.component.BottomSheetState
 import com.j.m3play.ui.component.MenuState
 import com.j.m3play.ui.menu.PlayerMenu
 import com.j.m3play.utils.makeTimeString
@@ -129,6 +130,8 @@ internal fun AppleMusicPlayerPortrait(
     foreground: Color,
     menuState: MenuState,
     navController: androidx.navigation.NavController,
+    playerBottomSheetState: BottomSheetState,
+    onShowDetailsDialog: () -> Unit,
     onToggleLike: () -> Unit,
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
@@ -344,7 +347,8 @@ internal fun AppleMusicPlayerPortrait(
                             PlayerMenu(
                                 mediaMetadata = mediaMetadata,
                                 navController = navController,
-                                bottomSheetState = playerSheetStateDummy(),
+                                playerBottomSheetState = playerBottomSheetState,
+                                onShowDetailsDialog = onShowDetailsDialog,
                                 onDismiss = menuState::dismiss,
                             )
                         }
@@ -423,7 +427,8 @@ internal fun AppleMusicPlayerPortrait(
                             PlayerMenu(
                                 mediaMetadata = mediaMetadata,
                                 navController = navController,
-                                bottomSheetState = playerSheetStateDummy(),
+                                playerBottomSheetState = playerBottomSheetState,
+                                onShowDetailsDialog = onShowDetailsDialog,
                                 onDismiss = menuState::dismiss,
                             )
                         }
@@ -472,13 +477,6 @@ internal fun AppleMusicPlayerPortrait(
         }
     }
 }
-
-@Composable
-private fun playerSheetStateDummy() = com.j.m3play.ui.component.rememberBottomSheetState(
-    dismissedBound = 0.dp,
-    collapsedBound = 0.dp,
-    expandedBound = 0.dp,
-)
 
 @Composable
 private fun AppleMusicMetadataRow(

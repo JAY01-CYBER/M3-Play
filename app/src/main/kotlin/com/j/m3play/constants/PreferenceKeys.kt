@@ -59,7 +59,6 @@ val NavigationBarStyleKey = stringPreferencesKey("navigationBarStyle")
 
 enum class NavigationBarStyle {
     CLASSIC,
-    APPLE_MUSIC,
     LIQUID_GLASS,
 }
 val GridItemsSizeKey = stringPreferencesKey("gridItemSize")
@@ -483,6 +482,7 @@ enum class PlayerDesignStyle {
     MODERN,
     VINTAGE,
     CLASSIC,
+    APPLE_MUSIC,
     V1,
     V2,
     V3,

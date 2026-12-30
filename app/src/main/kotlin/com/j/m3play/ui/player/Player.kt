@@ -428,14 +428,16 @@ fun BottomSheetPlayer(
     val isExplicitFullscreen =
         playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
-            playerDesignStyle != PlayerDesignStyle.V7
+            playerDesignStyle != PlayerDesignStyle.V7 &&
+            !isAppleMusicStyle
     val isCompactCanvasActive =
         playerThumbnailStyle == PlayerThumbnailStyle.COMPACT &&
             canvasSettingEnabled &&
             compactCanvasArtwork != null &&
             isCompactCanvasVideoReady &&
             playerDesignStyle != PlayerDesignStyle.V5 &&
-            playerDesignStyle != PlayerDesignStyle.V7
+            playerDesignStyle != PlayerDesignStyle.V7 &&
+            !isAppleMusicStyle
     val isFullscreenThumbnail = isExplicitFullscreen || isCompactCanvasActive
     var fullscreenControlsBounds by remember { mutableStateOf<Rect?>(null) }
 
@@ -1023,90 +1025,7 @@ fun BottomSheetPlayer(
     }
 
     val dynamicQueuePeekHeight =
-        if (isAppleMusicStyle) {
-                        var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
-                        var amQueueOpen by remember { mutableStateOf(false) }
-                        val amForeground = if (TextBackgroundColor == Color.White) Color.White else MaterialTheme.colorScheme.onSurface
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color.Black)
-                                .nestedScroll(state.preUpPostDownNestedScrollConnection),
-                        ) {
-                            LiquidBackground(
-                                artworkUrl = enrichedMetadata?.thumbnailUrl,
-                                isPlaying = isPlaying,
-                                visible = !state.isCollapsed,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.35f)),
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { alpha = expandProgressSafeAlpha },
-                            ) {
-                                enrichedMetadata?.let { meta ->
-                                    AppleMusicPlayerPortrait(
-                                        mediaMetadata = meta,
-                                        currentLyrics = currentLyrics,
-                                        lyricsOpen = amLyricsOpen,
-                                        onToggleLyrics = {
-                                            amQueueOpen = false
-                                            amLyricsOpen = !amLyricsOpen
-                                        },
-                                        onCloseLyrics = { amLyricsOpen = false },
-                                        queueOpen = amQueueOpen,
-                                        onToggleQueue = {
-                                            amLyricsOpen = false
-                                            amQueueOpen = !amQueueOpen
-                                        },
-                                        onCloseQueue = { amQueueOpen = false },
-                                        playbackState = playbackState,
-                                        isPlaying = isPlaying,
-                                        isLoading = playbackState == STATE_BUFFERING,
-                                        canSkipPrevious = canSkipPrevious,
-                                        canSkipNext = canSkipNext,
-                                        currentSongLiked = currentSong?.song?.liked == true,
-                                        sliderPosition = sliderPosition,
-                                        position = position,
-                                        duration = duration,
-                                        currentFormat = currentFormat,
-                                        foreground = amForeground,
-                                        menuState = menuState,
-                                        navController = navController,
-                                        onToggleLike = { playerConnection.toggleLike() },
-                                        onPreviousClick = { playerConnection.player.seekToPrevious() },
-                                        onNextClick = { playerConnection.player.seekToNext() },
-                                        onPlayPauseClick = {
-                                            if (isPlaying) playerConnection.player.pause() else playerConnection.player.play()
-                                        },
-                                        onSliderValueChange = onSliderValueChange,
-                                        onSliderValueChangeFinished = onSliderValueChangeFinished,
-                                        onShowLyricsScreen = { showLyricsScreen = true },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                AppleMusicBottomBar(
-                                    textBackgroundColor = amForeground,
-                                    lyricsOpen = amLyricsOpen,
-                                    queueOpen = amQueueOpen,
-                                    onToggleLyrics = {
-                                        amQueueOpen = false
-                                        amLyricsOpen = !amLyricsOpen
-                                    },
-                                    onExpandQueue = {
-                                        amLyricsOpen = false
-                                        amQueueOpen = !amQueueOpen
-                                        if (!amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
-                                    },
-                                )
-                            }
-                        }
-                    } else if (playerDesignStyle == PlayerDesignStyle.V5) {
+        if (playerDesignStyle == PlayerDesignStyle.V5 || isAppleMusicStyle) {
             0.dp
         } else if (showCodecOnPlayer) {
             88.dp
@@ -1396,7 +1315,94 @@ fun BottomSheetPlayer(
 
         when (LocalConfiguration.current.orientation) {
             Configuration.ORIENTATION_LANDSCAPE -> {
-                if (playerDesignStyle == PlayerDesignStyle.V5) {
+                if (isAppleMusicStyle) {
+                    var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
+                    val amQueueOpen = !queueSheetState.isCollapsed && !queueSheetState.isDismissed
+                    val amForeground = Color.White
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                            .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                    ) {
+                        LiquidBackground(
+                            artworkUrl = enrichedMetadata?.thumbnailUrl,
+                            isPlaying = isPlaying,
+                            visible = !state.isCollapsed,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.35f)),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = expandProgressSafeAlpha },
+                        ) {
+                            enrichedMetadata?.let { meta ->
+                                AppleMusicPlayerPortrait(
+                                    mediaMetadata = meta,
+                                    currentLyrics = currentLyrics,
+                                    lyricsOpen = amLyricsOpen,
+                                    onToggleLyrics = { amLyricsOpen = !amLyricsOpen },
+                                    onCloseLyrics = { amLyricsOpen = false },
+                                    queueOpen = amQueueOpen,
+                                    onToggleQueue = {
+                                        amLyricsOpen = false
+                                        if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                    },
+                                    onCloseQueue = { queueSheetState.collapseSoft() },
+                                    playbackState = playbackState,
+                                    isPlaying = isPlaying,
+                                    isLoading = playbackState == STATE_BUFFERING,
+                                    canSkipPrevious = canSkipPrevious,
+                                    canSkipNext = canSkipNext,
+                                    currentSongLiked = currentSong?.song?.liked == true,
+                                    sliderPosition = sliderPosition,
+                                    position = position,
+                                    duration = duration,
+                                    currentFormat = currentFormat,
+                                    foreground = amForeground,
+                                    menuState = menuState,
+                                    navController = navController,
+                                    playerBottomSheetState = state,
+                                    onShowDetailsDialog = {},
+                                    onToggleLike = { playerConnection.toggleLike() },
+                                    onPreviousClick = { playerConnection.player.seekToPrevious() },
+                                    onNextClick = { playerConnection.player.seekToNext() },
+                                    onPlayPauseClick = {
+                                        if (isPlaying) playerConnection.player.pause() else playerConnection.player.play()
+                                    },
+                                    onSliderValueChange = { sliderPosition = it },
+                                    onSliderValueChangeFinished = {
+                                        sliderPosition?.let { pos ->
+                                            playerConnection.player.seekTo(pos)
+                                            position = pos
+                                        }
+                                        sliderPosition = null
+                                    },
+                                    onShowLyricsScreen = { showLyricsScreen = true },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            AppleMusicBottomBar(
+                                textBackgroundColor = amForeground,
+                                lyricsOpen = amLyricsOpen,
+                                queueOpen = amQueueOpen,
+                                onToggleLyrics = {
+                                    if (amQueueOpen) queueSheetState.collapseSoft()
+                                    amLyricsOpen = !amLyricsOpen
+                                },
+                                onExpandQueue = {
+                                    amLyricsOpen = false
+                                    if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                },
+                            )
+                        }
+                    }
+                } else if (playerDesignStyle == PlayerDesignStyle.V5) {
                     val littleBackground = MaterialTheme.colorScheme.primaryContainer
                     val littleTextColor = MaterialTheme.colorScheme.onPrimaryContainer
                     val displayPositionMs = sliderPosition ?: position
@@ -1584,7 +1590,94 @@ fun BottomSheetPlayer(
             }
 
             else -> {
-                if (playerDesignStyle == PlayerDesignStyle.V5) {
+                if (isAppleMusicStyle) {
+                    var amLyricsOpen by remember(enrichedMetadata?.id) { mutableStateOf(false) }
+                    val amQueueOpen = !queueSheetState.isCollapsed && !queueSheetState.isDismissed
+                    val amForeground = Color.White
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
+                            .nestedScroll(state.preUpPostDownNestedScrollConnection),
+                    ) {
+                        LiquidBackground(
+                            artworkUrl = enrichedMetadata?.thumbnailUrl,
+                            isPlaying = isPlaying,
+                            visible = !state.isCollapsed,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.35f)),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = expandProgressSafeAlpha },
+                        ) {
+                            enrichedMetadata?.let { meta ->
+                                AppleMusicPlayerPortrait(
+                                    mediaMetadata = meta,
+                                    currentLyrics = currentLyrics,
+                                    lyricsOpen = amLyricsOpen,
+                                    onToggleLyrics = { amLyricsOpen = !amLyricsOpen },
+                                    onCloseLyrics = { amLyricsOpen = false },
+                                    queueOpen = amQueueOpen,
+                                    onToggleQueue = {
+                                        amLyricsOpen = false
+                                        if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                    },
+                                    onCloseQueue = { queueSheetState.collapseSoft() },
+                                    playbackState = playbackState,
+                                    isPlaying = isPlaying,
+                                    isLoading = playbackState == STATE_BUFFERING,
+                                    canSkipPrevious = canSkipPrevious,
+                                    canSkipNext = canSkipNext,
+                                    currentSongLiked = currentSong?.song?.liked == true,
+                                    sliderPosition = sliderPosition,
+                                    position = position,
+                                    duration = duration,
+                                    currentFormat = currentFormat,
+                                    foreground = amForeground,
+                                    menuState = menuState,
+                                    navController = navController,
+                                    playerBottomSheetState = state,
+                                    onShowDetailsDialog = {},
+                                    onToggleLike = { playerConnection.toggleLike() },
+                                    onPreviousClick = { playerConnection.player.seekToPrevious() },
+                                    onNextClick = { playerConnection.player.seekToNext() },
+                                    onPlayPauseClick = {
+                                        if (isPlaying) playerConnection.player.pause() else playerConnection.player.play()
+                                    },
+                                    onSliderValueChange = { sliderPosition = it },
+                                    onSliderValueChangeFinished = {
+                                        sliderPosition?.let { pos ->
+                                            playerConnection.player.seekTo(pos)
+                                            position = pos
+                                        }
+                                        sliderPosition = null
+                                    },
+                                    onShowLyricsScreen = { showLyricsScreen = true },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            AppleMusicBottomBar(
+                                textBackgroundColor = amForeground,
+                                lyricsOpen = amLyricsOpen,
+                                queueOpen = amQueueOpen,
+                                onToggleLyrics = {
+                                    if (amQueueOpen) queueSheetState.collapseSoft()
+                                    amLyricsOpen = !amLyricsOpen
+                                },
+                                onExpandQueue = {
+                                    amLyricsOpen = false
+                                    if (amQueueOpen) queueSheetState.collapseSoft() else queueSheetState.expandSoft()
+                                },
+                            )
+                        }
+                    }
+                } else if (playerDesignStyle == PlayerDesignStyle.V5) {
                     val littleBackground = MaterialTheme.colorScheme.primaryContainer
                     val littleTextColor = MaterialTheme.colorScheme.onPrimaryContainer
                     val displayPositionMs = sliderPosition ?: position
