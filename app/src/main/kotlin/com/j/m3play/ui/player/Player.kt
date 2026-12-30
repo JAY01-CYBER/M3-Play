@@ -317,6 +317,7 @@ fun BottomSheetPlayer(
             playerDesignStyle == PlayerDesignStyle.VINTAGE ||
             playerDesignStyle == PlayerDesignStyle.CLASSIC
     val effectiveActionsAtBottom = playerActionsAtBottom && playerDesignStyle != PlayerDesignStyle.CLASSIC
+    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     // In Compact mode, when Canvas / Animated Cover is discovered for the current track,
     // automatically promote to the fullscreen Canvas backdrop and show the mini-thumbnail beside the title.
     var compactCanvasArtwork by remember(mediaMetadata?.id) {
@@ -421,7 +422,6 @@ fun BottomSheetPlayer(
     val castPosition by (castHandler?.castPosition ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }).collectAsState()
     val castDuration by (castHandler?.castDuration ?: remember { kotlinx.coroutines.flow.MutableStateFlow(0L) }).collectAsState()
     val castIsBuffering by (castHandler?.castIsBuffering ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val enrichedMetadata = remember(mediaMetadata, currentSong) {
         val meta = mediaMetadata ?: return@remember null
