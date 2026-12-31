@@ -16,20 +16,20 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="12dp">
+        android:padding="10dp">
 
         <LinearLayout
             android:id="@+id/wm_pl_header"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="48dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:layout_marginBottom="10dp">
+            android:layout_marginBottom="8dp">
 
             <ImageView
                 android:id="@+id/wm_pl_now_art"
-                android:layout_width="46dp"
-                android:layout_height="46dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 android:scaleType="centerCrop"
                 android:src="@drawable/default_album_art"
                 android:contentDescription="@null" />
@@ -38,7 +38,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="8dp"
                 android:layout_marginEnd="6dp"
                 android:orientation="vertical">
 
@@ -66,8 +66,8 @@
 
             <FrameLayout
                 android:id="@+id/wm_pl_play_btn"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:layout_marginEnd="4dp">
 
                 <ImageView
@@ -79,8 +79,8 @@
 
                 <ImageView
                     android:id="@+id/wm_pl_play_icon"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_play"
                     android:contentDescription="@null" />
@@ -88,8 +88,8 @@
 
             <FrameLayout
                 android:id="@+id/wm_pl_next_btn"
-                android:layout_width="34dp"
-                android:layout_height="34dp">
+                android:layout_width="32dp"
+                android:layout_height="32dp">
 
                 <ImageView
                     android:id="@+id/wm_pl_next_icon"
@@ -106,13 +106,13 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:orientation="horizontal"
-            android:layout_marginBottom="8dp">
+            android:layout_marginBottom="6dp">
             <FrameLayout
                 android:id="@+id/wm_pl_card_0"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="8dp">
+                android:layout_marginEnd="6dp">
 
                 <ImageView
                     android:id="@+id/wm_pl_card_bg_0"
@@ -127,12 +127,12 @@
                     android:layout_height="match_parent"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="8dp">
+                    android:padding="7dp">
 
                     <ImageView
                         android:id="@+id/wm_pl_card_art_0"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
                         android:scaleType="centerCrop"
                         android:src="@drawable/default_album_art"
                         android:contentDescription="@null" />
@@ -141,7 +141,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="7dp"
                         android:orientation="vertical">
 
                         <TextView
@@ -187,12 +187,12 @@
                     android:layout_height="match_parent"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="8dp">
+                    android:padding="7dp">
 
                     <ImageView
                         android:id="@+id/wm_pl_card_art_1"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
                         android:scaleType="centerCrop"
                         android:src="@drawable/default_album_art"
                         android:contentDescription="@null" />
@@ -201,7 +201,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="7dp"
                         android:orientation="vertical">
 
                         <TextView
@@ -239,7 +239,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginEnd="8dp">
+                android:layout_marginEnd="6dp">
 
                 <ImageView
                     android:id="@+id/wm_pl_card_bg_2"
@@ -254,12 +254,12 @@
                     android:layout_height="match_parent"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="8dp">
+                    android:padding="7dp">
 
                     <ImageView
                         android:id="@+id/wm_pl_card_art_2"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
                         android:scaleType="centerCrop"
                         android:src="@drawable/default_album_art"
                         android:contentDescription="@null" />
@@ -268,7 +268,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="7dp"
                         android:orientation="vertical">
 
                         <TextView
@@ -314,12 +314,12 @@
                     android:layout_height="match_parent"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="8dp">
+                    android:padding="7dp">
 
                     <ImageView
                         android:id="@+id/wm_pl_card_art_3"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
                         android:scaleType="centerCrop"
                         android:src="@drawable/default_album_art"
                         android:contentDescription="@null" />
@@ -328,7 +328,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:layout_marginStart="8dp"
+                        android:layout_marginStart="7dp"
                         android:orientation="vertical">
 
                         <TextView

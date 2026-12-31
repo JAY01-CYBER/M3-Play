@@ -273,6 +273,60 @@ class MusicService :
 
     @Inject
     lateinit var widgetManager: com.j.m3play.widget.M3PlayWidgetManager
+    private var widgetProgressTickerJob: kotlinx.coroutines.Job? = null
+    private var widgetLikeObserverJob: kotlinx.coroutines.Job? = null
+
+    private fun ensureWidgetLikeObserver() {
+        if (widgetLikeObserverJob?.isActive == true) return
+        widgetLikeObserverJob = scope.launch {
+            currentSong
+                .map { it?.song?.id to (it?.song?.liked == true) }
+                .distinctUntilChanged()
+                .collect { (_, liked) ->
+                    pushWidgetSnapshot(explicitLiked = liked)
+                }
+        }
+    }
+
+    private fun updateWidgetProgressTicker(playing: Boolean) {
+        if (playing) {
+            if (widgetProgressTickerJob?.isActive == true) return
+            widgetProgressTickerJob = scope.launch {
+                while (isActive) {
+                    kotlinx.coroutines.delay(2000L)
+                    val active = player.isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY
+                    if (!active) break
+                    if (widgetManager.hasMusicPlayerWidget()) {
+                        pushWidgetSnapshot(explicitPlaying = true)
+                    }
+                }
+            }
+        } else {
+            widgetProgressTickerJob?.cancel()
+            widgetProgressTickerJob = null
+        }
+    }
+
+    private fun pushWidgetSnapshot(
+        explicitPlaying: Boolean? = null,
+        explicitLiked: Boolean? = null,
+    ) {
+        val meta = currentMediaMetadata.value
+        val playing = explicitPlaying
+            ?: (player.isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY)
+        val liked = explicitLiked ?: (currentSong.value?.song?.liked == true)
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        widgetManager.requestUpdate(
+            title = meta?.title ?: getString(R.string.app_name),
+            artist = meta?.artists?.joinToString(", ") { it.name } ?: "Tap to play",
+            artworkUri = meta?.thumbnailUrl,
+            isPlaying = playing,
+            isLiked = liked,
+            positionMs = pos,
+            durationMs = dur,
+        )
+    }
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -4262,20 +4316,20 @@ class MusicService :
             DiscordPresenceManager.requestImmediateSync(debounceMs = 200L)
         }
 
-        // 🟢 FIX FOR WIDGET LIKE ICON UPDATES REALTIME 🟢
-        if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-            scope.launch {
-                val meta = currentMediaMetadata.value
-                widgetManager.updateWidget(
-                    title = meta?.title ?: getString(R.string.app_name),
-                    artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
-                    artworkUri = meta?.thumbnailUrl,
-                    isPlaying = player.isPlaying,
-                    isLiked = currentSong.value?.song?.liked == true,
-                    positionMs = player.currentPosition.coerceAtLeast(0L),
-                    durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
-                )
-            }
+        // Real-time widget sync for play/pause, buffering/ended, track switch & seek
+        if (events.containsAny(
+                Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_MEDIA_METADATA_CHANGED,
+                Player.EVENT_POSITION_DISCONTINUITY,
+            )
+        ) {
+            ensureWidgetLikeObserver()
+            val actuallyPlaying = player.isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY
+            updateWidgetProgressTicker(actuallyPlaying)
+            pushWidgetSnapshot(explicitPlaying = actuallyPlaying)
         }
     }
 
@@ -5190,6 +5244,13 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        widgetProgressTickerJob?.cancel()
+        widgetProgressTickerJob = null
+        widgetLikeObserverJob?.cancel()
+        widgetLikeObserverJob = null
+        try {
+            widgetManager.markPlaybackStopped()
+        } catch (_: Exception) {}
         try {
             castSessionPlayer?.detach()
             castSessionPlayer = null
@@ -5381,7 +5442,22 @@ class MusicService :
         when (intent?.action) {
             com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_PLAY_PAUSE,
             com.j.m3play.widget.M3VinylWidgetReceiver.ACTION_PLAY_PAUSE -> {
-                if (player.isPlaying) player.pause() else player.play()
+                ensureWidgetLikeObserver()
+                if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
+                    player.pause()
+                    updateWidgetProgressTicker(false)
+                    pushWidgetSnapshot(explicitPlaying = false)
+                } else {
+                    if (player.playbackState == Player.STATE_ENDED) {
+                        player.seekTo(0L)
+                    }
+                    if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                        player.prepare()
+                    }
+                    player.play()
+                    updateWidgetProgressTicker(true)
+                    pushWidgetSnapshot(explicitPlaying = true)
+                }
             }
             com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_NEXT -> {
                 if (player.hasNextMediaItem()) {
@@ -5401,33 +5477,12 @@ class MusicService :
             com.j.m3play.widget.M3VinylWidgetReceiver.ACTION_LIKE -> {
                 val nextLiked = !(currentSong.value?.song?.liked == true)
                 toggleLike()
-                scope.launch {
-                    val meta = currentMediaMetadata.value
-                    widgetManager.updateWidget(
-                        title = meta?.title ?: getString(R.string.app_name),
-                        artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
-                        artworkUri = meta?.thumbnailUrl,
-                        isPlaying = player.isPlaying,
-                        isLiked = nextLiked,
-                        positionMs = player.currentPosition.coerceAtLeast(0L),
-                        durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
-                    )
-                }
+                pushWidgetSnapshot(explicitLiked = nextLiked)
             }
             com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_UPDATE_WIDGET,
             "UPDATE_WIDGET" -> {
-                scope.launch {
-                    val meta = currentMediaMetadata.value
-                    widgetManager.updateWidget(
-                        title = meta?.title ?: getString(R.string.app_name),
-                        artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
-                        artworkUri = meta?.thumbnailUrl,
-                        isPlaying = player.isPlaying,
-                        isLiked = currentSong.value?.song?.liked == true,
-                        positionMs = player.currentPosition.coerceAtLeast(0L),
-                        durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
-                    )
-                }
+                ensureWidgetLikeObserver()
+                pushWidgetSnapshot()
             }
             com.j.m3play.widget.M3PlaylistWidgetReceiver.ACTION_PLAY_PLAYLIST -> {
                 val targetType = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_TARGET_TYPE)

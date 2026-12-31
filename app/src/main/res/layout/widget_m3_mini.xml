@@ -17,15 +17,15 @@
         android:layout_height="match_parent"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
 
         <ImageView
             android:id="@+id/wm_mini_art"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:scaleType="centerCrop"
             android:src="@drawable/default_album_art"
             android:contentDescription="@null" />
@@ -34,8 +34,8 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="6dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="4dp"
             android:orientation="vertical">
 
             <TextView
@@ -62,29 +62,29 @@
 
         <FrameLayout
             android:id="@+id/wm_mini_like_btn"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="4dp">
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="2dp">
 
             <ImageView
                 android:id="@+id/wm_mini_like_icon"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
                 android:layout_gravity="center"
-                android:src="@drawable/ic_widget_heart_outline_nav"
+                android:src="@drawable/widget_ic_heart_outline"
                 android:contentDescription="@null" />
         </FrameLayout>
 
         <FrameLayout
             android:id="@+id/wm_mini_prev_btn"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginEnd="4dp">
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="2dp">
 
             <ImageView
                 android:id="@+id/wm_mini_prev_icon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:src="@drawable/skip_previous"
                 android:contentDescription="@null" />
@@ -92,8 +92,8 @@
 
         <FrameLayout
             android:id="@+id/wm_mini_play_btn"
-            android:layout_width="42dp"
-            android:layout_height="42dp">
+            android:layout_width="38dp"
+            android:layout_height="38dp">
 
             <ImageView
                 android:id="@+id/wm_mini_play_bg"
@@ -104,8 +104,8 @@
 
             <ImageView
                 android:id="@+id/wm_mini_play_icon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:src="@drawable/ic_play"
                 android:contentDescription="@null" />
@@ -113,14 +113,14 @@
 
         <FrameLayout
             android:id="@+id/wm_mini_next_btn"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginStart="4dp">
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginStart="2dp">
 
             <ImageView
                 android:id="@+id/wm_mini_next_icon"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="center"
                 android:src="@drawable/skip_next"
                 android:contentDescription="@null" />

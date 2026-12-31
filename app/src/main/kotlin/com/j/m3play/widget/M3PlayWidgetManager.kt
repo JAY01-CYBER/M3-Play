@@ -11,7 +11,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -25,7 +24,6 @@ import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
@@ -39,26 +37,28 @@ import com.j.m3play.MainActivity
 import com.j.m3play.R
 import com.j.m3play.db.MusicDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
-private data class ResolvedWidgetPalette(
-    val backgroundRgb: Int,
-    val bgAlphaInt: Int,
-    val cardRgb: Int,
-    val cardAlphaInt: Int,
-    val titleColor: Int,
-    val subtitleColor: Int,
-    val accentRgb: Int,
-    val onAccentColor: Int,
-    val buttonSurfaceRgb: Int,
-    val buttonSurfaceAlphaInt: Int,
-    val buttonIconColor: Int,
-    val likeActiveColor: Int,
+data class WidgetPlaybackSnapshot(
+    val title: String = "M3-Play",
+    val artist: String = "Tap to play",
+    val artworkUri: String? = null,
+    val isPlaying: Boolean = false,
+    val isLiked: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
 )
 
 private data class PlaylistCardShortcut(
@@ -75,6 +75,9 @@ class M3PlayWidgetManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
 ) {
+    private val widgetScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val updateGeneration = AtomicLong(0L)
+
     private val imageLoader by lazy {
         ImageLoader.Builder(context).crossfade(false).build()
     }
@@ -86,8 +89,61 @@ class M3PlayWidgetManager @Inject constructor(
     private var cachedCookieArt: Bitmap? = null
     private var cachedCircleArt: Bitmap? = null
     private var cachedVinylArt: Bitmap? = null
-
     private val playlistThumbCache = LinkedHashMap<String, Bitmap>()
+
+    init {
+        activeInstance = this
+        loadPersistedSnapshot()
+    }
+
+    fun hasMusicPlayerWidget(): Boolean {
+        val mgr = AppWidgetManager.getInstance(context) ?: return false
+        return mgr.getAppWidgetIds(ComponentName(context, M3MusicWidgetReceiver::class.java)).isNotEmpty()
+    }
+
+    fun requestUpdate(
+        title: String,
+        artist: String,
+        artworkUri: String?,
+        isPlaying: Boolean,
+        isLiked: Boolean = false,
+        positionMs: Long = 0L,
+        durationMs: Long = 0L,
+    ) {
+        val snap = WidgetPlaybackSnapshot(
+            title = title,
+            artist = artist,
+            artworkUri = artworkUri,
+            isPlaying = isPlaying,
+            isLiked = isLiked,
+            positionMs = positionMs,
+            durationMs = durationMs,
+        )
+        _snapshot.value = snap
+        persistSnapshot(snap)
+        val gen = updateGeneration.incrementAndGet()
+        widgetScope.launch {
+            renderWidgetsInternal(snap, gen)
+        }
+    }
+
+    fun markPlaybackStopped() {
+        val stopped = _snapshot.value.copy(isPlaying = false)
+        _snapshot.value = stopped
+        persistSnapshot(stopped)
+        val gen = updateGeneration.incrementAndGet()
+        widgetScope.launch {
+            renderWidgetsInternal(stopped, gen)
+        }
+    }
+
+    fun refreshNow() {
+        val snap = _snapshot.value
+        val gen = updateGeneration.incrementAndGet()
+        widgetScope.launch {
+            renderWidgetsInternal(snap, gen)
+        }
+    }
 
     suspend fun updateWidget(
         title: String,
@@ -97,6 +153,13 @@ class M3PlayWidgetManager @Inject constructor(
         isLiked: Boolean = false,
         positionMs: Long = 0L,
         durationMs: Long = 0L,
+    ) {
+        requestUpdate(title, artist, artworkUri, isPlaying, isLiked, positionMs, durationMs)
+    }
+
+    private suspend fun renderWidgetsInternal(
+        snap: WidgetPlaybackSnapshot,
+        generation: Long,
     ) {
         val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
 
@@ -113,11 +176,12 @@ class M3PlayWidgetManager @Inject constructor(
         val config = WidgetPreferences.get(context)
 
         val rawArt: Bitmap?
-        if (artworkUri != null && artworkUri == cachedArtworkUri && cachedRawArt != null) {
+        if (snap.artworkUri != null && snap.artworkUri == cachedArtworkUri && cachedRawArt != null) {
             rawArt = cachedRawArt
         } else {
-            rawArt = artworkUri?.let { loadBitmap(it, 280) }
-            cachedArtworkUri = artworkUri
+            rawArt = snap.artworkUri?.let { loadBitmap(it, 280) }
+            if (updateGeneration.get() != generation) return
+            cachedArtworkUri = snap.artworkUri
             cachedRawArt = rawArt
             cachedRoundedArt = null
             cachedCookieArt = null
@@ -130,42 +194,57 @@ class M3PlayWidgetManager @Inject constructor(
             } else null
         }
 
-        val colors = resolvePalette(config, cachedPalette)
+        if (updateGeneration.get() != generation) return
+
+        val colors = WidgetColorResolver.resolve(context, config, cachedPalette)
         val shapedArt = rawArt?.let { bitmapForShape(it, config.artworkShape) }
-        val progressScaled = if (durationMs > 0L) {
-            ((positionMs.coerceIn(0L, durationMs).toFloat() / durationMs.toFloat()) * 1000f).roundToInt().coerceIn(0, 1000)
+        val progressScaled = if (snap.durationMs > 0L) {
+            ((snap.positionMs.coerceIn(0L, snap.durationMs).toFloat() / snap.durationMs.toFloat()) * 1000f)
+                .roundToInt()
+                .coerceIn(0, 1000)
         } else 0
 
         if (musicIds.isNotEmpty()) {
-            val views = buildMusicPlayerViews(config, colors, title, artist, shapedArt, isPlaying, isLiked, progressScaled)
-            musicIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            val views = buildMusicPlayerViews(config, colors, snap.title, snap.artist, shapedArt, snap.isPlaying, snap.isLiked, progressScaled)
+            if (updateGeneration.get() == generation) {
+                musicIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            }
         }
 
         if (miniIds.isNotEmpty()) {
-            val views = buildMiniPlayerViews(config, colors, title, artist, shapedArt, isPlaying, isLiked)
-            miniIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            val views = buildMiniPlayerViews(config, colors, snap.title, snap.artist, shapedArt, snap.isPlaying, snap.isLiked)
+            if (updateGeneration.get() == generation) {
+                miniIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            }
         }
 
         if (expressiveIds.isNotEmpty()) {
             val expArt = rawArt?.let {
                 if (config.expressiveScallopedArt) getCookie12Bitmap(it) else bitmapForShape(it, config.artworkShape)
             }
-            val views = buildExpressiveViews(config, colors, title, expArt, isPlaying, isLiked)
-            expressiveIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            val views = buildExpressiveViews(config, colors, snap.title, expArt, snap.isPlaying, snap.isLiked)
+            if (updateGeneration.get() == generation) {
+                expressiveIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            }
         }
 
         if (turntableIds.isNotEmpty()) {
             val discArt = rawArt?.let {
                 if (config.turntableVinylGrooves) getVinylDiscBitmap(it) else getCircularBitmap(it)
             }
-            val views = buildTurntableViews(config, colors, title, discArt, isPlaying, isLiked)
-            turntableIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            val views = buildTurntableViews(config, colors, snap.title, discArt, snap.isPlaying, snap.isLiked)
+            if (updateGeneration.get() == generation) {
+                turntableIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            }
         }
 
         if (playlistIds.isNotEmpty()) {
             val shortcuts = loadPlaylistShortcuts(config)
-            val views = buildPlaylistViews(config, colors, title, artist, shapedArt, isPlaying, shortcuts)
-            playlistIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            if (updateGeneration.get() != generation) return
+            val views = buildPlaylistViews(config, colors, snap.title, snap.artist, shapedArt, snap.isPlaying, shortcuts)
+            if (updateGeneration.get() == generation) {
+                playlistIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            }
         }
     }
 
@@ -200,12 +279,13 @@ class M3PlayWidgetManager @Inject constructor(
             v.setProgressBar(R.id.wm_music_progress, 1000, progress, false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 v.setColorStateList(R.id.wm_music_progress, "setProgressTintList", ColorStateList.valueOf(c.accentRgb))
+                v.setColorStateList(R.id.wm_music_progress, "setProgressBackgroundTintList", ColorStateList.valueOf(c.progressTrackColor))
             }
         }
 
         v.setViewVisibility(R.id.wm_music_like_btn, if (config.musicShowLikeButton) View.VISIBLE else View.GONE)
         applyTint(v, R.id.wm_music_like_bg, c.buttonSurfaceRgb, c.buttonSurfaceAlphaInt)
-        v.setImageViewResource(R.id.wm_music_like_icon, if (isLiked) R.drawable.favorite else R.drawable.ic_widget_heart_outline_nav)
+        v.setImageViewResource(R.id.wm_music_like_icon, if (isLiked) R.drawable.widget_ic_heart_filled else R.drawable.widget_ic_heart_outline)
         applyTint(v, R.id.wm_music_like_icon, if (isLiked) c.likeActiveColor else c.buttonIconColor, 255)
 
         val skipVis = if (config.musicShowSkipButtons) View.VISIBLE else View.GONE
@@ -254,7 +334,7 @@ class M3PlayWidgetManager @Inject constructor(
         v.setTextColor(R.id.wm_mini_artist, c.subtitleColor)
 
         v.setViewVisibility(R.id.wm_mini_like_btn, if (config.miniShowLikeButton) View.VISIBLE else View.GONE)
-        v.setImageViewResource(R.id.wm_mini_like_icon, if (isLiked) R.drawable.favorite else R.drawable.ic_widget_heart_outline_nav)
+        v.setImageViewResource(R.id.wm_mini_like_icon, if (isLiked) R.drawable.widget_ic_heart_filled else R.drawable.widget_ic_heart_outline)
         applyTint(v, R.id.wm_mini_like_icon, if (isLiked) c.likeActiveColor else c.buttonIconColor, 255)
 
         val skipVis = if (config.miniShowSkipButtons) View.VISIBLE else View.GONE
@@ -295,7 +375,7 @@ class M3PlayWidgetManager @Inject constructor(
 
         v.setViewVisibility(R.id.wm_exp_like_btn, if (config.expressiveShowLikeButton) View.VISIBLE else View.GONE)
         applyTint(v, R.id.wm_exp_like_bg, c.buttonSurfaceRgb, c.buttonSurfaceAlphaInt)
-        v.setImageViewResource(R.id.wm_exp_like_icon, if (isLiked) R.drawable.favorite else R.drawable.ic_widget_heart_outline_nav)
+        v.setImageViewResource(R.id.wm_exp_like_icon, if (isLiked) R.drawable.widget_ic_heart_filled else R.drawable.widget_ic_heart_outline)
         applyTint(v, R.id.wm_exp_like_icon, if (isLiked) c.likeActiveColor else c.buttonIconColor, 255)
 
         val skipVis = if (config.expressiveShowSkipButtons) View.VISIBLE else View.GONE
@@ -332,13 +412,13 @@ class M3PlayWidgetManager @Inject constructor(
         if (discArt != null) v.setImageViewBitmap(R.id.wm_turn_art, discArt)
         else v.setImageViewResource(R.id.wm_turn_art, R.drawable.default_album_art)
 
-        v.setViewVisibility(R.id.wm_turn_title, if (config.turntableShowTitle) View.VISIBLE else View.GONE)
+        v.setViewVisibility(R.id.wm_turn_title, if (config.turntableShowTitle) View.VISIBLE else View.INVISIBLE)
         v.setTextViewText(R.id.wm_turn_title, title)
         v.setTextColor(R.id.wm_turn_title, c.titleColor)
 
         v.setViewVisibility(R.id.wm_turn_like_btn, if (config.turntableShowLikeButton) View.VISIBLE else View.GONE)
         applyTint(v, R.id.wm_turn_like_bg, c.buttonSurfaceRgb, c.buttonSurfaceAlphaInt)
-        v.setImageViewResource(R.id.wm_turn_like_icon, if (isLiked) R.drawable.favorite else R.drawable.ic_widget_heart_outline_nav)
+        v.setImageViewResource(R.id.wm_turn_like_icon, if (isLiked) R.drawable.widget_ic_heart_filled else R.drawable.widget_ic_heart_outline)
         applyTint(v, R.id.wm_turn_like_icon, if (isLiked) c.likeActiveColor else c.buttonIconColor, 255)
 
         val skipVis = if (config.turntableShowSkipButtons) View.VISIBLE else View.GONE
@@ -415,13 +495,20 @@ class M3PlayWidgetManager @Inject constructor(
             }
             if (cardBmp != null) {
                 v.setImageViewBitmap(artIds[i], cardBmp)
+                v.setInt(artIds[i], "clearColorFilter", 0)
             } else {
                 v.setImageViewResource(
                     artIds[i],
                     when (item.targetType) {
-                        M3PlaylistWidgetReceiver.TARGET_LIKED -> R.drawable.favorite
+                        M3PlaylistWidgetReceiver.TARGET_LIKED -> R.drawable.widget_ic_heart_filled
                         else -> R.drawable.playlist_play
                     },
+                )
+                applyTint(
+                    v,
+                    artIds[i],
+                    if (item.targetType == M3PlaylistWidgetReceiver.TARGET_LIKED) c.likeActiveColor else c.accentRgb,
+                    255,
                 )
             }
             v.setOnClickPendingIntent(cardIds[i], getPlaylistIntent(i, item))
@@ -472,151 +559,6 @@ class M3PlayWidgetManager @Inject constructor(
         }
 
         list.take(4)
-    }
-
-    private fun resolvePalette(config: WidgetConfig, palette: Palette?): ResolvedWidgetPalette {
-        val opacityInt = (config.backgroundOpacity.coerceIn(0.45f, 1f) * 255f).roundToInt()
-        val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-
-        return when (config.themeMode) {
-            WidgetThemeMode.ARTWORK -> {
-                val base = palette?.darkVibrantSwatch?.rgb
-                    ?: palette?.darkMutedSwatch?.rgb
-                    ?: palette?.mutedSwatch?.rgb
-                    ?: palette?.dominantSwatch?.rgb
-                    ?: 0xFF231D29.toInt()
-                val bg = ColorUtils.blendARGB(base, Color.BLACK, 0.36f)
-                val accent = palette?.lightVibrantSwatch?.rgb
-                    ?: palette?.vibrantSwatch?.rgb
-                    ?: ColorUtils.blendARGB(base, Color.WHITE, 0.72f)
-                val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.45) 0xFF141218.toInt() else Color.WHITE
-                ResolvedWidgetPalette(
-                    backgroundRgb = bg,
-                    bgAlphaInt = opacityInt,
-                    cardRgb = ColorUtils.blendARGB(bg, Color.WHITE, 0.12f),
-                    cardAlphaInt = (opacityInt * 0.92f).roundToInt().coerceIn(110, 245),
-                    titleColor = Color.WHITE,
-                    subtitleColor = ColorUtils.setAlphaComponent(Color.WHITE, 200),
-                    accentRgb = accent,
-                    onAccentColor = onAccent,
-                    buttonSurfaceRgb = Color.WHITE,
-                    buttonSurfaceAlphaInt = 38,
-                    buttonIconColor = Color.WHITE,
-                    likeActiveColor = 0xFFFF5A79.toInt(),
-                )
-            }
-
-            WidgetThemeMode.DYNAMIC -> {
-                val dyn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    if (isNight) {
-                        intArrayOf(
-                            ContextCompat.getColor(context, android.R.color.system_neutral1_900),
-                            ContextCompat.getColor(context, android.R.color.system_neutral1_800),
-                            0xFFF3EFF6.toInt(),
-                            0xFFC8C2CE.toInt(),
-                            ContextCompat.getColor(context, android.R.color.system_accent1_200),
-                            ContextCompat.getColor(context, android.R.color.system_accent1_800),
-                            Color.WHITE,
-                        )
-                    } else {
-                        intArrayOf(
-                            ContextCompat.getColor(context, android.R.color.system_neutral1_50),
-                            ContextCompat.getColor(context, android.R.color.system_neutral1_100),
-                            0xFF1D1B20.toInt(),
-                            0xFF49454F.toInt(),
-                            ContextCompat.getColor(context, android.R.color.system_accent1_600),
-                            Color.WHITE,
-                            Color.BLACK,
-                        )
-                    }
-                } else {
-                    if (isNight) {
-                        intArrayOf(0xFF201E26.toInt(), 0xFF2E2B36.toInt(), Color.WHITE, 0xFFCAC4D0.toInt(), 0xFFD0BCFF.toInt(), 0xFF381E72.toInt(), Color.WHITE)
-                    } else {
-                        intArrayOf(0xFFF4EFF8.toInt(), 0xFFE8E0EE.toInt(), 0xFF1D1B20.toInt(), 0xFF49454F.toInt(), 0xFF6750A4.toInt(), Color.WHITE, Color.BLACK)
-                    }
-                }
-                ResolvedWidgetPalette(
-                    backgroundRgb = dyn[0],
-                    bgAlphaInt = opacityInt,
-                    cardRgb = dyn[1],
-                    cardAlphaInt = opacityInt,
-                    titleColor = dyn[2],
-                    subtitleColor = dyn[3],
-                    accentRgb = dyn[4],
-                    onAccentColor = dyn[5],
-                    buttonSurfaceRgb = dyn[6],
-                    buttonSurfaceAlphaInt = if (isNight) 32 else 22,
-                    buttonIconColor = dyn[2],
-                    likeActiveColor = 0xFFE91E63.toInt(),
-                )
-            }
-
-            WidgetThemeMode.DARK -> ResolvedWidgetPalette(
-                backgroundRgb = 0xFF1B1B20.toInt(),
-                bgAlphaInt = opacityInt,
-                cardRgb = 0xFF282830.toInt(),
-                cardAlphaInt = opacityInt,
-                titleColor = Color.WHITE,
-                subtitleColor = 0xFFB8B8C2.toInt(),
-                accentRgb = 0xFFEADDFF.toInt(),
-                onAccentColor = 0xFF21005D.toInt(),
-                buttonSurfaceRgb = Color.WHITE,
-                buttonSurfaceAlphaInt = 30,
-                buttonIconColor = Color.WHITE,
-                likeActiveColor = 0xFFFF5A79.toInt(),
-            )
-
-            WidgetThemeMode.LIGHT -> ResolvedWidgetPalette(
-                backgroundRgb = 0xFFFAF7FC.toInt(),
-                bgAlphaInt = opacityInt,
-                cardRgb = 0xFFECE6F2.toInt(),
-                cardAlphaInt = opacityInt,
-                titleColor = 0xFF1C1B1F.toInt(),
-                subtitleColor = 0xFF5A5563.toInt(),
-                accentRgb = 0xFF2A2438.toInt(),
-                onAccentColor = Color.WHITE,
-                buttonSurfaceRgb = Color.BLACK,
-                buttonSurfaceAlphaInt = 20,
-                buttonIconColor = 0xFF1C1B1F.toInt(),
-                likeActiveColor = 0xFFE53935.toInt(),
-            )
-
-            WidgetThemeMode.AMOLED -> ResolvedWidgetPalette(
-                backgroundRgb = Color.BLACK,
-                bgAlphaInt = opacityInt,
-                cardRgb = 0xFF141417.toInt(),
-                cardAlphaInt = opacityInt,
-                titleColor = Color.WHITE,
-                subtitleColor = 0xFFA8A8B3.toInt(),
-                accentRgb = Color.WHITE,
-                onAccentColor = Color.BLACK,
-                buttonSurfaceRgb = Color.WHITE,
-                buttonSurfaceAlphaInt = 28,
-                buttonIconColor = Color.WHITE,
-                likeActiveColor = 0xFFFF4D6D.toInt(),
-            )
-
-            WidgetThemeMode.GLASS -> {
-                val tint = palette?.darkMutedSwatch?.rgb ?: 0xFF161822.toInt()
-                val glassBg = ColorUtils.blendARGB(tint, Color.BLACK, 0.35f)
-                val glassAlpha = (config.backgroundOpacity.coerceIn(0.45f, 0.88f) * 190f).roundToInt().coerceIn(95, 190)
-                ResolvedWidgetPalette(
-                    backgroundRgb = glassBg,
-                    bgAlphaInt = glassAlpha,
-                    cardRgb = Color.WHITE,
-                    cardAlphaInt = 34,
-                    titleColor = Color.WHITE,
-                    subtitleColor = 0xDDF0F0F5.toInt(),
-                    accentRgb = Color.WHITE,
-                    onAccentColor = 0xFF141418.toInt(),
-                    buttonSurfaceRgb = Color.WHITE,
-                    buttonSurfaceAlphaInt = 44,
-                    buttonIconColor = Color.WHITE,
-                    likeActiveColor = 0xFFFF5A79.toInt(),
-                )
-            }
-        }
     }
 
     private fun applyTint(views: RemoteViews, viewId: Int, rgb: Int, alpha: Int) {
@@ -711,7 +653,6 @@ class M3PlayWidgetManager @Inject constructor(
         val canvas = Canvas(out)
         val c = out.width / 2f
 
-        // Subtle vinyl outer rim + delicate concentric grooves
         val groovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = (out.width * 0.008f).coerceAtLeast(1.2f)
@@ -721,7 +662,6 @@ class M3PlayWidgetManager @Inject constructor(
         canvas.drawCircle(c, c, c * 0.80f, groovePaint)
         canvas.drawCircle(c, c, c * 0.64f, groovePaint)
 
-        // Center spindle ring & hole
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = ColorUtils.setAlphaComponent(Color.BLACK, 165)
@@ -743,6 +683,31 @@ class M3PlayWidgetManager @Inject constructor(
 
         cachedVinylArt = out
         return out
+    }
+
+    private fun persistSnapshot(snap: WidgetPlaybackSnapshot) {
+        context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE).edit()
+            .putString("title", snap.title)
+            .putString("artist", snap.artist)
+            .putString("artworkUri", snap.artworkUri)
+            .putBoolean("isLiked", snap.isLiked)
+            .putLong("positionMs", snap.positionMs)
+            .putLong("durationMs", snap.durationMs)
+            .apply()
+    }
+
+    private fun loadPersistedSnapshot() {
+        val p = context.getSharedPreferences(SNAPSHOT_PREFS, Context.MODE_PRIVATE)
+        val title = p.getString("title", null) ?: return
+        _snapshot.value = WidgetPlaybackSnapshot(
+            title = title,
+            artist = p.getString("artist", "Tap to play") ?: "Tap to play",
+            artworkUri = p.getString("artworkUri", null),
+            isPlaying = false,
+            isLiked = p.getBoolean("isLiked", false),
+            positionMs = p.getLong("positionMs", 0L),
+            durationMs = p.getLong("durationMs", 0L),
+        )
     }
 
     private fun getOpenAppIntent(): PendingIntent {
@@ -781,5 +746,19 @@ class M3PlayWidgetManager @Inject constructor(
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    companion object {
+        private const val SNAPSHOT_PREFS = "m3play_widget_last_snapshot"
+
+        @Volatile
+        private var activeInstance: M3PlayWidgetManager? = null
+
+        private val _snapshot = MutableStateFlow(WidgetPlaybackSnapshot())
+        val snapshot: StateFlow<WidgetPlaybackSnapshot> = _snapshot.asStateFlow()
+
+        fun triggerInstantRefresh() {
+            activeInstance?.refreshNow()
+        }
     }
 }

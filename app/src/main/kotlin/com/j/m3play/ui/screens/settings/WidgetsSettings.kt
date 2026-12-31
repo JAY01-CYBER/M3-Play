@@ -9,7 +9,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +57,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -66,7 +67,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
 import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
@@ -78,18 +84,44 @@ import com.j.m3play.ui.component.hazeGlassTopBarColors
 import com.j.m3play.ui.component.hazeTopBarGlass
 import com.j.m3play.ui.component.hazeTopBarSource
 import com.j.m3play.ui.utils.backToMain
+import com.j.m3play.widget.AppThemeColorsSnapshot
 import com.j.m3play.widget.M3ExpressiveWidgetReceiver
 import com.j.m3play.widget.M3MusicWidgetReceiver
+import com.j.m3play.widget.M3PlayWidgetManager
 import com.j.m3play.widget.M3PlayWidgetReceiver
 import com.j.m3play.widget.M3PlaylistWidgetReceiver
 import com.j.m3play.widget.M3VinylWidgetReceiver
 import com.j.m3play.widget.WidgetArtworkShape
+import com.j.m3play.widget.WidgetColorResolver
 import com.j.m3play.widget.WidgetConfig
 import com.j.m3play.widget.WidgetPreferences
 import com.j.m3play.widget.WidgetThemeMode
 import com.j.m3play.widget.WidgetType
 import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+
+@Composable
+private fun SyncAppThemeToWidgets(): AppThemeColorsSnapshot {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val snapshot = remember(cs) {
+        AppThemeColorsSnapshot(
+            bg = cs.surfaceContainerHighest.toArgb(),
+            card = cs.surfaceContainerHigh.toArgb(),
+            title = cs.onSurface.toArgb(),
+            subtitle = cs.onSurfaceVariant.toArgb(),
+            accent = cs.primary.toArgb(),
+            onAccent = cs.onPrimary.toArgb(),
+            isDark = cs.surface.luminance() < 0.5f,
+        )
+    }
+    LaunchedEffect(snapshot) {
+        WidgetPreferences.syncAppTheme(context, snapshot)
+    }
+    return snapshot
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,6 +130,7 @@ fun WidgetsSettings(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val context = LocalContext.current
+    SyncAppThemeToWidgets()
     LaunchedEffect(Unit) { WidgetPreferences.get(context) }
     val config by WidgetPreferences.config.collectAsState()
 
@@ -226,17 +259,39 @@ fun WidgetDetailSettings(
     widgetTypeId: String,
 ) {
     val context = LocalContext.current
+    val appThemeSnapshot = SyncAppThemeToWidgets()
     val widgetType = remember(widgetTypeId) { WidgetType.fromRoute(widgetTypeId) }
     LaunchedEffect(Unit) { WidgetPreferences.get(context) }
     val config by WidgetPreferences.config.collectAsState()
+    val widgetSnapshot by M3PlayWidgetManager.snapshot.collectAsState()
 
     val playerConnection = LocalPlayerConnection.current
     val mediaMetadata by (playerConnection?.mediaMetadata?.collectAsState() ?: remember { mutableStateOf(null) })
     val isPlaying by (playerConnection?.isPlaying?.collectAsState() ?: remember { mutableStateOf(false) })
 
-    val previewTitle = mediaMetadata?.title?.takeIf { it.isNotBlank() } ?: "Bandana"
-    val previewArtist = mediaMetadata?.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() } ?: "Shubh"
-    val previewArtwork = mediaMetadata?.thumbnailUrl
+    val previewTitle = mediaMetadata?.title?.takeIf { it.isNotBlank() } ?: widgetSnapshot.title
+    val previewArtist = mediaMetadata?.artists?.joinToString(", ") { it.name }?.takeIf { it.isNotBlank() } ?: widgetSnapshot.artist
+    val previewArtwork = mediaMetadata?.thumbnailUrl ?: widgetSnapshot.artworkUri
+    val previewLiked = widgetSnapshot.isLiked
+
+    var extractedPalette by remember(previewArtwork) { mutableStateOf<Palette?>(null) }
+    LaunchedEffect(previewArtwork) {
+        if (previewArtwork.isNullOrBlank()) {
+            extractedPalette = null
+            return@LaunchedEffect
+        }
+        extractedPalette = withContext(Dispatchers.IO) {
+            runCatching {
+                val req = ImageRequest.Builder(context)
+                    .data(previewArtwork)
+                    .size(200, 200)
+                    .allowHardware(false)
+                    .build()
+                val bmp = context.imageLoader.execute(req).image?.toBitmap()
+                bmp?.let { Palette.from(it).generate() }
+            }.getOrNull()
+        }
+    }
 
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
     var showShapeDialog by rememberSaveable { mutableStateOf(false) }
@@ -309,20 +364,21 @@ fun WidgetDetailSettings(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Live interactive preview stage
             item {
                 WidgetPreviewStage(
                     widgetType = widgetType,
                     config = config,
+                    palette = extractedPalette,
+                    appTheme = appThemeSnapshot,
                     title = previewTitle,
                     artist = previewArtist,
                     artworkUrl = previewArtwork,
                     isPlaying = isPlaying,
+                    isLiked = previewLiked,
                     onPinClick = { pinWidgetToHome(context, widgetType) },
                 )
             }
 
-            // Per-widget customization toggles
             item {
                 Material3SettingsGroup(
                     title = "Buttons & details",
@@ -330,7 +386,6 @@ fun WidgetDetailSettings(
                 )
             }
 
-            // Visual appearance controls
             item {
                 Material3SettingsGroup(
                     title = "Appearance",
@@ -351,7 +406,6 @@ fun WidgetDetailSettings(
                 )
             }
 
-            // Background Opacity Slider Card
             item {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -410,7 +464,7 @@ private fun buildPerWidgetToggleItems(
         toggleItem(R.drawable.skip_next, "Previous & Next buttons", "Show track skip controls beside Play", c.musicShowSkipButtons) { v ->
             WidgetPreferences.update(context) { it.copy(musicShowSkipButtons = v) }
         },
-        toggleItem(R.drawable.favorite_border, "Like button", "Quick favorite toggle directly on the widget", c.musicShowLikeButton) { v ->
+        toggleItem(R.drawable.widget_ic_heart_outline, "Like button", "Quick favorite toggle directly on the widget", c.musicShowLikeButton) { v ->
             WidgetPreferences.update(context) { it.copy(musicShowLikeButton = v) }
         },
     )
@@ -425,7 +479,7 @@ private fun buildPerWidgetToggleItems(
         toggleItem(R.drawable.skip_next, "Previous & Next buttons", "Show skip controls beside Play/Pause", c.miniShowSkipButtons) { v ->
             WidgetPreferences.update(context) { it.copy(miniShowSkipButtons = v) }
         },
-        toggleItem(R.drawable.favorite_border, "Like button", "Add a favorite heart button to the pill", c.miniShowLikeButton) { v ->
+        toggleItem(R.drawable.widget_ic_heart_outline, "Like button", "Add a favorite heart button to the pill", c.miniShowLikeButton) { v ->
             WidgetPreferences.update(context) { it.copy(miniShowLikeButton = v) }
         },
     )
@@ -440,7 +494,7 @@ private fun buildPerWidgetToggleItems(
         toggleItem(R.drawable.skip_next, "Previous & Next buttons", "Show skip controls beside the Play pill", c.expressiveShowSkipButtons) { v ->
             WidgetPreferences.update(context) { it.copy(expressiveShowSkipButtons = v) }
         },
-        toggleItem(R.drawable.favorite_border, "Like button", "Floating favorite button in the top corner", c.expressiveShowLikeButton) { v ->
+        toggleItem(R.drawable.widget_ic_heart_outline, "Like button", "Floating favorite button in the top corner", c.expressiveShowLikeButton) { v ->
             WidgetPreferences.update(context) { it.copy(expressiveShowLikeButton = v) }
         },
     )
@@ -455,7 +509,7 @@ private fun buildPerWidgetToggleItems(
         toggleItem(R.drawable.skip_next, "Previous & Next buttons", "Show bottom-left and bottom-right skip buttons", c.turntableShowSkipButtons) { v ->
             WidgetPreferences.update(context) { it.copy(turntableShowSkipButtons = v) }
         },
-        toggleItem(R.drawable.favorite_border, "Like button", "Quick heart button in the top-right corner", c.turntableShowLikeButton) { v ->
+        toggleItem(R.drawable.widget_ic_heart_outline, "Like button", "Quick heart button in the top-right corner", c.turntableShowLikeButton) { v ->
             WidgetPreferences.update(context) { it.copy(turntableShowLikeButton = v) }
         },
     )
@@ -464,7 +518,7 @@ private fun buildPerWidgetToggleItems(
         toggleItem(R.drawable.play, "Mini-player header", "Show currently playing track & controls at the top", c.playlistsShowHeader) { v ->
             WidgetPreferences.update(context) { it.copy(playlistsShowHeader = v) }
         },
-        toggleItem(R.drawable.favorite_border, "Include Liked Songs", "Pin Liked Songs as the first shortcut card", c.playlistsIncludeLiked) { v ->
+        toggleItem(R.drawable.widget_ic_heart_outline, "Include Liked Songs", "Pin Liked Songs as the first shortcut card", c.playlistsIncludeLiked) { v ->
             WidgetPreferences.update(context) { it.copy(playlistsIncludeLiked = v) }
         },
         toggleItem(R.drawable.queue_music, "Show song counts", "Display track count under each playlist name", c.playlistsShowSongCount) { v ->
@@ -495,68 +549,31 @@ private fun toggleItem(
 private fun WidgetPreviewStage(
     widgetType: WidgetType,
     config: WidgetConfig,
+    palette: Palette?,
+    appTheme: AppThemeColorsSnapshot,
     title: String,
     artist: String,
     artworkUrl: String?,
     isPlaying: Boolean,
+    isLiked: Boolean,
     onPinClick: () -> Unit,
 ) {
-    val bgAlpha = if (config.themeMode == WidgetThemeMode.GLASS) {
-        (config.backgroundOpacity * 0.72f).coerceIn(0.38f, 0.78f)
-    } else {
-        config.backgroundOpacity.coerceIn(0.45f, 1f)
+    val context = LocalContext.current
+    val resolved = remember(config, palette, appTheme) {
+        WidgetColorResolver.resolve(context, config, palette, appTheme)
     }
 
-    val (cardBg, subCardBg, onBg, subOnBg, accent, onAccent) = when (config.themeMode) {
-        WidgetThemeMode.ARTWORK -> PreviewColors(
-            bg = Color(0xFF3A1D24).copy(alpha = bgAlpha),
-            subCard = Color(0xFF522A33).copy(alpha = (bgAlpha * 0.92f)),
-            title = Color.White,
-            sub = Color.White.copy(alpha = 0.76f),
-            accent = Color(0xFFFFD8E0),
-            onAccent = Color(0xFF2B1117),
-        )
-        WidgetThemeMode.DYNAMIC -> PreviewColors(
-            bg = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = bgAlpha),
-            subCard = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = bgAlpha),
-            title = MaterialTheme.colorScheme.onSurface,
-            sub = MaterialTheme.colorScheme.onSurfaceVariant,
-            accent = MaterialTheme.colorScheme.primary,
-            onAccent = MaterialTheme.colorScheme.onPrimary,
-        )
-        WidgetThemeMode.DARK -> PreviewColors(
-            bg = Color(0xFF1B1B20).copy(alpha = bgAlpha),
-            subCard = Color(0xFF282830).copy(alpha = bgAlpha),
-            title = Color.White,
-            sub = Color(0xFFB8B8C2),
-            accent = Color(0xFFEADDFF),
-            onAccent = Color(0xFF21005D),
-        )
-        WidgetThemeMode.LIGHT -> PreviewColors(
-            bg = Color(0xFFFAF7FC).copy(alpha = bgAlpha),
-            subCard = Color(0xFFECE6F2).copy(alpha = bgAlpha),
-            title = Color(0xFF1C1B1F),
-            sub = Color(0xFF5A5563),
-            accent = Color(0xFF2A2438),
-            onAccent = Color.White,
-        )
-        WidgetThemeMode.AMOLED -> PreviewColors(
-            bg = Color.Black.copy(alpha = bgAlpha),
-            subCard = Color(0xFF151519).copy(alpha = bgAlpha),
-            title = Color.White,
-            sub = Color(0xFFA8A8B3),
-            accent = Color.White,
-            onAccent = Color.Black,
-        )
-        WidgetThemeMode.GLASS -> PreviewColors(
-            bg = Color(0xFF161925).copy(alpha = bgAlpha),
-            subCard = Color.White.copy(alpha = 0.14f),
-            title = Color.White,
-            sub = Color.White.copy(alpha = 0.80f),
-            accent = Color.White,
-            onAccent = Color(0xFF141418),
-        )
-    }
+    val cardBg = Color(resolved.backgroundRgb).copy(alpha = resolved.bgAlphaInt / 255f)
+    val subCardBg = Color(resolved.cardRgb).copy(alpha = resolved.cardAlphaInt / 255f)
+    val onBg = Color(resolved.titleColor)
+    val subOnBg = Color(resolved.subtitleColor)
+    val accent = Color(resolved.accentRgb)
+    val onAccent = Color(resolved.onAccentColor)
+    val btnBg = Color(resolved.buttonSurfaceRgb).copy(alpha = resolved.buttonSurfaceAlphaInt / 255f)
+    val btnIcon = Color(resolved.buttonIconColor)
+    val likeColor = if (isLiked) Color(resolved.likeActiveColor) else btnIcon
+    val heartIcon = if (isLiked) R.drawable.widget_ic_heart_filled else R.drawable.widget_ic_heart_outline
+    val progressTrack = Color(resolved.progressTrackColor)
 
     val artShape: Shape = when (config.artworkShape) {
         WidgetArtworkShape.ROUNDED -> RoundedCornerShape(14.dp)
@@ -595,12 +612,12 @@ private fun WidgetPreviewStage(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .background(cardBg)
-                        .padding(14.dp),
+                        .padding(12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (config.musicShowArtwork) {
-                            PreviewArt(artworkUrl, artShape, 56.dp)
-                            Spacer(Modifier.width(12.dp))
+                            PreviewArt(artworkUrl, artShape, 54.dp)
+                            Spacer(Modifier.width(10.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(title, color = onBg, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -609,32 +626,32 @@ private fun WidgetPreviewStage(
                             }
                         }
                         if (config.musicShowLikeButton) {
-                            PreviewCircleButton(R.drawable.favorite, onBg.copy(alpha = 0.14f), Color(0xFFFF5A79), 36.dp)
+                            PreviewCircleButton(heartIcon, btnBg, likeColor, 36.dp)
                         }
                     }
                     if (config.musicShowProgress) {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(9.dp))
                         LinearProgressIndicator(
                             progress = { 0.42f },
                             color = accent,
-                            trackColor = onBg.copy(alpha = 0.22f),
+                            trackColor = progressTrack,
                             modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                         )
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (config.musicShowSkipButtons) {
-                            PreviewCircleButton(R.drawable.skip_previous, onBg.copy(alpha = 0.14f), onBg, 40.dp)
-                            Spacer(Modifier.width(14.dp))
+                            PreviewCircleButton(R.drawable.skip_previous, btnBg, btnIcon, 38.dp)
+                            Spacer(Modifier.width(12.dp))
                         }
                         Box(
                             modifier = Modifier
-                                .width(78.dp)
-                                .height(42.dp)
+                                .width(74.dp)
+                                .height(40.dp)
                                 .clip(CircleShape)
                                 .background(accent),
                             contentAlignment = Alignment.Center,
@@ -642,8 +659,8 @@ private fun WidgetPreviewStage(
                             Icon(painterResource(playIcon), null, tint = onAccent, modifier = Modifier.size(22.dp))
                         }
                         if (config.musicShowSkipButtons) {
-                            Spacer(Modifier.width(14.dp))
-                            PreviewCircleButton(R.drawable.skip_next, onBg.copy(alpha = 0.14f), onBg, 40.dp)
+                            Spacer(Modifier.width(12.dp))
+                            PreviewCircleButton(R.drawable.skip_next, btnBg, btnIcon, 38.dp)
                         }
                     }
                 }
@@ -655,12 +672,12 @@ private fun WidgetPreviewStage(
                         .fillMaxWidth()
                         .clip(CircleShape)
                         .background(cardBg)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (config.miniShowArtwork) {
                         PreviewArt(artworkUrl, artShape, 44.dp)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(8.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(title, color = onBg, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -669,14 +686,14 @@ private fun WidgetPreviewStage(
                         }
                     }
                     if (config.miniShowLikeButton) {
-                        Icon(painterResource(R.drawable.favorite), null, tint = Color(0xFFFF5A79), modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
+                        Icon(painterResource(heartIcon), null, tint = likeColor, modifier = Modifier.padding(horizontal = 4.dp).size(18.dp))
                     }
                     if (config.miniShowSkipButtons) {
-                        Icon(painterResource(R.drawable.skip_previous), null, tint = onBg, modifier = Modifier.padding(horizontal = 4.dp).size(20.dp))
+                        Icon(painterResource(R.drawable.skip_previous), null, tint = btnIcon, modifier = Modifier.padding(horizontal = 4.dp).size(20.dp))
                     }
                     PreviewCircleButton(playIcon, accent, onAccent, 38.dp)
                     if (config.miniShowSkipButtons) {
-                        Icon(painterResource(R.drawable.skip_next), null, tint = onBg, modifier = Modifier.padding(horizontal = 4.dp).size(20.dp))
+                        Icon(painterResource(R.drawable.skip_next), null, tint = btnIcon, modifier = Modifier.padding(horizontal = 4.dp).size(20.dp))
                     }
                 }
             }
@@ -685,21 +702,21 @@ private fun WidgetPreviewStage(
                 val expShape = if (config.expressiveScallopedArt) MaterialShapes.Cookie12Sided.toShape() else artShape
                 Column(
                     modifier = Modifier
-                        .size(184.dp)
+                        .size(164.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(cardBg)
-                        .padding(12.dp),
+                        .padding(10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        PreviewArt(artworkUrl, expShape, 90.dp, modifier = Modifier.align(Alignment.Center))
+                        PreviewArt(artworkUrl, expShape, 74.dp, modifier = Modifier.align(Alignment.Center))
                         if (config.expressiveShowLikeButton) {
                             PreviewCircleButton(
-                                R.drawable.favorite,
-                                onBg.copy(alpha = 0.14f),
-                                Color(0xFFFF5A79),
-                                30.dp,
+                                heartIcon,
+                                btnBg,
+                                likeColor,
+                                28.dp,
                                 modifier = Modifier.align(Alignment.TopEnd),
                             )
                         }
@@ -708,77 +725,87 @@ private fun WidgetPreviewStage(
                         Text(title, color = onBg, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(4.dp))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (config.expressiveShowSkipButtons) {
-                            PreviewCircleButton(R.drawable.skip_previous, onBg.copy(alpha = 0.14f), onBg, 34.dp)
+                            PreviewCircleButton(R.drawable.skip_previous, btnBg, btnIcon, 32.dp)
                         }
                         Box(
-                            modifier = Modifier.width(52.dp).height(38.dp).clip(CircleShape).background(accent),
+                            modifier = Modifier.width(48.dp).height(36.dp).clip(CircleShape).background(accent),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(painterResource(playIcon), null, tint = onAccent, modifier = Modifier.size(20.dp))
                         }
                         if (config.expressiveShowSkipButtons) {
-                            PreviewCircleButton(R.drawable.skip_next, onBg.copy(alpha = 0.14f), onBg, 34.dp)
+                            PreviewCircleButton(R.drawable.skip_next, btnBg, btnIcon, 32.dp)
                         }
                     }
                 }
             }
 
             WidgetType.TURNTABLE -> {
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(184.dp)
+                        .size(164.dp)
                         .clip(RoundedCornerShape(26.dp))
                         .background(cardBg)
                         .padding(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(modifier = Modifier.size(110.dp).align(Alignment.Center)) {
-                        PreviewArt(artworkUrl, CircleShape, 110.dp)
-                        if (config.turntableVinylGrooves) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .align(Alignment.Center)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.72f))
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(Color.White))
-                            }
-                        }
-                    }
-                    if (config.turntableShowTitle) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(28.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Text(
-                            text = title,
+                            text = if (config.turntableShowTitle) title else "",
                             color = onBg,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.align(Alignment.TopStart).padding(end = 36.dp),
+                            modifier = Modifier.weight(1f).padding(end = 6.dp),
                         )
+                        if (config.turntableShowLikeButton) {
+                            PreviewCircleButton(heartIcon, btnBg, likeColor, 28.dp)
+                        }
                     }
-                    if (config.turntableShowLikeButton) {
-                        PreviewCircleButton(
-                            R.drawable.favorite,
-                            onBg.copy(alpha = 0.14f),
-                            Color(0xFFFF5A79),
-                            30.dp,
-                            modifier = Modifier.align(Alignment.TopEnd),
-                        )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(76.dp)) {
+                            PreviewArt(artworkUrl, CircleShape, 76.dp)
+                            if (config.turntableVinylGrooves) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .align(Alignment.Center)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(modifier = Modifier.size(5.dp).clip(CircleShape).background(Color.White))
+                                }
+                            }
+                        }
                     }
-                    if (config.turntableShowSkipButtons) {
-                        PreviewCircleButton(R.drawable.skip_previous, onBg.copy(alpha = 0.14f), onBg, 32.dp, modifier = Modifier.align(Alignment.BottomStart))
-                        PreviewCircleButton(R.drawable.skip_next, onBg.copy(alpha = 0.14f), onBg, 32.dp, modifier = Modifier.align(Alignment.BottomEnd))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(38.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (config.turntableShowSkipButtons) {
+                            PreviewCircleButton(R.drawable.skip_previous, btnBg, btnIcon, 32.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        PreviewCircleButton(playIcon, accent, onAccent, 38.dp)
+                        if (config.turntableShowSkipButtons) {
+                            Spacer(Modifier.width(8.dp))
+                            PreviewCircleButton(R.drawable.skip_next, btnBg, btnIcon, 32.dp)
+                        }
                     }
-                    PreviewCircleButton(playIcon, accent, onAccent, 40.dp, modifier = Modifier.align(Alignment.BottomCenter))
                 }
             }
 
@@ -788,20 +815,20 @@ private fun WidgetPreviewStage(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .background(cardBg)
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (config.playlistsShowHeader) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PreviewArt(artworkUrl, artShape, 40.dp)
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(title, color = onBg, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(artist, color = subOnBg, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             PreviewCircleButton(playIcon, accent, onAccent, 36.dp)
                             Spacer(Modifier.width(4.dp))
-                            Icon(painterResource(R.drawable.skip_next), null, tint = onBg, modifier = Modifier.size(20.dp))
+                            Icon(painterResource(R.drawable.skip_next), null, tint = btnIcon, modifier = Modifier.size(20.dp))
                         }
                     }
                     val cards = buildList {
@@ -812,7 +839,7 @@ private fun WidgetPreviewStage(
                     }.take(4)
 
                     for (row in 0 until 2) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (col in 0 until 2) {
                                 val (cTitle, cSub) = cards[row * 2 + col]
                                 Row(
@@ -820,24 +847,24 @@ private fun WidgetPreviewStage(
                                         .weight(1f)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(subCardBg)
-                                        .padding(8.dp),
+                                        .padding(7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .size(34.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(accent.copy(alpha = 0.22f)),
+                                            .background(accent.copy(alpha = 0.20f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            painterResource(if (cTitle == "Liked Songs") R.drawable.favorite else R.drawable.playlist_play),
+                                            painterResource(if (cTitle == "Liked Songs") R.drawable.widget_ic_heart_filled else R.drawable.playlist_play),
                                             null,
-                                            tint = onBg,
+                                            tint = if (cTitle == "Liked Songs") Color(resolved.likeActiveColor) else onBg,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(7.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(cTitle, color = onBg, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         if (config.playlistsShowSongCount) {
@@ -863,15 +890,6 @@ private fun WidgetPreviewStage(
         }
     }
 }
-
-private data class PreviewColors(
-    val bg: Color,
-    val subCard: Color,
-    val title: Color,
-    val sub: Color,
-    val accent: Color,
-    val onAccent: Color,
-)
 
 @Composable
 private fun PreviewArt(
