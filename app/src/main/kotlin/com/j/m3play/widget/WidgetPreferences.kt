@@ -53,6 +53,12 @@ enum class WidgetType(
         title = "Playlists",
         description = "One-tap playlist shortcuts with mini-player controls",
         sizeLabel = "4×3",
+    ),
+    RECOGNITION(
+        routeId = "recognition",
+        title = "Song recognition",
+        description = "One-tap Shazam-style song identifier right on your home screen",
+        sizeLabel = "2×2",
     );
 
     companion object {
@@ -65,6 +71,7 @@ enum class WidgetThemeMode(val label: String, val subtitle: String) {
     DYNAMIC("Match App Theme", "Matches your app's exact light/dark & dynamic album colors"),
     ARTWORK_LIGHT("Artwork Pastel", "Soft light pastel card tinted from album artwork"),
     ARTWORK("Artwork Dark", "Deep rich dark card tinted from album artwork"),
+    CUSTOM("Custom Color", "Use your own picked accent color for this widget"),
     DARK("Dark Matte", "Deep charcoal card with crisp white controls"),
     LIGHT("Light Clean", "Soft bright card for light home screen setups"),
     AMOLED("AMOLED Black", "Pure pitch-black background for OLED screens"),
@@ -76,6 +83,14 @@ enum class WidgetArtworkShape(val label: String) {
     COOKIE12("Scalloped Cookie"),
     CIRCLE("Circle"),
 }
+
+data class WidgetStyle(
+    val themeMode: WidgetThemeMode = WidgetThemeMode.DYNAMIC,
+    val customColorArgb: Int = 0xFF6750A4.toInt(),
+    val customDarkCard: Boolean = true,
+    val backgroundOpacity: Float = 0.96f,
+    val artworkShape: WidgetArtworkShape = WidgetArtworkShape.ROUNDED,
+)
 
 data class ResolvedWidgetPalette(
     val backgroundRgb: Int,
@@ -104,9 +119,7 @@ data class AppThemeColorsSnapshot(
 )
 
 data class WidgetConfig(
-    val themeMode: WidgetThemeMode = WidgetThemeMode.DYNAMIC,
-    val backgroundOpacity: Float = 0.96f,
-    val artworkShape: WidgetArtworkShape = WidgetArtworkShape.ROUNDED,
+    val styles: Map<WidgetType, WidgetStyle> = WidgetType.entries.associateWith { WidgetStyle() },
     val musicShowArtwork: Boolean = true,
     val musicShowArtist: Boolean = true,
     val musicShowProgress: Boolean = true,
@@ -127,6 +140,24 @@ data class WidgetConfig(
     val playlistsShowHeader: Boolean = true,
     val playlistsIncludeLiked: Boolean = true,
     val playlistsShowSongCount: Boolean = true,
+    val recognitionShowSubtitle: Boolean = true,
+) {
+    fun styleFor(type: WidgetType): WidgetStyle = styles[type] ?: WidgetStyle()
+}
+
+val WIDGET_CUSTOM_COLOR_SWATCHES: List<Int> = listOf(
+    0xFFE53935.toInt(), // Crimson Red
+    0xFFEC407A.toInt(), // Rose Pink
+    0xFF8E24AA.toInt(), // Royal Purple
+    0xFF5E35B1.toInt(), // Deep Indigo
+    0xFF1E88E5.toInt(), // Ocean Blue
+    0xFF00ACC1.toInt(), // Cyan Teal
+    0xFF00897B.toInt(), // Emerald
+    0xFF43A047.toInt(), // Forest Green
+    0xFFFDD835.toInt(), // Golden Amber
+    0xFFFB8C00.toInt(), // Sunset Orange
+    0xFF8D6E63.toInt(), // Warm Mocha
+    0xFF546E7A.toInt(), // Slate Blue
 )
 
 object WidgetPreferences {
@@ -174,16 +205,84 @@ object WidgetPreferences {
         M3PlayWidgetManager.triggerInstantRefresh()
     }
 
+    fun updateStyle(context: Context, type: WidgetType, transform: (WidgetStyle) -> WidgetStyle) {
+        update(context) { cfg ->
+            val nextStyles = cfg.styles.toMutableMap()
+            nextStyles[type] = transform(cfg.styleFor(type))
+            cfg.copy(styles = nextStyles)
+        }
+    }
+
+    fun applyStyleToAll(context: Context, style: WidgetStyle) {
+        update(context) { cfg ->
+            cfg.copy(styles = WidgetType.entries.associateWith { style })
+        }
+    }
+
+    fun resetWidget(context: Context, type: WidgetType) {
+        update(context) { cfg ->
+            val nextStyles = cfg.styles.toMutableMap()
+            nextStyles[type] = WidgetStyle()
+            when (type) {
+                WidgetType.MUSIC_PLAYER -> cfg.copy(
+                    styles = nextStyles,
+                    musicShowArtwork = true,
+                    musicShowArtist = true,
+                    musicShowProgress = true,
+                    musicShowSkipButtons = true,
+                    musicShowLikeButton = true,
+                )
+                WidgetType.MINI_PLAYER -> cfg.copy(
+                    styles = nextStyles,
+                    miniShowArtwork = true,
+                    miniShowArtist = true,
+                    miniShowSkipButtons = true,
+                    miniShowLikeButton = false,
+                )
+                WidgetType.EXPRESSIVE_PLAYER -> cfg.copy(
+                    styles = nextStyles,
+                    expressiveShowTitle = true,
+                    expressiveShowSkipButtons = true,
+                    expressiveShowLikeButton = true,
+                    expressiveScallopedArt = true,
+                )
+                WidgetType.TURNTABLE -> cfg.copy(
+                    styles = nextStyles,
+                    turntableVinylGrooves = true,
+                    turntableShowTitle = true,
+                    turntableShowSkipButtons = true,
+                    turntableShowLikeButton = true,
+                )
+                WidgetType.PLAYLISTS -> cfg.copy(
+                    styles = nextStyles,
+                    playlistsShowHeader = true,
+                    playlistsIncludeLiked = true,
+                    playlistsShowSongCount = true,
+                )
+                WidgetType.RECOGNITION -> cfg.copy(
+                    styles = nextStyles,
+                    recognitionShowSubtitle = true,
+                )
+            }
+        }
+    }
+
     fun update(context: Context, transform: (WidgetConfig) -> WidgetConfig) {
         val appCtx = context.applicationContext
         val current = get(appCtx)
         val updated = transform(current)
         _config.value = updated
-        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putString("themeMode", updated.themeMode.name)
-            .putFloat("backgroundOpacity", updated.backgroundOpacity.coerceIn(0.45f, 1f))
-            .putString("artworkShape", updated.artworkShape.name)
+        val editor = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        WidgetType.entries.forEach { type ->
+            val s = updated.styleFor(type)
+            val p = "w_${type.routeId}_"
+            editor.putString("${p}themeMode", s.themeMode.name)
+            editor.putInt("${p}customColor", s.customColorArgb)
+            editor.putBoolean("${p}customDark", s.customDarkCard)
+            editor.putFloat("${p}opacity", s.backgroundOpacity.coerceIn(0.45f, 1f))
+            editor.putString("${p}shape", s.artworkShape.name)
+        }
+        editor
             .putBoolean("musicShowArtwork", updated.musicShowArtwork)
             .putBoolean("musicShowArtist", updated.musicShowArtist)
             .putBoolean("musicShowProgress", updated.musicShowProgress)
@@ -204,11 +303,10 @@ object WidgetPreferences {
             .putBoolean("playlistsShowHeader", updated.playlistsShowHeader)
             .putBoolean("playlistsIncludeLiked", updated.playlistsIncludeLiked)
             .putBoolean("playlistsShowSongCount", updated.playlistsShowSongCount)
+            .putBoolean("recognitionShowSubtitle", updated.recognitionShowSubtitle)
             .apply()
 
-        // Instant in-process update — never blocked by Android background service limits
         M3PlayWidgetManager.triggerInstantRefresh()
-        // Fallback service ping in case widget manager isn't bound yet
         val intent = Intent(appCtx, com.j.m3play.playback.MusicService::class.java).apply {
             action = M3PlayWidgetReceiver.ACTION_UPDATE_WIDGET
         }
@@ -229,16 +327,33 @@ object WidgetPreferences {
     }
 
     private fun readFromPrefs(p: android.content.SharedPreferences): WidgetConfig {
-        val theme = p.getString("themeMode", null)?.let { name ->
+        val legacyTheme = p.getString("themeMode", null)?.let { name ->
             WidgetThemeMode.entries.firstOrNull { it.name == name }
         } ?: WidgetThemeMode.DYNAMIC
-        val shape = p.getString("artworkShape", null)?.let { name ->
+        val legacyOpacity = p.getFloat("backgroundOpacity", 0.96f).coerceIn(0.45f, 1f)
+        val legacyShape = p.getString("artworkShape", null)?.let { name ->
             WidgetArtworkShape.entries.firstOrNull { it.name == name }
         } ?: WidgetArtworkShape.ROUNDED
+
+        val styles = WidgetType.entries.associateWith { type ->
+            val pref = "w_${type.routeId}_"
+            val t = p.getString("${pref}themeMode", null)?.let { name ->
+                WidgetThemeMode.entries.firstOrNull { it.name == name }
+            } ?: legacyTheme
+            val s = p.getString("${pref}shape", null)?.let { name ->
+                WidgetArtworkShape.entries.firstOrNull { it.name == name }
+            } ?: legacyShape
+            WidgetStyle(
+                themeMode = t,
+                customColorArgb = p.getInt("${pref}customColor", 0xFF6750A4.toInt()),
+                customDarkCard = p.getBoolean("${pref}customDark", true),
+                backgroundOpacity = p.getFloat("${pref}opacity", legacyOpacity).coerceIn(0.45f, 1f),
+                artworkShape = s,
+            )
+        }
+
         return WidgetConfig(
-            themeMode = theme,
-            backgroundOpacity = p.getFloat("backgroundOpacity", 0.96f).coerceIn(0.45f, 1f),
-            artworkShape = shape,
+            styles = styles,
             musicShowArtwork = p.getBoolean("musicShowArtwork", true),
             musicShowArtist = p.getBoolean("musicShowArtist", true),
             musicShowProgress = p.getBoolean("musicShowProgress", true),
@@ -259,14 +374,11 @@ object WidgetPreferences {
             playlistsShowHeader = p.getBoolean("playlistsShowHeader", true),
             playlistsIncludeLiked = p.getBoolean("playlistsIncludeLiked", true),
             playlistsShowSongCount = p.getBoolean("playlistsShowSongCount", true),
+            recognitionShowSubtitle = p.getBoolean("recognitionShowSubtitle", true),
         )
     }
 }
 
-/**
- * Single source of truth for widget colors used identically by BOTH
- * the Live Preview in Settings and the real Android Home Screen RemoteViews.
- */
 object WidgetColorResolver {
     fun extractSeed(palette: Palette?): Int? {
         return palette?.vibrantSwatch?.rgb
@@ -276,10 +388,10 @@ object WidgetColorResolver {
             ?: palette?.lightVibrantSwatch?.rgb
     }
 
-    private fun buildArtworkLight(seed: Int, opacityInt: Int): ResolvedWidgetPalette {
+    private fun buildTintedLight(seed: Int, opacityInt: Int): ResolvedWidgetPalette {
         val bg = ColorUtils.blendARGB(seed, Color.WHITE, 0.84f)
         val card = ColorUtils.blendARGB(seed, Color.WHITE, 0.72f)
-        val accent = ColorUtils.blendARGB(seed, Color.BLACK, 0.44f)
+        val accent = ColorUtils.blendARGB(seed, Color.BLACK, 0.36f)
         val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.48) 0xFF181410.toInt() else Color.WHITE
         val title = ColorUtils.blendARGB(seed, Color.BLACK, 0.84f)
         val sub = ColorUtils.blendARGB(seed, Color.BLACK, 0.60f)
@@ -301,10 +413,10 @@ object WidgetColorResolver {
         )
     }
 
-    private fun buildArtworkDark(seed: Int, opacityInt: Int): ResolvedWidgetPalette {
+    private fun buildTintedDark(seed: Int, opacityInt: Int): ResolvedWidgetPalette {
         val bg = ColorUtils.blendARGB(seed, Color.BLACK, 0.64f)
         val card = ColorUtils.blendARGB(seed, Color.BLACK, 0.50f)
-        val accent = ColorUtils.blendARGB(seed, Color.WHITE, 0.72f)
+        val accent = ColorUtils.blendARGB(seed, Color.WHITE, 0.66f)
         val onAccent = if (ColorUtils.calculateLuminance(accent) > 0.45) ColorUtils.blendARGB(seed, Color.BLACK, 0.78f) else Color.WHITE
         return ResolvedWidgetPalette(
             backgroundRgb = bg,
@@ -325,17 +437,22 @@ object WidgetColorResolver {
 
     fun resolve(
         context: Context,
-        config: WidgetConfig,
+        style: WidgetStyle,
         artworkSeed: Int?,
         appThemeOverride: AppThemeColorsSnapshot? = null,
     ): ResolvedWidgetPalette {
-        val opacityInt = (config.backgroundOpacity.coerceIn(0.45f, 1f) * 255f).roundToInt()
+        val opacityInt = (style.backgroundOpacity.coerceIn(0.45f, 1f) * 255f).roundToInt()
         val fallbackSeed = 0xFF7B5728.toInt()
 
-        return when (config.themeMode) {
-            WidgetThemeMode.ARTWORK_LIGHT -> buildArtworkLight(artworkSeed ?: fallbackSeed, opacityInt)
+        return when (style.themeMode) {
+            WidgetThemeMode.CUSTOM -> {
+                if (style.customDarkCard) buildTintedDark(style.customColorArgb, opacityInt)
+                else buildTintedLight(style.customColorArgb, opacityInt)
+            }
 
-            WidgetThemeMode.ARTWORK -> buildArtworkDark(artworkSeed ?: fallbackSeed, opacityInt)
+            WidgetThemeMode.ARTWORK_LIGHT -> buildTintedLight(artworkSeed ?: fallbackSeed, opacityInt)
+
+            WidgetThemeMode.ARTWORK -> buildTintedDark(artworkSeed ?: fallbackSeed, opacityInt)
 
             WidgetThemeMode.DYNAMIC -> {
                 val synced = appThemeOverride ?: WidgetPreferences.getAppTheme(context)
@@ -343,9 +460,8 @@ object WidgetColorResolver {
                     ?: ((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
                 if (artworkSeed != null) {
-                    // Uses the exact same extracted artwork seed on BOTH Live Preview and Home Screen
-                    if (isDark) buildArtworkDark(artworkSeed, opacityInt)
-                    else buildArtworkLight(artworkSeed, opacityInt)
+                    if (isDark) buildTintedDark(artworkSeed, opacityInt)
+                    else buildTintedLight(artworkSeed, opacityInt)
                 } else if (synced != null) {
                     ResolvedWidgetPalette(
                         backgroundRgb = synced.bg,
@@ -459,7 +575,7 @@ object WidgetColorResolver {
             WidgetThemeMode.GLASS -> {
                 val tint = artworkSeed ?: 0xFF161822.toInt()
                 val glassBg = ColorUtils.blendARGB(tint, Color.BLACK, 0.35f)
-                val glassAlpha = (config.backgroundOpacity.coerceIn(0.45f, 0.88f) * 190f).roundToInt().coerceIn(95, 190)
+                val glassAlpha = (style.backgroundOpacity.coerceIn(0.45f, 0.88f) * 190f).roundToInt().coerceIn(95, 190)
                 ResolvedWidgetPalette(
                     backgroundRgb = glassBg,
                     bgAlphaInt = glassAlpha,

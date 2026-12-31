@@ -1765,6 +1765,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent, navController: NavHostController) {
+        intent.getStringExtra("navigate_to")?.let { route ->
+            intent.removeExtra("navigate_to")
+            navController.navigate(route) { launchSingleTop = true }
+            return
+        }
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         val coroutineScope = lifecycleScope
 

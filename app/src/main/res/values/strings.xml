@@ -1151,4 +1151,6 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="widget_expressive_player_name">Expressive player</string>
     <string name="widget_turntable_name">Turntable</string>
     <string name="widget_playlists_name">Playlists</string>
+    <string name="widget_recognition_name">Song recognition</string>
+    <string name="qs_tile_recognition_label">Identify song</string>
 </resources>

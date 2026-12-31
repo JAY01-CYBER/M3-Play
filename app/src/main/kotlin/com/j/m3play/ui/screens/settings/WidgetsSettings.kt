@@ -5,12 +5,16 @@
 
 package com.j.m3play.ui.screens.settings
 
+import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.drawable.Icon as AndroidIcon
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -36,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -66,8 +73,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
-import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -90,11 +97,15 @@ import com.j.m3play.widget.M3MusicWidgetReceiver
 import com.j.m3play.widget.M3PlayWidgetManager
 import com.j.m3play.widget.M3PlayWidgetReceiver
 import com.j.m3play.widget.M3PlaylistWidgetReceiver
+import com.j.m3play.widget.M3RecognitionTileService
+import com.j.m3play.widget.M3RecognitionWidgetReceiver
 import com.j.m3play.widget.M3VinylWidgetReceiver
+import com.j.m3play.widget.WIDGET_CUSTOM_COLOR_SWATCHES
 import com.j.m3play.widget.WidgetArtworkShape
 import com.j.m3play.widget.WidgetColorResolver
 import com.j.m3play.widget.WidgetConfig
 import com.j.m3play.widget.WidgetPreferences
+import com.j.m3play.widget.WidgetStyle
 import com.j.m3play.widget.WidgetThemeMode
 import com.j.m3play.widget.WidgetType
 import dev.chrisbanes.haze.rememberHazeState
@@ -133,38 +144,6 @@ fun WidgetsSettings(
     SyncAppThemeToWidgets()
     LaunchedEffect(Unit) { WidgetPreferences.get(context) }
     val config by WidgetPreferences.config.collectAsState()
-
-    var showThemeDialog by rememberSaveable { mutableStateOf(false) }
-    var showShapeDialog by rememberSaveable { mutableStateOf(false) }
-
-    if (showThemeDialog) {
-        EnumDialog(
-            onDismiss = { showThemeDialog = false },
-            onSelect = { mode ->
-                WidgetPreferences.update(context) { it.copy(themeMode = mode) }
-                showThemeDialog = false
-            },
-            title = "Widget theme",
-            current = config.themeMode,
-            values = WidgetThemeMode.entries,
-            valueText = { it.label },
-            valueDescription = { it.subtitle },
-        )
-    }
-
-    if (showShapeDialog) {
-        EnumDialog(
-            onDismiss = { showShapeDialog = false },
-            onSelect = { shape ->
-                WidgetPreferences.update(context) { it.copy(artworkShape = shape) }
-                showShapeDialog = false
-            },
-            title = "Artwork shape",
-            current = config.artworkShape,
-            values = WidgetArtworkShape.entries,
-            valueText = { it.label },
-        )
-    }
 
     val topBarHazeState = rememberHazeState()
     val appWidgetManager = remember(context) { AppWidgetManager.getInstance(context) }
@@ -210,6 +189,7 @@ fun WidgetsSettings(
                 Material3SettingsGroup(
                     title = "Home screen widgets",
                     items = WidgetType.entries.map { type ->
+                        val style = config.styleFor(type)
                         val activeCount = remember(type, appWidgetManager) {
                             runCatching {
                                 appWidgetManager.getAppWidgetIds(ComponentName(context, widgetReceiverFor(type))).size
@@ -220,7 +200,7 @@ fun WidgetsSettings(
                             title = { Text(type.title) },
                             description = {
                                 val badge = if (activeCount > 0) " • $activeCount active" else ""
-                                Text("${type.description} (${type.sizeLabel}$badge)")
+                                Text("${style.themeMode.label} (${type.sizeLabel}$badge)")
                             },
                             onClick = { navController.navigate("settings/widgets/${type.routeId}") },
                         )
@@ -230,19 +210,13 @@ fun WidgetsSettings(
 
             item {
                 Material3SettingsGroup(
-                    title = "Global widget style",
+                    title = "Quick Settings Tile",
                     items = listOf(
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.palette),
-                            title = { Text("Color theme") },
-                            description = { Text("${config.themeMode.label} • ${config.themeMode.subtitle}") },
-                            onClick = { showThemeDialog = true },
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.album),
-                            title = { Text("Artwork shape") },
-                            description = { Text(config.artworkShape.label) },
-                            onClick = { showShapeDialog = true },
+                            icon = painterResource(R.drawable.mic),
+                            title = { Text("Add Identify Song tile") },
+                            description = { Text("Pin a 1-tap Song Recognition button to your notification Quick Settings panel") },
+                            onClick = { requestAddRecognitionTile(context) },
                         ),
                     ),
                 )
@@ -263,6 +237,7 @@ fun WidgetDetailSettings(
     val widgetType = remember(widgetTypeId) { WidgetType.fromRoute(widgetTypeId) }
     LaunchedEffect(Unit) { WidgetPreferences.get(context) }
     val config by WidgetPreferences.config.collectAsState()
+    val style = config.styleFor(widgetType)
     val widgetSnapshot by M3PlayWidgetManager.snapshot.collectAsState()
 
     val playerConnection = LocalPlayerConnection.current
@@ -313,11 +288,11 @@ fun WidgetDetailSettings(
         EnumDialog(
             onDismiss = { showThemeDialog = false },
             onSelect = { mode ->
-                WidgetPreferences.update(context) { it.copy(themeMode = mode) }
+                WidgetPreferences.updateStyle(context, widgetType) { it.copy(themeMode = mode) }
                 showThemeDialog = false
             },
-            title = "Widget theme",
-            current = config.themeMode,
+            title = "${widgetType.title} theme",
+            current = style.themeMode,
             values = WidgetThemeMode.entries,
             valueText = { it.label },
             valueDescription = { it.subtitle },
@@ -328,11 +303,11 @@ fun WidgetDetailSettings(
         EnumDialog(
             onDismiss = { showShapeDialog = false },
             onSelect = { shape ->
-                WidgetPreferences.update(context) { it.copy(artworkShape = shape) }
+                WidgetPreferences.updateStyle(context, widgetType) { it.copy(artworkShape = shape) }
                 showShapeDialog = false
             },
             title = "Artwork shape",
-            current = config.artworkShape,
+            current = style.artworkShape,
             values = WidgetArtworkShape.entries,
             valueText = { it.label },
         )
@@ -381,6 +356,7 @@ fun WidgetDetailSettings(
                 WidgetPreviewStage(
                     widgetType = widgetType,
                     config = config,
+                    style = style,
                     artworkSeed = sharedArtworkSeed,
                     appTheme = appThemeSnapshot,
                     title = previewTitle,
@@ -389,6 +365,9 @@ fun WidgetDetailSettings(
                     isPlaying = isPlaying,
                     isLiked = previewLiked,
                     onPinClick = { pinWidgetToHome(context, widgetType) },
+                    onTileClick = if (widgetType == WidgetType.RECOGNITION) {
+                        { requestAddRecognitionTile(context) }
+                    } else null,
                 )
             }
 
@@ -399,26 +378,100 @@ fun WidgetDetailSettings(
                 )
             }
 
+            // Per-Widget Independent Color & Style
             item {
                 Material3SettingsGroup(
-                    title = "Appearance",
-                    items = listOf(
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.palette),
-                            title = { Text("Color theme") },
-                            description = { Text("${config.themeMode.label} • ${config.themeMode.subtitle}") },
-                            onClick = { showThemeDialog = true },
-                        ),
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.album),
-                            title = { Text("Artwork shape") },
-                            description = { Text(config.artworkShape.label) },
-                            onClick = { showShapeDialog = true },
-                        ),
-                    ),
+                    title = "Style for this widget",
+                    items = buildList {
+                        add(
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.palette),
+                                title = { Text("Color theme") },
+                                description = { Text("${style.themeMode.label} • ${style.themeMode.subtitle}") },
+                                onClick = { showThemeDialog = true },
+                            ),
+                        )
+                        if (style.themeMode == WidgetThemeMode.CUSTOM) {
+                            add(
+                                toggleItem(
+                                    R.drawable.dark_mode,
+                                    "Dark card tone",
+                                    "Switch custom color between deep dark and soft pastel card",
+                                    style.customDarkCard,
+                                ) { dark ->
+                                    WidgetPreferences.updateStyle(context, widgetType) { it.copy(customDarkCard = dark) }
+                                },
+                            )
+                        }
+                        if (widgetType != WidgetType.RECOGNITION && widgetType != WidgetType.TURNTABLE) {
+                            add(
+                                Material3SettingsItem(
+                                    icon = painterResource(R.drawable.album),
+                                    title = { Text("Artwork shape") },
+                                    description = { Text(style.artworkShape.label) },
+                                    onClick = { showShapeDialog = true },
+                                ),
+                            )
+                        }
+                    },
                 )
             }
 
+            // 12 Custom Color Swatches Picker
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(vertical = 16.dp)) {
+                        Text(
+                            text = "Custom color swatches",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 20.dp),
+                        )
+                        Text(
+                            text = "Tap any color to give ${widgetType.title} its own custom palette",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(WIDGET_CUSTOM_COLOR_SWATCHES) { argb ->
+                                val selected = style.themeMode == WidgetThemeMode.CUSTOM && style.customColorArgb == argb
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(argb))
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            } else {
+                                                Modifier.border(1.dp, Color.Black.copy(alpha = 0.15f), CircleShape)
+                                            },
+                                        )
+                                        .clickable {
+                                            WidgetPreferences.updateStyle(context, widgetType) {
+                                                it.copy(
+                                                    themeMode = WidgetThemeMode.CUSTOM,
+                                                    customColorArgb = argb,
+                                                )
+                                            }
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Per-Widget Opacity Slider
             item {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
@@ -437,7 +490,7 @@ fun WidgetDetailSettings(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "${(config.backgroundOpacity * 100f).roundToInt()}%",
+                                text = "${(style.backgroundOpacity * 100f).roundToInt()}%",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold,
@@ -445,12 +498,41 @@ fun WidgetDetailSettings(
                         }
                         Spacer(Modifier.height(6.dp))
                         Slider(
-                            value = config.backgroundOpacity,
+                            value = style.backgroundOpacity,
                             onValueChange = { value ->
-                                WidgetPreferences.update(context) { it.copy(backgroundOpacity = value) }
+                                WidgetPreferences.updateStyle(context, widgetType) { it.copy(backgroundOpacity = value) }
                             },
                             valueRange = 0.45f..1f,
                         )
+                    }
+                }
+            }
+
+            // Quick Actions: Apply to All & Reset
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            WidgetPreferences.applyStyleToAll(context, style)
+                            Toast.makeText(context, "Style applied to all widgets", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                    ) {
+                        Text("Apply to all", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            WidgetPreferences.resetWidget(context, widgetType)
+                            Toast.makeText(context, "${widgetType.title} reset to default", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                    ) {
+                        Text("Reset widget", maxLines = 1)
                     }
                 }
             }
@@ -538,6 +620,12 @@ private fun buildPerWidgetToggleItems(
             WidgetPreferences.update(context) { it.copy(playlistsShowSongCount = v) }
         },
     )
+
+    WidgetType.RECOGNITION -> listOf(
+        toggleItem(R.drawable.mic, "Show subtitle", "Display "Tap to listen" helper text under the mic", c.recognitionShowSubtitle) { v ->
+            WidgetPreferences.update(context) { it.copy(recognitionShowSubtitle = v) }
+        },
+    )
 }
 
 @Composable
@@ -562,6 +650,7 @@ private fun toggleItem(
 private fun WidgetPreviewStage(
     widgetType: WidgetType,
     config: WidgetConfig,
+    style: WidgetStyle,
     artworkSeed: Int?,
     appTheme: AppThemeColorsSnapshot,
     title: String,
@@ -570,10 +659,11 @@ private fun WidgetPreviewStage(
     isPlaying: Boolean,
     isLiked: Boolean,
     onPinClick: () -> Unit,
+    onTileClick: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val resolved = remember(config, artworkSeed, appTheme) {
-        WidgetColorResolver.resolve(context, config, artworkSeed, appTheme)
+    val resolved = remember(style, artworkSeed, appTheme) {
+        WidgetColorResolver.resolve(context, style, artworkSeed, appTheme)
     }
 
     val cardBg = Color(resolved.backgroundRgb).copy(alpha = resolved.bgAlphaInt / 255f)
@@ -588,7 +678,7 @@ private fun WidgetPreviewStage(
     val heartIcon = if (isLiked) R.drawable.widget_ic_heart_filled else R.drawable.widget_ic_heart_outline
     val progressTrack = Color(resolved.progressTrackColor)
 
-    val artShape: Shape = when (config.artworkShape) {
+    val artShape: Shape = when (style.artworkShape) {
         WidgetArtworkShape.ROUNDED -> RoundedCornerShape(14.dp)
         WidgetArtworkShape.COOKIE12 -> MaterialShapes.Cookie12Sided.toShape()
         WidgetArtworkShape.CIRCLE -> CircleShape
@@ -890,16 +980,63 @@ private fun WidgetPreviewStage(
                     }
                 }
             }
+
+            WidgetType.RECOGNITION -> {
+                Column(
+                    modifier = Modifier
+                        .size(164.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .background(cardBg)
+                        .padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(painterResource(R.drawable.mic), null, tint = onAccent, modifier = Modifier.size(26.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Identify song", color = onBg, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+                    if (config.recognitionShowSubtitle) {
+                        Text("Tap to listen", color = subOnBg, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(16.dp))
-        Button(
-            onClick = onPinClick,
-            shape = CircleShape,
-        ) {
-            Icon(painterResource(R.drawable.grid_view), null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Add to home screen")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onPinClick,
+                shape = CircleShape,
+            ) {
+                Icon(painterResource(R.drawable.grid_view), null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add widget")
+            }
+            if (onTileClick != null) {
+                OutlinedButton(
+                    onClick = onTileClick,
+                    shape = CircleShape,
+                ) {
+                    Icon(painterResource(R.drawable.mic), null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add QS Tile")
+                }
+            }
         }
     }
 }
@@ -956,6 +1093,7 @@ private fun widgetIconFor(type: WidgetType): Int = when (type) {
     WidgetType.EXPRESSIVE_PLAYER -> R.drawable.motion_photos_on
     WidgetType.TURNTABLE -> R.drawable.album
     WidgetType.PLAYLISTS -> R.drawable.playlist_play
+    WidgetType.RECOGNITION -> R.drawable.mic
 }
 
 private fun widgetReceiverFor(type: WidgetType): Class<*> = when (type) {
@@ -964,6 +1102,7 @@ private fun widgetReceiverFor(type: WidgetType): Class<*> = when (type) {
     WidgetType.EXPRESSIVE_PLAYER -> M3ExpressiveWidgetReceiver::class.java
     WidgetType.TURNTABLE -> M3VinylWidgetReceiver::class.java
     WidgetType.PLAYLISTS -> M3PlaylistWidgetReceiver::class.java
+    WidgetType.RECOGNITION -> M3RecognitionWidgetReceiver::class.java
 }
 
 private fun pinWidgetToHome(context: Context, type: WidgetType) {
@@ -977,4 +1116,27 @@ private fun pinWidgetToHome(context: Context, type: WidgetType) {
     } else {
         Toast.makeText(context, "Long-press your home screen → Widgets → M3-Play", Toast.LENGTH_LONG).show()
     }
+}
+
+private fun requestAddRecognitionTile(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val statusBarManager = context.getSystemService(StatusBarManager::class.java)
+        if (statusBarManager != null) {
+            statusBarManager.requestAddTileService(
+                ComponentName(context, M3RecognitionTileService::class.java),
+                "Identify song",
+                AndroidIcon.createWithResource(context, R.drawable.mic),
+                ContextCompat.getMainExecutor(context),
+            ) { resultCode ->
+                val msg = when (resultCode) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "Identify Song tile added to Quick Settings!"
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "Identify Song tile is already in Quick Settings"
+                    else -> null
+                }
+                if (msg != null) Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+    }
+    Toast.makeText(context, "Open Quick Settings → Edit → drag 'Identify song' tile", Toast.LENGTH_LONG).show()
 }

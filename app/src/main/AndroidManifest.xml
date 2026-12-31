@@ -566,6 +566,29 @@
                 android:resource="@xml/m3play_playlist_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.M3RecognitionWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_recognition_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/m3play_recognition_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.M3RecognitionTileService"
+            android:exported="true"
+            android:icon="@drawable/mic"
+            android:label="@string/qs_tile_recognition_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.j.m3play.cast.CastOptionsProvider" />

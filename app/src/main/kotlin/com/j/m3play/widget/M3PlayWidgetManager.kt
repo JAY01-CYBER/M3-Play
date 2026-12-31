@@ -168,8 +168,9 @@ class M3PlayWidgetManager @Inject constructor(
         val expressiveIds = appWidgetManager.getAppWidgetIds(ComponentName(context, M3ExpressiveWidgetReceiver::class.java))
         val turntableIds = appWidgetManager.getAppWidgetIds(ComponentName(context, M3VinylWidgetReceiver::class.java))
         val playlistIds = appWidgetManager.getAppWidgetIds(ComponentName(context, M3PlaylistWidgetReceiver::class.java))
+        val recogIds = appWidgetManager.getAppWidgetIds(ComponentName(context, M3RecognitionWidgetReceiver::class.java))
 
-        if (musicIds.isEmpty() && miniIds.isEmpty() && expressiveIds.isEmpty() && turntableIds.isEmpty() && playlistIds.isEmpty()) {
+        if (musicIds.isEmpty() && miniIds.isEmpty() && expressiveIds.isEmpty() && turntableIds.isEmpty() && playlistIds.isEmpty() && recogIds.isEmpty()) {
             return
         }
 
@@ -195,8 +196,6 @@ class M3PlayWidgetManager @Inject constructor(
 
         if (updateGeneration.get() != generation) return
 
-        val colors = WidgetColorResolver.resolve(context, config, cachedArtworkSeed)
-        val shapedArt = rawArt?.let { bitmapForShape(it, config.artworkShape) }
         val progressScaled = if (snap.durationMs > 0L) {
             ((snap.positionMs.coerceIn(0L, snap.durationMs).toFloat() / snap.durationMs.toFloat()) * 1000f)
                 .roundToInt()
@@ -204,22 +203,30 @@ class M3PlayWidgetManager @Inject constructor(
         } else 0
 
         if (musicIds.isNotEmpty()) {
-            val views = buildMusicPlayerViews(config, colors, snap.title, snap.artist, shapedArt, snap.isPlaying, snap.isLiked, progressScaled)
+            val style = config.styleFor(WidgetType.MUSIC_PLAYER)
+            val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
+            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) }
+            val views = buildMusicPlayerViews(config, colors, snap.title, snap.artist, art, snap.isPlaying, snap.isLiked, progressScaled)
             if (updateGeneration.get() == generation) {
                 musicIds.forEach { appWidgetManager.updateAppWidget(it, views) }
             }
         }
 
         if (miniIds.isNotEmpty()) {
-            val views = buildMiniPlayerViews(config, colors, snap.title, snap.artist, shapedArt, snap.isPlaying, snap.isLiked)
+            val style = config.styleFor(WidgetType.MINI_PLAYER)
+            val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
+            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) }
+            val views = buildMiniPlayerViews(config, colors, snap.title, snap.artist, art, snap.isPlaying, snap.isLiked)
             if (updateGeneration.get() == generation) {
                 miniIds.forEach { appWidgetManager.updateAppWidget(it, views) }
             }
         }
 
         if (expressiveIds.isNotEmpty()) {
+            val style = config.styleFor(WidgetType.EXPRESSIVE_PLAYER)
+            val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
             val expArt = rawArt?.let {
-                if (config.expressiveScallopedArt) getCookie12Bitmap(it) else bitmapForShape(it, config.artworkShape)
+                if (config.expressiveScallopedArt) getCookie12Bitmap(it) else bitmapForShape(it, style.artworkShape)
             }
             val views = buildExpressiveViews(config, colors, snap.title, expArt, snap.isPlaying, snap.isLiked)
             if (updateGeneration.get() == generation) {
@@ -228,6 +235,8 @@ class M3PlayWidgetManager @Inject constructor(
         }
 
         if (turntableIds.isNotEmpty()) {
+            val style = config.styleFor(WidgetType.TURNTABLE)
+            val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
             val discArt = rawArt?.let {
                 if (config.turntableVinylGrooves) getVinylDiscBitmap(it) else getCircularBitmap(it)
             }
@@ -238,11 +247,23 @@ class M3PlayWidgetManager @Inject constructor(
         }
 
         if (playlistIds.isNotEmpty()) {
+            val style = config.styleFor(WidgetType.PLAYLISTS)
+            val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
+            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) }
             val shortcuts = loadPlaylistShortcuts(config)
             if (updateGeneration.get() != generation) return
-            val views = buildPlaylistViews(config, colors, snap.title, snap.artist, shapedArt, snap.isPlaying, shortcuts)
+            val views = buildPlaylistViews(config, colors, snap.title, snap.artist, art, snap.isPlaying, shortcuts)
             if (updateGeneration.get() == generation) {
                 playlistIds.forEach { appWidgetManager.updateAppWidget(it, views) }
+            }
+        }
+
+        if (recogIds.isNotEmpty()) {
+            val style = config.styleFor(WidgetType.RECOGNITION)
+            val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
+            val views = buildRecognitionViews(config, colors)
+            if (updateGeneration.get() == generation) {
+                recogIds.forEach { appWidgetManager.updateAppWidget(it, views) }
             }
         }
     }
@@ -706,6 +727,35 @@ class M3PlayWidgetManager @Inject constructor(
             isLiked = p.getBoolean("isLiked", false),
             positionMs = p.getLong("positionMs", 0L),
             durationMs = p.getLong("durationMs", 0L),
+        )
+    }
+
+    private fun buildRecognitionViews(
+        config: WidgetConfig,
+        c: ResolvedWidgetPalette,
+    ): RemoteViews {
+        val v = RemoteViews(context.packageName, R.layout.widget_m3_recognition)
+        applyTint(v, R.id.wm_recog_bg, c.backgroundRgb, c.bgAlphaInt)
+        applyTint(v, R.id.wm_recog_ring, c.accentRgb, 52)
+        applyTint(v, R.id.wm_recog_btn_bg, c.accentRgb, 255)
+        applyTint(v, R.id.wm_recog_icon, c.onAccentColor, 255)
+        v.setTextColor(R.id.wm_recog_title, c.titleColor)
+        v.setViewVisibility(R.id.wm_recog_sub, if (config.recognitionShowSubtitle) View.VISIBLE else View.GONE)
+        v.setTextColor(R.id.wm_recog_sub, c.subtitleColor)
+        v.setOnClickPendingIntent(R.id.wm_recog_root, getOpenRecognitionIntent())
+        return v
+    }
+
+    private fun getOpenRecognitionIntent(): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("navigate_to", com.j.m3play.ui.screens.musicrecognition.MusicRecognitionRoute)
+        }
+        return PendingIntent.getActivity(
+            context,
+            9041,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
