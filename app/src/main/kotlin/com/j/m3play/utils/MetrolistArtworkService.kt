@@ -239,7 +239,8 @@ object MetrolistArtworkService {
 
     /**
      * Resolves ONLY Apple Music animated album artwork (editorialVideo).
-     * Never falls back to Spotify Canvas or YouTube Music video canvas.
+     * Searches both IN and US storefronts and checks top matching album/single
+     * collectionIds so regional & album-attached animated covers always load.
      */
     suspend fun resolveAppleMusicAnimatedCoverOnly(
         mediaId: String,
@@ -251,24 +252,152 @@ object MetrolistArtworkService {
     ): CanvasArtwork? = withContext(Dispatchers.IO) {
         val cleanTitle = normalizeSongTitle(songTitle)
         val cleanArtist = normalizeArtistName(artistName)
+        val primaryArtist = cleanArtist.split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty().ifBlank { cleanArtist }
         val cleanAlbum = albumName?.trim().orEmpty()
-        val key = "am_only|$mediaId|${cleanTitle.lowercase()}|${cleanArtist.lowercase()}|${cleanAlbum.lowercase()}|$preferTall|${resolution.name}"
+        val key = "am_only_v2|$mediaId|${cleanTitle.lowercase()}|${primaryArtist.lowercase()}|${cleanAlbum.lowercase()}|$preferTall|${resolution.name}"
         val now = System.currentTimeMillis()
         trackCache[key]?.takeIf { it.expiresAtMs > now }?.let { return@withContext it.artwork }
 
         val resolved = runCatching {
-            fetchAppleMusicAnimatedCover(
-                song = cleanTitle,
-                artist = cleanArtist,
-                album = cleanAlbum,
-                preferTall = preferTall,
-                resolution = resolution,
-            )
+            val tokenDeferred = async { getAppleMusicDevToken() }
+            val inCandidatesDeferred = async { searchAppleCollectionCandidates(cleanTitle, primaryArtist, cleanAlbum, "in") }
+            val usCandidatesDeferred = async { searchAppleCollectionCandidates(cleanTitle, primaryArtist, cleanAlbum, "us") }
+
+            val token = tokenDeferred.await() ?: return@runCatching null
+            val candidates = LinkedHashMap<Long, String>()
+            inCandidatesDeferred.await().forEach { id -> candidates.putIfAbsent(id, "in") }
+            usCandidatesDeferred.await().forEach { id -> candidates.putIfAbsent(id, "us") }
+
+            for ((collectionId, storefront) in candidates.entries.take(4)) {
+                val found = fetchAppleEditorialVideoForCollection(
+                    collectionId = collectionId,
+                    storefront = storefront,
+                    token = token,
+                    song = cleanTitle,
+                    artist = cleanArtist,
+                    album = cleanAlbum,
+                    preferTall = preferTall,
+                    resolution = resolution,
+                )
+                if (found != null) return@runCatching found
+            }
+            null
         }.getOrNull()?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
 
         val ttlMs = if (resolved != null) 20 * 60_000L else 60_000L
         trackCache[key] = CachedArtworkEntry(resolved, now + ttlMs)
         resolved
+    }
+
+    private suspend fun searchAppleCollectionCandidates(
+        song: String,
+        artist: String,
+        album: String,
+        country: String,
+    ): List<Long> {
+        val query = listOf(song, artist).filter { it.isNotBlank() }.joinToString(" ").ifBlank { album }
+        if (query.isBlank()) return emptyList()
+        val url = "https://itunes.apple.com/search"
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("term", query)
+            .addQueryParameter("entity", "song")
+            .addQueryParameter("country", country)
+            .addQueryParameter("limit", "10")
+            .build()
+
+        val body = httpGetText(url.toString()) ?: return emptyList()
+        val results = runCatching {
+            json.parseToJsonElement(body).jsonObject["results"]?.jsonArray
+        }.getOrNull().orEmpty()
+
+        val targetSong = normalizeForMatch(song)
+        val targetArtist = normalizeForMatch(artist)
+        val targetAlbum = normalizeForMatch(album)
+
+        return results.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val colId = obj["collectionId"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
+            val trackName = normalizeForMatch(obj["trackName"]?.jsonPrimitive?.content.orEmpty())
+            val artistCol = normalizeForMatch(obj["artistName"]?.jsonPrimitive?.content.orEmpty())
+            val colName = normalizeForMatch(obj["collectionName"]?.jsonPrimitive?.content.orEmpty())
+            var score = 0
+            if (targetSong.isNotBlank() && (trackName == targetSong || trackName.contains(targetSong) || targetSong.contains(trackName))) score += 4
+            if (targetArtist.isNotBlank() && (artistCol.contains(targetArtist) || targetArtist.contains(artistCol))) score += 4
+            if (targetAlbum.isNotBlank() && (colName.contains(targetAlbum) || targetAlbum.contains(colName))) score += 2
+            // Prefer full albums over "- Single" when both exist (Apple Music attaches motion covers to albums)
+            if (!colName.contains("single")) score += 1
+            if (score >= 4) colId to score else null
+        }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinct()
+            .take(3)
+    }
+
+    private suspend fun fetchAppleEditorialVideoForCollection(
+        collectionId: Long,
+        storefront: String,
+        token: String,
+        song: String,
+        artist: String,
+        album: String,
+        preferTall: Boolean,
+        resolution: AnimatedCoverResolution,
+    ): CanvasArtwork? {
+        val url = "https://amp-api.music.apple.com/v1/catalog/$storefront/albums/$collectionId"
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("art[url]", "f")
+            .addQueryParameter("extend", "editorialArtwork,editorialVideo")
+            .addQueryParameter("format[resources]", "map")
+            .addQueryParameter("platform", "web")
+            .build()
+
+        val body = httpGetText(
+            url = url.toString(),
+            headers = mapOf(
+                "Authorization" to "Bearer $token",
+                "Origin" to "https://music.apple.com",
+                "Accept" to "application/json",
+            ),
+            invalidateTokenOn401 = true,
+        ) ?: return null
+
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val attributes = (root["resources"] as? JsonObject)
+            ?.get("albums")?.let { it as? JsonObject }
+            ?.get(collectionId.toString())?.let { it as? JsonObject }
+            ?.get("attributes")?.let { it as? JsonObject }
+            ?: (root["data"] as? JsonArray)
+                ?.firstOrNull()?.let { it as? JsonObject }
+                ?.get("attributes")?.let { it as? JsonObject }
+            ?: return null
+
+        val ev = attributes["editorialVideo"] as? JsonObject ?: return null
+
+        fun videoUrlFor(key: String): String? =
+            (ev[key] as? JsonObject)?.get("video")?.let { it as? JsonPrimitive }?.content?.takeIf { it.isNotBlank() }
+
+        val tallMaster = listOf("motionTallVideo3x4", "motionDetailTall").firstNotNullOfOrNull(::videoUrlFor)
+        val squareMaster = listOf("motionSquareVideo1x1", "motionDetailSquare").firstNotNullOfOrNull(::videoUrlFor)
+        val firstMaster = if (preferTall) {
+            tallMaster ?: squareMaster ?: ev.keys.firstNotNullOfOrNull(::videoUrlFor)
+        } else {
+            squareMaster ?: tallMaster ?: ev.keys.firstNotNullOfOrNull(::videoUrlFor)
+        } ?: return null
+
+        val fallbackMaster = if (firstMaster == tallMaster) squareMaster else tallMaster
+        val primaryResolved = resolveBestHlsVariant(firstMaster, resolution) ?: firstMaster
+
+        return CanvasArtwork(
+            name = song,
+            artist = artist,
+            albumId = collectionId.toString(),
+            albumName = album.takeIf { it.isNotBlank() },
+            animated = primaryResolved,
+            videoUrl = fallbackMaster ?: primaryResolved,
+        )
     }
 
     suspend fun fetchAppleMusicArtistArtwork(

@@ -122,29 +122,27 @@ private val APPLE_MUSIC_MESH_SHADER =
             col = mix(prevCol, col, half(crossfade));
         }
 
-        // Post-blend vibrance lift (prevents complementary colors from turning grey/brown)
+        // Lift dark/shadowed covers (like warm indoor/brown/gold scenes) so they glow like Apple Music
+        float lum0 = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
+        if (lum0 > 0.02 && lum0 < 0.34) {
+            float lifted = mix(lum0, 0.34, 0.42);
+            col *= half(lifted / max(lum0, 0.001));
+        }
+
+        // Post-blend vibrance preservation
         float luma = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
-        col = clamp(mix(half3(half(luma)), col, half(1.26)), half3(0.0), half3(1.0));
+        col = clamp(mix(half3(half(luma)), col, half(1.22)), half3(0.0), half3(1.0));
 
-        // Keep rich deep floor on dark covers
-        col = max(col, half3(0.04, 0.04, 0.05));
-
-        // Soft perceptual luminance ceiling so white text & controls stay crisp
+        // Soft perceptual luminance ceiling (higher than before so warm tones stay rich, not charcoal)
         float lum = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
-        float targetMaxLum = 0.42;
+        float targetMaxLum = 0.50;
         if (lum > targetMaxLum) {
-            float compressed = targetMaxLum + (lum - targetMaxLum) * 0.14;
+            float compressed = targetMaxLum + (lum - targetMaxLum) * 0.16;
             col *= half(compressed / max(lum, 0.001));
         }
 
-        // Subtle bottom depth behind playback controls
-        float ny = clamp(frag.y / max(viewport.y, 1.0), 0.0, 1.0);
-        float t = clamp((ny - 0.45) / 0.55, 0.0, 1.0);
-        float smoothT = t * t * (3.0 - 2.0 * t);
-        col *= half(mix(1.0, 0.78, smoothT));
-
-        // Smooth dim when inline Lyrics or Playing Next queue is open
-        col *= half(1.0 - overlayDim * 0.22);
+        // Smooth dim only when inline Lyrics or Playing Next queue is open
+        col *= half(1.0 - overlayDim * 0.24);
 
         return half4(col, 1.0);
     }
