@@ -622,7 +622,7 @@ private fun buildPerWidgetToggleItems(
     )
 
     WidgetType.RECOGNITION -> listOf(
-        toggleItem(R.drawable.mic, "Show subtitle", "Display "Tap to listen" helper text under the mic", c.recognitionShowSubtitle) { v ->
+        toggleItem(R.drawable.mic, "Show subtitle", "Display 'Tap to listen' helper text under the mic", c.recognitionShowSubtitle) { v ->
             WidgetPreferences.update(context) { it.copy(recognitionShowSubtitle = v) }
         },
     )
