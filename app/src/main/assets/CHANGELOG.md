@@ -2,6 +2,38 @@
 
 All notable changes to the M3-Play project will be documented in this file.
 
+---v3.2.1
+# 🎉 Happy New Year 2027! — M3-Play v3.2.1
+**The Evolution of Music Experience** (`v3.1.0 → v3.2.1`)
+
+Wishing everyone a very **Happy New Year 2027!** 🎆✨ Start the year with a major evolution of M3-Play — bringing a completely refreshed visual experience, multi-platform playlist import, an ultra-fast Animated Canvas engine, deeper customisation, smoother animations, and powerful new features designed to make your music experience more personal than ever.
+
+## ✨ Major Changes
+- 📥 **Multi-Platform Playlist Import:** Import your playlists seamlessly from **Spotify, Apple Music, Deezer, Tidal, and Amazon Music**, complete with faster imports and clean monochrome platform badges in your Library.
+- 🎨 **18 Custom App Icons:** Introducing 18 unique app icons, each with its own design, mood, and dedicated app launch animation.
+- 💎 **Liquid Glass & Material 3 Expressive:** Super-smooth Liquid Glass and frosted-glass blur effects across the Home Screen, player controls, artwork backgrounds, and lyrics — aligned with official Material 3 Expressive color roles and expressive pull-to-refresh.
+- 🎵 **Redesigned Music Player & 5 New Styles:** Brand-new Main Player experience featuring **Apple Music** (velvety mesh background, flat pill sliders, pause-shrink artwork, Bluetooth indicator, inline queue & lyrics), **Modern**, **Classic**, **Vintage**, and **Fullscreen Bleed** styles with spring Play/Prev/Next animations and SharedElement shrink-and-fly transitions.
+- ⚡ **Ultra-Fast Multi-Source Animated Canvas:** Direct Spotify Protobuf Canvas API, pre-warmed WebPlayer session (`Client-Token`), 4-provider parallel race (Spotify, Tidal Video Covers, Apple Music, Monochrome), full-clip Media3 disk cache, and background queue prefetching.
+- 🎬 **YouTube Music Video Canvas:** Official counterpart/OMV video resolution via the PoToken/cipher pipeline for both logged-in and guest users — with instant start, background 4×3s highlight clip muxing, LRU disk cache, and letterbox auto-zoom.
+
+## 🌟 Notable New Features
+- 📱 **Widgets Studio & 5 Widget Styles:** Full Android Home Screen Widget support with live 1:1 previews, per-widget custom color themes/swatches, a dedicated **Song Recognition widget**, and a **Quick Settings Tile**.
+- 📡 **Google Cast & Android Auto:** Stream your music seamlessly to Chromecast and Google Cast-compatible devices (GMS build), plus Android Auto support for in-car listening.
+- 🎤 **Lyrics Above Artwork & LyricsV2 Karaoke:** Inline Lyrics Above Artwork mode with word-by-word LyricsV2 karaoke rendering, synced animation styles, TTML/word-gap fixes, and automatic lyrics fetching.
+- 🍎 **Apple Music Animated Covers & Artist Visuals:** Searches both IN and US storefronts for Apple Music animated covers, album editorial videos, and artist artwork.
+- 🌈 **Personalisation & Dedicated Settings:** Custom Font support, new Theme Palette styles, Liquid player background, and clean dedicated settings pages for Player Styles, Artwork/Canvas, and Mini Player selection.
+- 🔗 **Last.fm, Discord & Phonetic Packs:** Full Last.fm integration, persistent Discord OAuth token, and on-demand phonetic packs.
+
+## 🛠️ Improvements & Fixes
+- ♾️ Wired infinite Autoplay queue and persisted Lyrics/Queue state on Back navigation.
+- 🖼️ Auto-promote Compact mode to Fullscreen Canvas when ready, added mini-thumbnail beside title, and cleaned up the Now Playing header.
+- 💾 Upgraded Backup & Import screens to Material3SettingsGroup with ModalBottomSheet dialogs and crisp vector icons.
+- 🚀 Applied R8 Full Mode optimization for a smaller, faster APK.
+- 🧩 Fixed cold-start blank white widgets, Playlists widget RemoteViews crash, and live play/pause/like/progress sync.
+- 🔧 Fixed AlbumScreen animated video bleed glitch, immersive navigation/status bar inset loop, Spotify Liked Songs categorization, and fullscreen Canvas horizontal cut lines.
+
+**Your music. Your style. Your M3-Play.** 🎧
+
 ---v3.1.0
 # Major changes
 - Completely redesigned Search Page and improved Search Results interface (@JAY01-CYBER)
