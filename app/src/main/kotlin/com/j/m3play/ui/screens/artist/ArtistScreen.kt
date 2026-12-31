@@ -5,6 +5,8 @@
 
 package com.j.m3play.ui.screens.artist
 
+import androidx.compose.ui.draw.clipToBounds
+
 import com.j.m3play.utils.rememberEnumPreference
 
 import com.j.m3play.utils.MetrolistArtworkService
@@ -864,7 +866,7 @@ private fun ArtistGlossyHeader(
     val screenHeight = configuration.screenHeightDp.dp
 
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(modifier = Modifier.fillMaxWidth().height(screenHeight * 0.6f)) {
+        Box(modifier = Modifier.fillMaxWidth().height(screenHeight * 0.6f).clipToBounds()) {
             
             // Hero Image Backdrop with perfectly smooth fade to Solid Background
             if (thumbnail != null) {

@@ -8,6 +8,8 @@
 
 package com.j.m3play.ui.screens
 
+import androidx.compose.ui.draw.clipToBounds
+
 import com.j.m3play.utils.rememberEnumPreference
 
 import com.j.m3play.utils.MetrolistArtworkService
@@ -401,6 +403,7 @@ fun AlbumScreen(
                             AlbumGlossyHeader(
                                 albumWithSongs = localAlbumWithSongs,
                                 albumVideoUrl = appleAlbumVideoUrl,
+                                isHeaderVisible = !showTopBarTitle,
                                 wrappedSongsSize = wrappedSongs.size,
                                 navController = navController,
                                 playerConnection = playerConnection,
@@ -854,6 +857,7 @@ fun AlbumScreen(
 private fun AlbumGlossyHeader(
     albumWithSongs: AlbumWithSongs,
     albumVideoUrl: String? = null,
+    isHeaderVisible: Boolean = true,
     wrappedSongsSize: Int,
     navController: NavController,
     playerConnection: com.j.m3play.playback.PlayerConnection,
@@ -872,27 +876,29 @@ private fun AlbumGlossyHeader(
     val screenHeight = configuration.screenHeightDp.dp
 
     Column(modifier = modifier.fillMaxWidth().padding(bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(modifier = Modifier.fillMaxWidth().height(screenHeight / 2)) {
+        Box(modifier = Modifier.fillMaxWidth().height(screenHeight / 2).clipToBounds()) {
+            // Static artwork feeds Haze glass blur for top buttons at zero video overhead
             Box(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState, zIndex = -1f, key = "playlist-artwork")) {
-                AsyncImage(model = albumWithSongs.album.thumbnailUrl?.resize(1000, 1000), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                if (!albumVideoUrl.isNullOrBlank()) {
-                    var videoReady by remember(albumVideoUrl) { mutableStateOf(false) }
-                    val videoAlpha by animateFloatAsState(
-                        targetValue = if (videoReady) 1f else 0f,
-                        animationSpec = tween(durationMillis = 360),
-                        label = "albumHeaderVideoAlpha",
-                    )
-                    CanvasArtworkPlayer(
-                        primaryUrl = albumVideoUrl,
-                        fallbackUrl = null,
-                        isPlaying = true,
-                        onVideoReadyChanged = { videoReady = it },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = videoAlpha },
-                    )
-                }
-                
+                AsyncImage(
+                    model = albumWithSongs.album.thumbnailUrl?.resize(1000, 1000),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            // Hardware-composited Apple Music album video, strictly clipped to header bounds
+            if (!albumVideoUrl.isNullOrBlank()) {
+                CanvasArtworkPlayer(
+                    primaryUrl = albumVideoUrl,
+                    fallbackUrl = null,
+                    isPlaying = isHeaderVisible,
+                    modifier = Modifier.fillMaxSize().clipToBounds(),
+                )
+            }
+
+            // Gradient fade + Album title/artist overlay on top of artwork/video
+            Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier.fillMaxWidth().height(screenHeight * 0.35f).align(Alignment.BottomCenter)
                         .background(Brush.verticalGradient(0.0f to Color.Transparent, 0.4f to solidBgColor.copy(alpha = 0.4f), 0.8f to solidBgColor.copy(alpha = 0.9f), 1.0f to solidBgColor))
@@ -955,7 +961,7 @@ private fun AlbumGlossyHeader(
                         Text("Album • $year", style = MaterialTheme.typography.bodyMedium, color = smartTextColor.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                     }
                 }
-            }
+                        }
 
             Row(
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)),

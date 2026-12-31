@@ -417,7 +417,7 @@ object MetrolistArtworkService {
 
         val cleanArtist = normalizeArtistName(artistName)
         val primaryArtist = cleanArtist.split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty().ifBlank { cleanArtist }
-        val key = "am_album_vid|${cleanAlbum.lowercase()}|${primaryArtist.lowercase()}|${videoResolution.name}"
+        val key = "am_album_vid_v2|${cleanAlbum.lowercase()}|${primaryArtist.lowercase()}|${videoResolution.name}"
         val now = System.currentTimeMillis()
         trackCache[key]?.takeIf { it.expiresAtMs > now }?.let { return@withContext it.artwork?.animated }
 
@@ -439,7 +439,7 @@ object MetrolistArtworkService {
                     song = cleanAlbum,
                     artist = cleanArtist,
                     album = cleanAlbum,
-                    preferTall = true,
+                    preferTall = false,
                     resolution = videoResolution,
                 )
                 if (found != null && !found.animated.isNullOrBlank()) {

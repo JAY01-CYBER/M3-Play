@@ -18,6 +18,8 @@
 
 package com.j.m3play.ui.player
 
+import androidx.compose.ui.draw.clipToBounds
+
 import com.j.m3play.constants.ArtworkSource
 
 import kotlin.math.max
@@ -1071,7 +1073,8 @@ internal fun CanvasArtworkPlayer(
     // on widescreen YouTube music videos (e.g. 21:9 encoded in 16:9) without distorting normal videos.
     LaunchedEffect(currentUrl, textureViewRef, isVideoReady, isPlaying) {
         val tv = textureViewRef ?: return@LaunchedEffect
-        if (!isVideoReady) {
+        val isYouTubeVideo = currentUrl.trim().lowercase().contains("googlevideo.com")
+        if (!isYouTubeVideo || !isVideoReady) {
             tv.animate().cancel()
             tv.scaleX = 1f
             tv.scaleY = 1f
@@ -1125,9 +1128,15 @@ internal fun CanvasArtworkPlayer(
                     useController = false
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    clipChildren = true
+                    clipToPadding = true
+                    clipToOutline = true
+                    outlineProvider = android.view.ViewOutlineProvider.BOUNDS
 
                     val surfaceParent = this.videoSurfaceView?.parent as? android.view.ViewGroup
                     if (surfaceParent != null) {
+                        surfaceParent.clipChildren = true
+                        surfaceParent.clipToPadding = true
                         val index = surfaceParent.indexOfChild(this.videoSurfaceView)
                         surfaceParent.removeView(this.videoSurfaceView)
                         surfaceParent.addView(textureView, index)
@@ -1145,7 +1154,7 @@ internal fun CanvasArtworkPlayer(
                     }
                 }
             },
-            modifier = modifier.alpha(alpha),
+            modifier = modifier.clipToBounds().alpha(alpha),
         )
     }
 }
