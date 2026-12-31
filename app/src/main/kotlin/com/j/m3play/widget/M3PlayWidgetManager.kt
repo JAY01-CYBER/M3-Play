@@ -507,38 +507,47 @@ class M3PlayWidgetManager @Inject constructor(
             }
 
             WidgetThemeMode.DYNAMIC -> {
-                val (bg, card, title, sub, accent, onAccent, btnSurf) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val dyn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     if (isNight) {
-                        val b = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
-                        val c = ContextCompat.getColor(context, android.R.color.system_neutral1_800)
-                        val a = ContextCompat.getColor(context, android.R.color.system_accent1_200)
-                        val oa = ContextCompat.getColor(context, android.R.color.system_accent1_800)
-                        arrayOf(b, c, 0xFFF3EFF6.toInt(), 0xFFC8C2CE.toInt(), a, oa, Color.WHITE)
+                        intArrayOf(
+                            ContextCompat.getColor(context, android.R.color.system_neutral1_900),
+                            ContextCompat.getColor(context, android.R.color.system_neutral1_800),
+                            0xFFF3EFF6.toInt(),
+                            0xFFC8C2CE.toInt(),
+                            ContextCompat.getColor(context, android.R.color.system_accent1_200),
+                            ContextCompat.getColor(context, android.R.color.system_accent1_800),
+                            Color.WHITE,
+                        )
                     } else {
-                        val b = ContextCompat.getColor(context, android.R.color.system_neutral1_50)
-                        val c = ContextCompat.getColor(context, android.R.color.system_neutral1_100)
-                        val a = ContextCompat.getColor(context, android.R.color.system_accent1_600)
-                        arrayOf(b, c, 0xFF1D1B20.toInt(), 0xFF49454F.toInt(), a, Color.WHITE, Color.BLACK)
+                        intArrayOf(
+                            ContextCompat.getColor(context, android.R.color.system_neutral1_50),
+                            ContextCompat.getColor(context, android.R.color.system_neutral1_100),
+                            0xFF1D1B20.toInt(),
+                            0xFF49454F.toInt(),
+                            ContextCompat.getColor(context, android.R.color.system_accent1_600),
+                            Color.WHITE,
+                            Color.BLACK,
+                        )
                     }
                 } else {
                     if (isNight) {
-                        arrayOf(0xFF201E26.toInt(), 0xFF2E2B36.toInt(), Color.WHITE, 0xFFCAC4D0.toInt(), 0xFFD0BCFF.toInt(), 0xFF381E72.toInt(), Color.WHITE)
+                        intArrayOf(0xFF201E26.toInt(), 0xFF2E2B36.toInt(), Color.WHITE, 0xFFCAC4D0.toInt(), 0xFFD0BCFF.toInt(), 0xFF381E72.toInt(), Color.WHITE)
                     } else {
-                        arrayOf(0xFFF4EFF8.toInt(), 0xFFE8E0EE.toInt(), 0xFF1D1B20.toInt(), 0xFF49454F.toInt(), 0xFF6750A4.toInt(), Color.WHITE, Color.BLACK)
+                        intArrayOf(0xFFF4EFF8.toInt(), 0xFFE8E0EE.toInt(), 0xFF1D1B20.toInt(), 0xFF49454F.toInt(), 0xFF6750A4.toInt(), Color.WHITE, Color.BLACK)
                     }
                 }
                 ResolvedWidgetPalette(
-                    backgroundRgb = bg,
+                    backgroundRgb = dyn[0],
                     bgAlphaInt = opacityInt,
-                    cardRgb = card,
+                    cardRgb = dyn[1],
                     cardAlphaInt = opacityInt,
-                    titleColor = title,
-                    subtitleColor = sub,
-                    accentRgb = accent,
-                    onAccentColor = onAccent,
-                    buttonSurfaceRgb = btnSurf,
+                    titleColor = dyn[2],
+                    subtitleColor = dyn[3],
+                    accentRgb = dyn[4],
+                    onAccentColor = dyn[5],
+                    buttonSurfaceRgb = dyn[6],
                     buttonSurfaceAlphaInt = if (isNight) 32 else 22,
-                    buttonIconColor = title,
+                    buttonIconColor = dyn[2],
                     likeActiveColor = 0xFFE91E63.toInt(),
                 )
             }
