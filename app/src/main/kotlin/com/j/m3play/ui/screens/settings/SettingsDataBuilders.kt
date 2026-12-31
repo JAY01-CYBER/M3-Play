@@ -1,4 +1,14 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.settings
+
+import androidx.compose.runtime.remember
 
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -23,6 +33,15 @@ fun buildSettingsGroups(
     context: Context,
     resetSearch: () -> Unit,
 ): List<SettingsGroup> = buildList {
+    val hasAndroidAuto = remember(context) {
+        try {
+            context.packageManager.getPackageInfo("com.google.android.projection.gearhead", 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
 
     add(
         SettingsGroup(
@@ -36,6 +55,14 @@ fun buildSettingsGroups(
                     keywords = listOf("theme", "palette", "material you", "dynamic color", "font", "ui"),
                     onClick = { resetSearch(); navController.navigate("settings/appearance") },
                 ),
+                SettingsItem(
+                    icon = painterResource(R.drawable.grid_view),
+                    title = "Widgets",
+                    subtitle = "Choose the buttons, themes and details on your home screen widgets",
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    keywords = listOf("widget", "widgets", "home screen", "turntable", "vinyl", "expressive", "mini player", "playlists"),
+                    onClick = { resetSearch(); navController.navigate("settings/widgets") },
+                ),
             ),
         ),
     )
@@ -43,22 +70,50 @@ fun buildSettingsGroups(
     add(
         SettingsGroup(
             title = stringResource(R.string.settings_section_player_content),
-            items = listOf(
+            items = listOfNotNull(
                 SettingsItem(
                     icon = painterResource(R.drawable.play),
                     title = stringResource(R.string.player_and_audio),
                     subtitle = stringResource(R.string.audio_quality),
                     accentColor = MaterialTheme.colorScheme.tertiary,
-                    keywords = listOf("audio", "playback", "volume", "quality", "equalizer", "crossfade"),
+                    keywords = listOf("audio", "playback", "volume", "quality", "equalizer", "crossfade", "silence", "queue"),
                     onClick = { resetSearch(); navController.navigate("settings/player") },
+                ),
+                SettingsItem(
+                    icon = painterResource(R.drawable.lyrics),
+                    title = stringResource(R.string.lyrics),
+                    subtitle = "Providers, romanization, translation & offline packs",
+                    accentColor = MaterialTheme.colorScheme.primary,
+                    keywords = listOf("lyrics", "romanize", "phonetic", "pack", "offline", "translate", "japanese", "korean", "hindi", "chinese", "lrclib", "kugou"),
+                    onClick = { resetSearch(); navController.navigate("settings/lyrics") },
                 ),
                 SettingsItem(
                     icon = painterResource(R.drawable.language),
                     title = stringResource(R.string.content),
                     subtitle = stringResource(R.string.content_language),
                     accentColor = MaterialTheme.colorScheme.secondary,
-                    keywords = listOf("language", "content", "lyrics", "translation", "region"),
+                    keywords = listOf("language", "content", "region", "country", "explicit", "home", "quick picks"),
                     onClick = { resetSearch(); navController.navigate("settings/content") },
+                ),
+                if (hasAndroidAuto) {
+                    SettingsItem(
+                        icon = painterResource(R.drawable.ic_android_auto),
+                        title = stringResource(R.string.android_auto),
+                        subtitle = "Sections, quick-add playlist & search",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        keywords = listOf("android auto", "car", "automotive", "driving", "voice", "search", "playlist", "mixes"),
+                        onClick = { resetSearch(); navController.navigate("settings/android_auto") },
+                    )
+                } else {
+                    null
+                },
+                SettingsItem(
+                    icon = painterResource(R.drawable.wifi_proxy),
+                    title = stringResource(R.string.proxy),
+                    subtitle = "HTTP / SOCKS proxy & stream routing",
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    keywords = listOf("proxy", "network", "http", "socks", "bypass", "connection"),
+                    onClick = { resetSearch(); navController.navigate("settings/network") },
                 ),
                 SettingsItem(
                     icon = painterResource(R.drawable.token),
@@ -179,15 +234,38 @@ fun buildSettingsGroups(
                         onClick = { resetSearch(); navController.navigate("settings/misc") },
                     ),
                 )
+                if (BuildConfig.UPDATER_AVAILABLE) {
+                    add(
+                        SettingsItem(
+                            icon = painterResource(R.drawable.update),
+                            title = stringResource(R.string.updates),
+                            subtitle = if (hasUpdate) stringResource(R.string.new_version_available) else BuildConfig.VERSION_NAME,
+                            showUpdateIndicator = hasUpdate,
+                            accentColor = if (hasUpdate) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                            keywords = listOf("update", "version", "release", "changelog"),
+                            onClick = { resetSearch(); navController.navigate("settings/update") },
+                        ),
+                    )
+                }
                 add(
                     SettingsItem(
-                        icon = painterResource(R.drawable.update),
-                        title = stringResource(R.string.updates),
-                        subtitle = if (hasUpdate) stringResource(R.string.new_version_available) else BuildConfig.VERSION_NAME,
-                        showUpdateIndicator = hasUpdate,
-                        accentColor = if (hasUpdate) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                        keywords = listOf("update", "version", "release", "changelog"),
-                        onClick = { resetSearch(); navController.navigate("settings/update") },
+                        icon = painterResource(R.drawable.ic_donate_heart),
+                        title = "Support & Donate",
+                        subtitle = "UPI, Razorpay, GitHub Sponsors & Buy Me a Coffee",
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        keywords = listOf("donate", "support", "sponsor", "upi", "razorpay", "github", "coffee", "buy me a coffee"),
+                        onClick = { resetSearch(); navController.navigate("settings/donate") },
+                    ),
+                )
+                val showChangelog = com.j.m3play.LocalChangelogState.current
+                add(
+                    SettingsItem(
+                        icon = painterResource(R.drawable.history),
+                        title = stringResource(R.string.changelog),
+                        subtitle = "v${BuildConfig.VERSION_NAME}",
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                        keywords = listOf("changelog", "whats new", "release notes", "history", "version"),
+                        onClick = { resetSearch(); showChangelog.value = true },
                     ),
                 )
                 add(
@@ -210,6 +288,14 @@ fun buildInternalItems(
     navController: NavController,
     resetSearch: () -> Unit,
 ): List<SettingsItem> = listOf(
+    SettingsItem(
+        icon = painterResource(R.drawable.offline),
+        title = "Offline Phonetic Packs",
+        subtitle = stringResource(R.string.lyrics),
+        accentColor = MaterialTheme.colorScheme.primary,
+        keywords = listOf("phonetic", "pack", "offline", "dictionary", "japanese", "chinese", "cantonese", "romanize", "lpd"),
+        onClick = { resetSearch(); navController.navigate("settings/lyrics") },
+    ),
     SettingsItem(
         icon = painterResource(R.drawable.palette),
         title = stringResource(R.string.theme_creator_title),

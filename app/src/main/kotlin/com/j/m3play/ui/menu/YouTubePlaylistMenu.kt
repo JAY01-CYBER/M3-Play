@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -6,6 +14,11 @@
  */
 
 package com.j.m3play.ui.menu
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.j.m3play.utils.PlaylistExporter
 
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -109,6 +122,47 @@ fun YouTubePlaylistMenu(
     snackbarHostState: androidx.compose.material3.SnackbarHostState? = null,
 ) {
     val context = LocalContext.current
+    val exportScope = rememberCoroutineScope()
+    val ytExportM3uLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val resolvedSongs = if (songs.isNotEmpty()) songs else fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
+                val tracks = PlaylistExporter.fromOnlineSongs(resolvedSongs)
+                if (tracks.isEmpty()) {
+                    Toast.makeText(context, "No songs to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toM3u(tracks))
+                        .onSuccess { Toast.makeText(context, "Exported ${tracks.size} songs (.m3u)", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show() }
+                }
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
+    val ytExportCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            exportScope.launch {
+                val resolvedSongs = if (songs.isNotEmpty()) songs else fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
+                val tracks = PlaylistExporter.fromOnlineSongs(resolvedSongs)
+                if (tracks.isEmpty()) {
+                    Toast.makeText(context, "No songs to export", Toast.LENGTH_SHORT).show()
+                } else {
+                    PlaylistExporter.writeToUri(context, uri, PlaylistExporter.toCsv(tracks))
+                        .onSuccess { Toast.makeText(context, "Exported ${tracks.size} songs (.csv)", Toast.LENGTH_SHORT).show() }
+                        .onFailure { Toast.makeText(context, "Export failed", Toast.LENGTH_SHORT).show() }
+                }
+                onDismiss()
+            }
+        } else {
+            onDismiss()
+        }
+    }
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -129,7 +183,7 @@ fun YouTubePlaylistMenu(
         onGetSong = { targetPlaylist ->
             val allSongs = songs
                 .ifEmpty {
-                    YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                    fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                 }.map {
                     it.toMediaMetadata()
                 }
@@ -180,7 +234,7 @@ fun YouTubePlaylistMenu(
                                     insert(playlistEntity)
                                     coroutineScope.launch(Dispatchers.IO) {
                                         songs.ifEmpty {
-                                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                            fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                         }.map { it.toMediaMetadata() }
                                             .onEach(::insert)
                                             .mapIndexed { index, song ->
@@ -283,7 +337,7 @@ fun YouTubePlaylistMenu(
         onGetSong = {
             val allSongs = songs
                 .ifEmpty {
-                    YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                    fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                 }.map {
                     it.toMediaMetadata()
                 }
@@ -434,7 +488,7 @@ fun YouTubePlaylistMenu(
     }
 
     LazyColumn(
-        userScrollEnabled = !isPortrait,
+        userScrollEnabled = true,
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,
@@ -475,7 +529,7 @@ fun YouTubePlaylistMenu(
                                 songs
                                     .ifEmpty {
                                         withContext(Dispatchers.IO) {
-                                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                            fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                         }
                                     }.let { list ->
                                         playerConnection.playNext(list.map { it.toMediaItem() })
@@ -504,7 +558,7 @@ fun YouTubePlaylistMenu(
                                 songs
                                     .ifEmpty {
                                         withContext(Dispatchers.IO) {
-                                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                            fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                         }
                                     }.let { list ->
                                         playerConnection.addToQueue(list.map { it.toMediaItem() })
@@ -601,7 +655,7 @@ fun YouTubePlaylistMenu(
                                         try {
                                             val currentDbPlaylist = dbPlaylist
                                             if (currentDbPlaylist?.playlist == null) {
-                                                val playlistPage = YouTube.playlist(playlist.id).completed().getOrNull()
+                                                val playlistPage = fetchPlaylistForMenu(playlist.id)
                                                 val fetchedSongs = playlistPage?.songs.orEmpty().map { it.toMediaMetadata() }
 
                                                 if (fetchedSongs.isEmpty() && newValue) {
@@ -747,7 +801,7 @@ fun YouTubePlaylistMenu(
                                     songs
                                         .ifEmpty {
                                             withContext(Dispatchers.IO) {
-                                                YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
+                                                fetchPlaylistForMenu(playlist.id)?.songs.orEmpty()
                                             }
                                         }.forEach { song ->
                                             val downloadRequest =
@@ -799,6 +853,42 @@ fun YouTubePlaylistMenu(
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     )
 
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+
+                    ListItem(
+                        headlineContent = { Text(text = "Export (.m3u)") },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.download),
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            ytExportM3uLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.title, "m3u"))
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+
+                    ListItem(
+                        headlineContent = { Text(text = "Export (.csv)") },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.download),
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            ytExportCsvLauncher.launch(PlaylistExporter.sanitizeFileName(playlist.title, "csv"))
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    )
+
                     if (canSelect) {
                         HorizontalDivider(
                             modifier = dividerModifier,
@@ -823,5 +913,15 @@ fun YouTubePlaylistMenu(
                 }
             }
         }
+    }
+}
+
+private suspend fun fetchPlaylistForMenu(playlistId: String): com.j.m3play.innertube.pages.PlaylistPage? {
+    val cleanId = playlistId.removePrefix("VL")
+    val isDynamicMix = cleanId.startsWith("RD") && !cleanId.startsWith("RDCLAK")
+    return if (isDynamicMix) {
+        YouTube.playlist(playlistId).getOrNull()
+    } else {
+        YouTube.playlist(playlistId).completed().getOrNull()
     }
 }

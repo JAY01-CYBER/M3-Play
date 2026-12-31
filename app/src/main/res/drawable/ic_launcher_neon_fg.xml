@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Outer soft crimson aura -->
+    <path
+        android:pathData="M45,70 m-12,0 a12,11.5 0 1,0 24,0 a12,11.5 0 1,0 -24,0"
+        android:strokeColor="#3DFF001A"
+        android:strokeWidth="10"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M56.5,70 C56.2,56 54.8,42 54.5,27 C61,32 68.5,35.5 76.5,38.5 C69.5,41.5 62.5,40.5 55.5,37.5"
+        android:strokeColor="#40FF001A"
+        android:strokeWidth="9.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Mid intense crimson glow -->
+    <path
+        android:pathData="M45,70 m-11.5,0 a11.5,11 0 1,0 23,0 a11.5,11 0 1,0 -23,0"
+        android:strokeColor="#99FF0F24"
+        android:strokeWidth="5.8"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M56.2,70 C56.0,56 54.8,42 54.5,27.2 C61.2,32.2 68.8,35.8 76.2,38.6 C69.4,41.2 62.4,40.2 55.6,37.4"
+        android:strokeColor="#A8FF1428"
+        android:strokeWidth="5.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Swirling vortex filaments inside the note head -->
+    <path
+        android:pathData="M34.5,71 C34,63 40.5,58.5 47,59.5 C53.5,60.5 57,66.5 55.5,73 C54,79.5 47,82.5 40.5,80 C36,78.2 33.8,74 34.5,71"
+        android:strokeColor="#FF2430"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M37.5,70.5 C37.5,65 42,61.5 47,62.2 C51.5,62.8 54,67.5 52.8,72 C51.5,76.5 46.5,78.8 42,77 C38.8,75.6 37.5,73 37.5,70.5"
+        android:strokeColor="#FF5238"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M40.5,70.2 C40.8,66.8 43.8,64.8 47,65.4 C49.6,65.9 50.8,68.8 49.8,71.4 C48.8,73.8 45.8,75 43.2,73.8"
+        android:strokeColor="#CC0018"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M32.8,67.5 C31.5,74.5 36.2,82 44.5,82.8 C51.5,83.4 57.2,78.5 58.2,72"
+        android:strokeColor="#FF3B2F"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Electric strands along stem and flag -->
+    <path
+        android:pathData="M56.2,70.5 C56.0,56.5 54.9,42 54.6,27.2 C61.2,32.2 68.5,35.8 76.2,38.6 C69.5,41.0 62.6,39.8 55.6,37.2"
+        android:strokeColor="#FF3333"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M54.3,68 C54.0,54 53.2,41 53.5,28.5 C59.8,33.5 67.2,36.8 74.5,38.8"
+        android:strokeColor="#FF6B47"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M57.6,66 C57.8,54 56.8,43 56.4,31 C62,34.8 68,37.2 73.5,39.2"
+        android:strokeColor="#E6001E"
+        android:strokeWidth="1.1"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- White-hot inner core filament -->
+    <path
+        android:pathData="M55.8,69 C55.6,55.5 54.7,42 54.6,28.2 C60.5,32.8 67.8,36.2 74.8,38.6"
+        android:strokeColor="#FFC2A8"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M35.5,73.5 C37.2,79.2 44.2,81.8 50.5,79.2 C54.5,77.5 56.5,73.5 56.2,69"
+        android:strokeColor="#FFA688"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Flame wisps -->
+    <path
+        android:pathData="M54.5,27 C52.5,23.5 53.5,21.2 55.5,22.5 M76.2,38.6 C79.5,39.2 81.2,37.8 82.2,36.2 M34.5,63 C32.2,60.5 31.8,58 33.5,56.5 M42,82.5 C40,85.2 38.2,86.2 36.2,85.5"
+        android:strokeColor="#CCFF2A32"
+        android:strokeWidth="1.0"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Glowing ember sparks -->
+    <path android:pathData="M48,27 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" android:fillColor="#FF4D38" />
+    <path android:pathData="M62,25 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#FF222A" />
+    <path android:pathData="M78,33 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0" android:fillColor="#FF3D2E" />
+    <path android:pathData="M71,45 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" android:fillColor="#FF5A3D" />
+    <path android:pathData="M47,47 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" android:fillColor="#FF2E34" />
+    <path android:pathData="M64,53 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0" android:fillColor="#FF7552" />
+    <path android:pathData="M30,61 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0" android:fillColor="#FF3830" />
+    <path android:pathData="M28,74 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#E61922" />
+    <path android:pathData="M62,78 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" android:fillColor="#FF4F3A" />
+    <path android:pathData="M52,85 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#FF262E" />
+    <path android:pathData="M34,83 a0.9,0.9 0 1,0 1.8,0 a0.9,0.9 0 1,0 -1.8,0" android:fillColor="#FF8566" />
+    <path android:pathData="M60,31 a0.8,0.8 0 1,0 1.6,0 a0.8,0.8 0 1,0 -1.6,0" android:fillColor="#FFD1B8" />
+</vector>

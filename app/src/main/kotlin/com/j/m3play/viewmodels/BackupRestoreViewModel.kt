@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -6,6 +14,58 @@
  */
 
 package com.j.m3play.viewmodels
+
+import kotlinx.coroutines.sync.withPermit
+
+import kotlinx.coroutines.sync.Semaphore
+
+import kotlinx.coroutines.coroutineScope
+
+import kotlinx.coroutines.awaitAll
+
+import kotlinx.coroutines.async
+
+import java.util.concurrent.atomic.AtomicInteger
+
+import com.j.m3play.backup.PlaylistSourceStore
+
+import kotlinx.serialization.json.Json
+
+import kotlinx.serialization.encodeToString
+
+import kotlinx.serialization.decodeFromString
+
+import com.j.m3play.backup.ConnectedPlatformAccount
+
+import com.j.m3play.backup.RemotePlaylistItem
+
+import com.j.m3play.backup.PlatformSession
+
+import com.j.m3play.backup.PlatformAccountImporter
+
+import com.j.m3play.backup.ParsedExternalPlaylist
+
+import com.j.m3play.backup.ImportPlatform
+
+import android.webkit.CookieManager
+
+import com.j.m3play.backup.UnifiedPlaylistImporter
+
+import com.j.m3play.backup.PlaylistImportSummary
+
+import com.j.m3play.backup.UnsupportedForeignLibraryException
+
+import com.j.m3play.backup.ForeignImportSummary
+
+import com.j.m3play.backup.ForeignBackupImporter
+
+import java.io.File
+
+import com.j.m3play.backup.BackupArchiveHelper
+
+import androidx.core.content.FileProvider
+
+import android.app.Activity
 
 import android.content.Context
 import android.content.Intent
@@ -140,12 +200,359 @@ internal fun readCsvRecords(reader: Reader): Sequence<List<String>> =
         }
     }
 
+typealias PlatformAccountsMap = Map<ImportPlatform, List<ConnectedPlatformAccount>>
+
+data class PlatformPickerUiState(
+    val platform: ImportPlatform,
+    val account: ConnectedPlatformAccount? = null,
+    val isLoading: Boolean = false,
+    val playlists: List<RemotePlaylistItem> = emptyList(),
+    val error: String? = null,
+)
+
 @HiltViewModel
 class BackupRestoreViewModel @Inject constructor(
     val database: MusicDatabase,
 ) : ViewModel() {
     private val _backupRestoreProgress = MutableStateFlow<BackupRestoreProgressUi?>(null)
     val backupRestoreProgress: StateFlow<BackupRestoreProgressUi?> = _backupRestoreProgress.asStateFlow()
+
+    private val _foreignImportResult = MutableStateFlow<ForeignImportSummary?>(null)
+    val foreignImportResult: StateFlow<ForeignImportSummary?> = _foreignImportResult.asStateFlow()
+
+    fun clearForeignImportResult() {
+        _foreignImportResult.value = null
+    }
+
+    private val _playlistImportResult = MutableStateFlow<PlaylistImportSummary?>(null)
+    val playlistImportResult: StateFlow<PlaylistImportSummary?> = _playlistImportResult.asStateFlow()
+
+    fun clearPlaylistImportResult() {
+        _playlistImportResult.value = null
+    }
+
+    private val accountsJson = Json { ignoreUnknownKeys = true; isLenient = true }
+    private var accountsLoaded = false
+
+    private val _connectedAccounts = MutableStateFlow<PlatformAccountsMap>(emptyMap())
+    val connectedAccounts: StateFlow<PlatformAccountsMap> = _connectedAccounts.asStateFlow()
+
+    private val _platformPickerState = MutableStateFlow<PlatformPickerUiState?>(null)
+    val platformPickerState: StateFlow<PlatformPickerUiState?> = _platformPickerState.asStateFlow()
+
+    fun loadSavedPlatformAccounts(context: Context) {
+        PlaylistSourceStore.init(context)
+        if (accountsLoaded) return
+        accountsLoaded = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = context.applicationContext.getSharedPreferences("m3play_platform_accounts_v1", Context.MODE_PRIVATE)
+            val raw = prefs.getString("accounts_json", null) ?: return@launch
+            val saved = runCatching {
+                accountsJson.decodeFromString<List<ConnectedPlatformAccount>>(raw)
+            }.getOrNull() ?: return@launch
+            _connectedAccounts.value = saved.groupBy { it.platform }
+        }
+    }
+
+    private fun persistAccounts(context: Context, map: PlatformAccountsMap) {
+        val encoded = runCatching { accountsJson.encodeToString(map.values.flatten()) }.getOrNull() ?: return
+        context.applicationContext
+            .getSharedPreferences("m3play_platform_accounts_v1", Context.MODE_PRIVATE)
+            .edit()
+            .putString("accounts_json", encoded)
+            .apply()
+    }
+
+    fun dismissPlatformPicker() {
+        _platformPickerState.value = null
+    }
+
+    fun removeConnectedAccount(context: Context, account: ConnectedPlatformAccount) {
+        val remaining = _connectedAccounts.value[account.platform].orEmpty().filterNot { it.id == account.id }
+        val updated =
+            if (remaining.isEmpty()) _connectedAccounts.value - account.platform
+            else _connectedAccounts.value + (account.platform to remaining)
+        _connectedAccounts.value = updated
+        persistAccounts(context, updated)
+        if (_platformPickerState.value?.account?.id == account.id) {
+            _platformPickerState.value = null
+        }
+        if (remaining.isEmpty()) {
+            runCatching {
+                val cm = CookieManager.getInstance()
+                val domainUrl = account.cookieDomainUrl
+                cm.getCookie(domainUrl)?.split(';')?.forEach { cookie ->
+                    val name = cookie.substringBefore('=').trim()
+                    if (name.isNotBlank()) cm.setCookie(domainUrl, "$name=; Max-Age=0; Path=/")
+                }
+                cm.flush()
+            }
+        }
+    }
+
+    fun connectPlatformAccount(context: Context, session: PlatformSession) {
+        val platform = session.platform
+        _platformPickerState.value = PlatformPickerUiState(platform = platform, account = null, isLoading = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val resolved = PlatformAccountImporter.resolveAccountProfile(session)
+                val existingList = _connectedAccounts.value[platform].orEmpty()
+                val prev = existingList.firstOrNull { it.id == resolved.id }
+                val merged = if (prev != null) resolved.copy(importedPlaylistIds = prev.importedPlaylistIds) else resolved
+                val updatedMap = _connectedAccounts.value + (platform to (existingList.filterNot { it.id == merged.id } + merged))
+                _connectedAccounts.value = updatedMap
+                persistAccounts(context, updatedMap)
+
+                _platformPickerState.value = PlatformPickerUiState(platform = platform, account = merged, isLoading = true)
+                val playlists = PlatformAccountImporter.loadUserPlaylists(merged)
+                _platformPickerState.value = PlatformPickerUiState(platform = platform, account = merged, isLoading = false, playlists = playlists)
+            } catch (e: Exception) {
+                reportException(e)
+                _platformPickerState.value = PlatformPickerUiState(
+                    platform = platform,
+                    account = _platformPickerState.value?.account,
+                    isLoading = false,
+                    error = e.message ?: "Failed to load ${platform.displayName} playlists",
+                )
+            }
+        }
+    }
+
+    fun openAccountPlaylists(context: Context, account: ConnectedPlatformAccount) {
+        val latest = _connectedAccounts.value[account.platform]?.firstOrNull { it.id == account.id } ?: account
+        _platformPickerState.value = PlatformPickerUiState(platform = latest.platform, account = latest, isLoading = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val playlists = PlatformAccountImporter.loadUserPlaylists(latest)
+                _platformPickerState.value = PlatformPickerUiState(platform = latest.platform, account = latest, isLoading = false, playlists = playlists)
+            } catch (e: Exception) {
+                reportException(e)
+                _platformPickerState.value = PlatformPickerUiState(
+                    platform = latest.platform,
+                    account = latest,
+                    isLoading = false,
+                    error = e.message ?: "Failed to load ${latest.platform.displayName} playlists",
+                )
+            }
+        }
+    }
+
+    fun importSelectedPlatformPlaylists(
+        context: Context,
+        account: ConnectedPlatformAccount,
+        selected: List<RemotePlaylistItem>,
+    ) {
+        if (selected.isEmpty()) return
+        PlaylistSourceStore.init(context)
+        _platformPickerState.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing from ${account.platform.displayName}"
+            try {
+                val fetchSemaphore = Semaphore(4)
+                val fetchedCount = AtomicInteger(0)
+                emitProgress(
+                    title = title,
+                    step = "Fetching ${selected.size} playlists...",
+                    percent = 5,
+                    indeterminate = true,
+                )
+                val parsedList = coroutineScope {
+                    selected.map { item ->
+                        async(Dispatchers.IO) {
+                            fetchSemaphore.withPermit {
+                                val parsed = PlatformAccountImporter.loadPlaylistTracks(account, item)
+                                val done = fetchedCount.incrementAndGet()
+                                emitProgress(
+                                    title = title,
+                                    step = "Fetched $done/${selected.size}: ${item.name}",
+                                    percent = ((done * 25) / selected.size.coerceAtLeast(1)).coerceIn(5, 25),
+                                    indeterminate = false,
+                                )
+                                parsed
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val summary = UnifiedPlaylistImporter.importParsedPlaylists(
+                    database = database,
+                    playlists = parsedList,
+                    onProgress = { step, percent, indeterminate ->
+                        emitProgress(
+                            title = title,
+                            step = step,
+                            percent = (25 + (percent * 75) / 100).coerceIn(25, 100),
+                            indeterminate = indeterminate,
+                        )
+                    },
+                )
+                val importedIds = selected.map { it.id }.toSet()
+                val existingList = _connectedAccounts.value[account.platform].orEmpty()
+                if (existingList.isNotEmpty()) {
+                    val updatedList = existingList.map { acc ->
+                        if (acc.id == account.id) acc.copy(importedPlaylistIds = acc.importedPlaylistIds + importedIds) else acc
+                    }
+                    val updatedMap = _connectedAccounts.value + (account.platform to updatedList)
+                    _connectedAccounts.value = updatedMap
+                    persistAccounts(context, updatedMap)
+                }
+                _playlistImportResult.value = summary
+            } catch (e: Exception) {
+                reportException(e)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, e.message ?: "Failed to import ${account.platform.displayName} playlists", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun importPlaylistFromLink(context: Context, url: String, customName: String? = null) {
+        PlaylistSourceStore.init(context)
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing playlist"
+            try {
+                val summary =
+                    UnifiedPlaylistImporter.importFromLink(
+                        database = database,
+                        rawInput = url,
+                        customName = customName,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import playlist from link",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun importPlaylistFromFile(context: Context, uri: Uri) {
+        PlaylistSourceStore.init(context)
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing playlist file"
+            try {
+                val summary =
+                    UnifiedPlaylistImporter.importFromFile(
+                        context = context,
+                        database = database,
+                        uri = uri,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import playlist file",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun importPlaylistFromText(context: Context, rawText: String, playlistName: String? = null) {
+        PlaylistSourceStore.init(context)
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing track list"
+            try {
+                val summary =
+                    UnifiedPlaylistImporter.importFromText(
+                        database = database,
+                        rawText = rawText,
+                        customName = playlistName,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _playlistImportResult.value = summary
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import track list",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun importFromAnotherApp(context: Context, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = "Importing library"
+            try {
+                val summary =
+                    ForeignBackupImporter.importFromUri(
+                        context = context,
+                        database = database,
+                        uri = uri,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                _foreignImportResult.value = summary
+            } catch (exception: UnsupportedForeignLibraryException) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Unsupported backup format",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        context,
+                        exception.message ?: "Failed to import from backup",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
 
     private fun emitProgress(
         title: String,
@@ -255,6 +662,98 @@ class BackupRestoreViewModel @Inject constructor(
         }
     }
 
+    fun shareBackup(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val title = context.getString(R.string.backup_in_progress)
+            try {
+                val shareDir = File(context.cacheDir, "shared_backups")
+                if (!shareDir.exists()) shareDir.mkdirs()
+                shareDir.listFiles()?.forEach { it.delete() }
+
+                val backupFile = File(shareDir, BackupArchiveHelper.defaultBackupFilename("M3Play"))
+                FileOutputStream(backupFile).use { outputStream ->
+                    BackupArchiveHelper.writeBackupZip(
+                        context = context,
+                        database = database,
+                        outputStream = outputStream,
+                        onProgress = { step, percent, indeterminate ->
+                            emitProgress(
+                                title = title,
+                                step = step,
+                                percent = percent,
+                                indeterminate = indeterminate,
+                            )
+                        },
+                    )
+                }
+
+                val contentUri =
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.FileProvider",
+                        backupFile,
+                    )
+                val sendIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                val chooser = Intent.createChooser(sendIntent, "Share backup").apply {
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(chooser)
+                }
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    val msg = exception.message ?: context.getString(R.string.backup_create_failed)
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                _backupRestoreProgress.value = null
+            }
+        }
+    }
+
+    fun shareExistingBackupFile(context: Context, sourceFile: File) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val shareDir = File(context.cacheDir, "shared_backups")
+                if (!shareDir.exists()) shareDir.mkdirs()
+                shareDir.listFiles()?.forEach { it.delete() }
+
+                val sharedCopy = File(shareDir, sourceFile.name)
+                sourceFile.copyTo(sharedCopy, overwrite = true)
+
+                val contentUri =
+                    FileProvider.getUriForFile(
+                        context,
+                        "${context.packageName}.FileProvider",
+                        sharedCopy,
+                    )
+                val sendIntent =
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "application/zip"
+                        putExtra(Intent.EXTRA_STREAM, contentUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                val chooser = Intent.createChooser(sendIntent, "Share backup").apply {
+                    if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                withContext(Dispatchers.Main) {
+                    context.startActivity(chooser)
+                }
+            } catch (exception: Exception) {
+                reportException(exception)
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, exception.message ?: "Failed to share backup", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     fun restore(context: Context, uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val title = context.getString(R.string.restore_in_progress)
@@ -265,6 +764,34 @@ class BackupRestoreViewModel @Inject constructor(
                     percent = 0,
                     indeterminate = true,
                 )
+
+                // If the selected file is a Metrolist or other music app backup, safely merge it
+                // instead of overwriting M3Play's Room database with an incompatible schema.
+                if (ForeignBackupImporter.isForeignBackupArchive(context, uri)) {
+                    val summary =
+                        ForeignBackupImporter.importFromUri(
+                            context = context,
+                            database = database,
+                            uri = uri,
+                            onProgress = { step, percent, indeterminate ->
+                                emitProgress(
+                                    title = "Importing from another app",
+                                    step = step,
+                                    percent = percent,
+                                    indeterminate = indeterminate,
+                                )
+                            },
+                        )
+                    _foreignImportResult.value = summary
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            context,
+                            "Detected ${summary.sourceName} backup — merged safely into M3Play.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    return@launch
+                }
 
                 val entryNames = ArrayList<String>()
                 var hasDb = false
@@ -305,6 +832,14 @@ class BackupRestoreViewModel @Inject constructor(
                 runCatching { database.awaitIdle() }
                 runCatching { database.checkpoint() }
                 runCatching { database.close() }
+                listOf(
+                    InternalDatabase.DB_NAME,
+                    "${InternalDatabase.DB_NAME}-wal",
+                    "${InternalDatabase.DB_NAME}-shm",
+                    "${InternalDatabase.DB_NAME}-journal",
+                ).forEach { dbPart ->
+                    runCatching { context.getDatabasePath(dbPart).delete() }
+                }
                 completedUnits++
 
                 context.applicationContext.contentResolver.openInputStream(uri)?.use { stream ->

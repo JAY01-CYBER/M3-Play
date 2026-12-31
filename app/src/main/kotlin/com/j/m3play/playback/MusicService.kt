@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │            M3Play Core Engine              │
  * │--------------------------------------------│
@@ -10,6 +18,14 @@
 @file:Suppress("DEPRECATION")
 
 package com.j.m3play.playback
+
+import com.j.m3play.constants.ActiveLyricsAboveArtworkKey
+
+import com.j.m3play.constants.MediaSessionConstants.CommandAddToTargetPlaylist
+
+import com.j.m3play.constants.MediaSessionConstants
+
+import com.j.m3play.constants.AndroidAutoTargetPlaylistKey
 
 import android.app.PendingIntent
 import android.app.ActivityManager
@@ -115,6 +131,7 @@ import com.j.m3play.constants.HideExplicitKey
 import com.j.m3play.constants.HideVideoKey
 import com.j.m3play.constants.HistoryDuration
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleLike
+import com.j.m3play.constants.MediaSessionConstants.CommandToggleLibrary
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleStartRadio
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleRepeatMode
 import com.j.m3play.constants.MediaSessionConstants.CommandToggleShuffle
@@ -256,6 +273,60 @@ class MusicService :
 
     @Inject
     lateinit var widgetManager: com.j.m3play.widget.M3PlayWidgetManager
+    private var widgetProgressTickerJob: kotlinx.coroutines.Job? = null
+    private var widgetLikeObserverJob: kotlinx.coroutines.Job? = null
+
+    private fun ensureWidgetLikeObserver() {
+        if (widgetLikeObserverJob?.isActive == true) return
+        widgetLikeObserverJob = scope.launch {
+            currentSong
+                .map { it?.song?.id to (it?.song?.liked == true) }
+                .distinctUntilChanged()
+                .collect { (_, liked) ->
+                    pushWidgetSnapshot(explicitLiked = liked)
+                }
+        }
+    }
+
+    private fun updateWidgetProgressTicker(playing: Boolean) {
+        if (playing) {
+            if (widgetProgressTickerJob?.isActive == true) return
+            widgetProgressTickerJob = scope.launch {
+                while (isActive) {
+                    kotlinx.coroutines.delay(2000L)
+                    val active = player.isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY
+                    if (!active) break
+                    if (widgetManager.hasMusicPlayerWidget()) {
+                        pushWidgetSnapshot(explicitPlaying = true)
+                    }
+                }
+            }
+        } else {
+            widgetProgressTickerJob?.cancel()
+            widgetProgressTickerJob = null
+        }
+    }
+
+    private fun pushWidgetSnapshot(
+        explicitPlaying: Boolean? = null,
+        explicitLiked: Boolean? = null,
+    ) {
+        val meta = currentMediaMetadata.value
+        val playing = explicitPlaying
+            ?: (player.isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY)
+        val liked = explicitLiked ?: (currentSong.value?.song?.liked == true)
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val dur = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L
+        widgetManager.requestUpdate(
+            title = meta?.title ?: getString(R.string.app_name),
+            artist = meta?.artists?.joinToString(", ") { it.name } ?: "Tap to play",
+            artworkUri = meta?.thumbnailUrl,
+            isPlaying = playing,
+            isLiked = liked,
+            positionMs = pos,
+            durationMs = dur,
+        )
+    }
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -267,7 +338,9 @@ class MusicService :
     private var autoStartOnBluetoothEnabled = false
     private var bluetoothReceiverRegistered = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     private var wakelockEnabled = false
+    private var networkRetryJob: Job? = null
 
     private var scopeJob: kotlinx.coroutines.Job = kotlinx.coroutines.SupervisorJob()
     private var scope = CoroutineScope(Dispatchers.Main + scopeJob)
@@ -292,6 +365,7 @@ class MusicService :
         PlayerStreamClient.ANDROID_VR
     )
     private val playbackUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
+
     private val streamRecoveryState = ConcurrentHashMap<String, Pair<Int, Long>>()
     @Volatile
     private var pendingStreamRefreshValidationMediaId: String? = null
@@ -304,6 +378,10 @@ class MusicService :
         OkHttpClient
             .Builder()
             .proxy(YouTube.streamProxy)
+            .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
             .followRedirects(true)
             .followSslRedirects(true)
             .addInterceptor { chain ->
@@ -406,6 +484,8 @@ class MusicService :
     lateinit var downloadCache: Cache
 
     lateinit var player: ExoPlayer
+    var castConnectionHandler: CastConnectionHandler? = null
+    private var castSessionPlayer: CastSessionPlayer? = null
     private lateinit var mediaSession: MediaLibrarySession
 
     private var isAudioEffectSessionOpened = false
@@ -513,35 +593,49 @@ class MusicService :
         return generated
     }
 
-    private fun ensureStartedAsForeground() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (hasCalledStartForeground) return
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
-        val notification =
-            try {
-                val contentIntent =
-                    PendingIntent.getActivity(
-                        this,
-                        0,
-                        Intent(this, MainActivity::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    )
+    @Volatile
+    private var latestMediaNotification: Notification? = null
 
-                NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.small_icon)
-                    .setContentTitle(getString(R.string.music_player))
-                    .setContentText(getString(R.string.app_name))
-                    .setContentIntent(contentIntent)
-                    .setCategory(Notification.CATEGORY_SERVICE)
-                    .setPriority(NotificationCompat.PRIORITY_LOW)
-                    .setOngoing(true)
-                    .setOnlyAlertOnce(true)
-                    .build()
-            } catch (e: Exception) {
-                reportException(e)
-                return
-            }
+    private fun ensureForegroundChannelExists() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.music_player),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+    }
 
+    private fun createFallbackForegroundNotification(): Notification {
+        ensureForegroundChannelExists()
+        val pending =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+        return NotificationCompat
+            .Builder(this, CHANNEL_ID)
+            .setContentTitle(getString(R.string.music_player))
+            .setContentText("")
+            .setSmallIcon(R.drawable.small_icon)
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun startForegroundSafely(
+        notification: Notification,
+        deniedMessage: String,
+        failureMessage: String,
+        stopOnFailure: Boolean = true,
+    ): Boolean =
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -553,96 +647,138 @@ class MusicService :
                 startForeground(NOTIFICATION_ID, notification)
             }
             hasCalledStartForeground = true
+            true
         } catch (e: Exception) {
-            reportException(e)
+            hasCalledStartForeground = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is android.app.ForegroundServiceStartNotAllowedException
+            ) {
+                Timber.tag("MusicService").w(e, deniedMessage)
+            } else {
+                Timber.tag("MusicService").e(e, failureMessage)
+                reportException(e)
+            }
+            if (stopOnFailure) {
+                stopSelf()
+            }
+            false
         }
-    }
 
-    private fun promoteToStartedService() {
-        runCatching { startService(Intent(this, MusicService::class.java)) }
-            .onFailure { reportException(it) }
-    }
+    private fun ensureStartedAsForegroundOrStop(): Boolean =
+        startForegroundSafely(
+            notification = createFallbackForegroundNotification(),
+            deniedMessage = "Foreground service start not allowed; stopping service to avoid ANR",
+            failureMessage = "Failed to enter foreground; stopping service to avoid ANR",
+        )
+
+    private fun ensureForegroundWithLatestNotificationOrStop(): Boolean =
+        startForegroundSafely(
+            notification = latestMediaNotification ?: createFallbackForegroundNotification(),
+            deniedMessage = "Foreground promotion denied during notification update; stopping service",
+            failureMessage = "Failed to promote service during notification update; stopping service",
+            stopOnFailure = true,
+        )
+
+    private fun tryEnsureForegroundWithLatestNotification(): Boolean =
+        startForegroundSafely(
+            notification = latestMediaNotification ?: createFallbackForegroundNotification(),
+            deniedMessage = "Foreground promotion denied during notification update",
+            failureMessage = "Failed to promote service during notification update",
+            stopOnFailure = false,
+        )
 
     private fun cancelIdleStop() {
         idleStopJob?.cancel()
         idleStopJob = null
     }
 
-    private fun stopForegroundAndSelf() {
-        cancelIdleStop()
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                stopForeground(true)
-            }
-        }
-        hasCalledStartForeground = false
-        stopSelf()
-    }
-
     private fun scheduleStopIfIdle() {
-        if (hasBoundClients) return
-        val state = player.playbackState
-        val keepAlive =
-            player.isPlaying ||
-            (player.playWhenReady && (state == Player.STATE_BUFFERING || state == Player.STATE_READY))
-        if (keepAlive) {
-            cancelIdleStop()
-            return
-        }
-        val togetherIdle = togetherSessionState.value is com.j.m3play.together.TogetherSessionState.Idle
-        if (!togetherIdle) {
-            cancelIdleStop()
-            return
-        }
-
-        val delayMs =
-            when (state) {
-                Player.STATE_READY -> 5 * 60_000L
-                Player.STATE_ENDED, Player.STATE_IDLE -> 30_000L
-                else -> 60_000L
-            }
-
-        cancelIdleStop()
-        idleStopJob =
-            scope.launch {
-                delay(delayMs)
-                if (hasBoundClients) return@launch
-                val currentState = player.playbackState
-                val shouldKeep =
-                    player.isPlaying ||
-                    (player.playWhenReady && (currentState == Player.STATE_BUFFERING || currentState == Player.STATE_READY))
-                if (shouldKeep) return@launch
-                if (togetherSessionState.value !is com.j.m3play.together.TogetherSessionState.Idle) return@launch
-                stopForegroundAndSelf()
-            }
+        // Intentionally no-op: Media3 MediaLibraryService manages foreground detach lifecycle
     }
 
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
+        setListener(
+            object : androidx.media3.session.MediaSessionService.Listener {
+                override fun onForegroundServiceStartNotAllowedException() {
+                    Timber.tag("MusicService").w("ForegroundServiceStartNotAllowedException caught by MediaSessionService.Listener")
+                    hasCalledStartForeground = false
+                }
+            },
+        )
         ensureScopesActive()
-
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val nm = getSystemService(NotificationManager::class.java)
-                nm?.createNotificationChannel(
-                    NotificationChannel(
-                        CHANNEL_ID,
-                        getString(R.string.music_player),
-                        NotificationManager.IMPORTANCE_LOW
-                    )
-                )
+        if (com.j.m3play.BuildConfig.CAST_AVAILABLE) {
+            castConnectionHandler = CastConnectionHandler(this, scope, this).apply {
+                if (com.j.m3play.ui.screens.settings.hasLocalNetworkAccess(this@MusicService)) {
+                    initialize()
+                }
             }
-        } catch (e: Exception) {
-            reportException(e)
         }
+
+        ensureForegroundChannelExists()
+        if (!ensureStartedAsForegroundOrStop()) {
+            return
+        }
+
+        val defaultMediaNotificationProvider =
+            DefaultMediaNotificationProvider(
+                this,
+                { NOTIFICATION_ID },
+                CHANNEL_ID,
+                R.string.music_player,
+            ).apply {
+                setSmallIcon(R.drawable.small_icon)
+            }
+
+        setMediaNotificationProvider(
+            object : androidx.media3.session.MediaNotification.Provider {
+                override fun createNotification(
+                    mediaSession: MediaSession,
+                    mediaButtonPreferences: com.google.common.collect.ImmutableList<CommandButton>,
+                    actionFactory: androidx.media3.session.MediaNotification.ActionFactory,
+                    onNotificationChangedCallback: androidx.media3.session.MediaNotification.Provider.Callback,
+                ): androidx.media3.session.MediaNotification {
+                    val trackingCallback =
+                        androidx.media3.session.MediaNotification.Provider.Callback { notification ->
+                            latestMediaNotification = notification.notification
+                            onNotificationChangedCallback.onNotificationChanged(notification)
+                        }
+                    val mediaNotification =
+                        defaultMediaNotificationProvider.createNotification(
+                            mediaSession,
+                            mediaButtonPreferences,
+                            actionFactory,
+                            trackingCallback,
+                        )
+                    latestMediaNotification = mediaNotification.notification
+                    return mediaNotification
+                }
+
+                override fun handleCustomCommand(
+                    session: MediaSession,
+                    action: String,
+                    extras: android.os.Bundle,
+                ): Boolean = defaultMediaNotificationProvider.handleCustomCommand(session, action, extras)
+
+                override fun getNotificationChannelInfo(): androidx.media3.session.MediaNotification.Provider.NotificationChannelInfo =
+                    defaultMediaNotificationProvider.notificationChannelInfo
+            },
+        )
 
         player =
             ExoPlayer
                 .Builder(this)
                 .setMediaSourceFactory(createMediaSourceFactory())
                 .setRenderersFactory(createRenderersFactory())
+                .setLoadControl(
+                    androidx.media3.exoplayer.DefaultLoadControl
+                        .Builder()
+                        .setBufferDurationsMs(50_000, 50_000, 750, 2_000)
+                        .setPrioritizeTimeOverSizeThresholds(true)
+                        .build(),
+                )
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_NETWORK)
                 .setAudioAttributes(
@@ -658,7 +794,7 @@ class MusicService :
                 .build()
                 .apply {
                     addListener(this@MusicService)
-                    sleepTimer = SleepTimer(scope, this)
+                    sleepTimer = SleepTimer(scope, this, playbackFadeFactor)
                     addListener(sleepTimer)
                     addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
                     setOffloadEnabled(false)
@@ -668,16 +804,74 @@ class MusicService :
         wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "M3Play:Playback")
             .also { it.setReferenceCounted(false) }
+        val wifiLockMode =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                @Suppress("DEPRECATION")
+                android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+        wifiLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as? android.net.wifi.WifiManager)
+            ?.createWifiLock(wifiLockMode, "M3Play:PlaybackWifi")
+            ?.also { it.setReferenceCounted(false) }
         setupAudioFocusRequest()
 
         mediaLibrarySessionCallback.apply {
+            service = this@MusicService
             toggleLike = ::toggleLike
             toggleStartRadio = ::toggleStartRadio
             toggleLibrary = ::toggleLibrary
+            addToTargetPlaylist = ::addToTargetPlaylist
+            resumePlayback = {
+                if (player.mediaItemCount > 0) {
+                    val items = List(player.mediaItemCount) { idx -> player.getMediaItemAt(idx) }
+                    MediaSession.MediaItemsWithStartPosition(
+                        items,
+                        player.currentMediaItemIndex.coerceIn(0, (items.lastIndex).coerceAtLeast(0)),
+                        player.currentPosition.coerceAtLeast(0L),
+                    )
+                } else {
+                    withContext(Dispatchers.IO) {
+                        val persistedQueue = readPersistentObject<PersistQueue>(PERSISTENT_QUEUE_FILE)
+                        val persistedState = readPersistentObject<PersistPlayerState>(PERSISTENT_PLAYER_STATE_FILE)
+                        if (persistedQueue == null || persistedQueue.items.isEmpty()) {
+                            MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
+                        } else {
+                            val hideExplicit = dataStore.get(HideExplicitKey, false)
+                            val hideVideo = dataStore.get(HideVideoKey, false)
+                            val status =
+                                Queue.Status(
+                                    title = persistedQueue.title,
+                                    items = persistedQueue.items.map { it.toMediaItem() },
+                                    mediaItemIndex = persistedQueue.mediaItemIndex,
+                                    position = persistedQueue.position,
+                                )
+                                    .filterExplicit(hideExplicit)
+                                    .filterVideo(hideVideo)
+                            val items = status.items
+                            if (items.isEmpty()) {
+                                MediaSession.MediaItemsWithStartPosition(emptyList(), 0, C.TIME_UNSET)
+                            } else {
+                                val rawIndex = persistedState?.currentMediaItemIndex ?: status.mediaItemIndex
+                                val index = rawIndex.coerceIn(0, items.lastIndex)
+                                val pos = (persistedState?.currentPosition ?: status.position).coerceAtLeast(0L)
+                                MediaSession.MediaItemsWithStartPosition(items, index, pos)
+                            }
+                        }
+                    }
+                }
+            }
         }
+        val sessionPlayer: Player =
+            castConnectionHandler?.let { handler ->
+                CastSessionPlayer(player, handler).also {
+                    castSessionPlayer = it
+                    it.observeCastState(scope)
+                }
+            } ?: player
         mediaSession =
             MediaLibrarySession
-                .Builder(this, player, mediaLibrarySessionCallback)
+                .Builder(this, sessionPlayer, mediaLibrarySessionCallback)
                 .setSessionActivity(
                     PendingIntent.getActivity(
                         this,
@@ -687,23 +881,17 @@ class MusicService :
                     ),
                 ).setBitmapLoader(CoilBitmapLoader(this, scope))
                 .build()
-        setMediaNotificationProvider(
-            DefaultMediaNotificationProvider(
-                this,
-                { NOTIFICATION_ID },
-                CHANNEL_ID,
-                R.string.music_player
-            ).apply {
-                setSmallIcon(R.drawable.small_icon)
-            }
-        )
-        
+
         updateNotification()
         player.repeatMode = REPEAT_MODE_OFF
 
+        // Keep a connected controller so SystemUI / Samsung Now Bar always sees an active session
         val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
-        val controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
-        controllerFuture.addListener({ controllerFuture.get() }, MoreExecutors.directExecutor())
+        controllerFuture = MediaController.Builder(this, sessionToken).buildAsync()
+        controllerFuture?.addListener({
+            runCatching { controllerFuture?.get() }
+                .onFailure { reportException(it) }
+        }, MoreExecutors.directExecutor())
         scope.launch(Dispatchers.IO) {
             val prefs = dataStore.data.first()
             val repeatMode = prefs[RepeatModeKey] ?: REPEAT_MODE_OFF
@@ -724,12 +912,44 @@ class MusicService :
                 isNetworkConnected.value = isConnected
                 if (isConnected && waitingForNetworkConnection.value) {
                     waitingForNetworkConnection.value = false
+                    networkRetryJob?.cancel()
                     if (player.currentMediaItem != null && player.playWhenReady &&
                         player.playbackState == Player.STATE_IDLE
                     ) {
                         player.prepare()
                         player.play()
                     }
+                }
+            }
+        }
+
+        scope.launch {
+            var lastHandoffElapsedMs = 0L
+            connectivityObserver.networkChanged.collect {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastHandoffElapsedMs < 2_500L) return@collect
+                lastHandoffElapsedMs = now
+
+                val mediaId = player.currentMediaItem?.mediaId?.trim().orEmpty()
+                if (mediaId.isBlank()) return@collect
+
+                YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
+                playbackUrlCache.remove(mediaId)
+
+                val isCachedLocally =
+                    runCatching {
+                        downloadCache.isCached(mediaId, 0L, 1L) || playerCache.isCached(mediaId, 0L, 1L)
+                    }.getOrDefault(false)
+
+                if (!isCachedLocally && (player.playWhenReady || waitingForNetworkConnection.value)) {
+                    waitingForNetworkConnection.value = false
+                    networkRetryJob?.cancel()
+                    val resumeIndex = player.currentMediaItemIndex
+                    val resumePos = player.currentPosition.coerceAtLeast(0L)
+                    Timber.tag("MusicService").i("Network handoff detected; refreshing stream for $mediaId at ${resumePos}ms")
+                    player.seekTo(resumeIndex, resumePos)
+                    player.prepare()
+                    player.playWhenReady = true
                 }
             }
         }
@@ -748,16 +968,14 @@ class MusicService :
 
         currentSong.debounce(300).collect(scope) { song ->
             updateNotification()
-            if (song != null && player.playWhenReady && player.playbackState == Player.STATE_READY) {
+            if (song != null) {
                 ensurePresenceManager()
-            } else {
-                discordRpc?.closeRPC()
             }
         }
 
         combine(
             currentMediaMetadata.distinctUntilChangedBy { it?.id },
-            dataStore.data.map { it[ShowLyricsKey] ?: false }.distinctUntilChanged(),
+            dataStore.data.map { (it[ShowLyricsKey] ?: false) || (it[ActiveLyricsAboveArtworkKey] ?: false) }.distinctUntilChanged(),
         ) { mediaMetadata, showLyrics ->
             mediaMetadata to showLyrics
         }.collectLatest(ioScope) { (mediaMetadata, showLyrics) ->
@@ -782,6 +1000,7 @@ class MusicService :
             .distinctUntilChanged()
             .collectLatest(scope) {
                 player.skipSilenceEnabled = it
+                updateAudioOffload(audioOffloadPreferred)
             }
 
         dataStore.data
@@ -812,6 +1031,7 @@ class MusicService :
             .map { it[AudioOffload] ?: false }
             .distinctUntilChanged()
             .collectLatest(scope) { enabled ->
+                audioOffloadPreferred = enabled
                 updateAudioOffload(enabled)
                 if (enabled) {
                     val skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
@@ -831,6 +1051,7 @@ class MusicService :
             .distinctUntilChanged()
             .collectLatest(scope) {
                 crossfadeDurationMs.value = it
+                updateAudioOffload(audioOffloadPreferred)
             }
 
         dataStore.data
@@ -941,35 +1162,17 @@ class MusicService :
         }
 
         dataStore.data
-            .map { it[DiscordTokenKey] to (it[EnableDiscordRPCKey] ?: true) }
+            .map { (it[DiscordTokenKey]?.trim()?.removeSurrounding("\"") ?: "") to (it[EnableDiscordRPCKey] ?: true) }
             .debounce(300)
             .distinctUntilChanged()
             .collectLatest(scope) { (key, enabled) ->
-                val newRpc =
-                    withContext(Dispatchers.IO) {
-                        if (!key.isNullOrBlank() && enabled) {
-                            runCatching { DiscordRPC(this@MusicService, key) }
-                                .onFailure { Timber.tag("MusicService").e(it, "failed to create DiscordRPC client") }
-                                .getOrNull()
-                        } else {
-                            null
-                        }
-                    }
-
-                try {
-                    if (discordRpc?.isRpcRunning() == true) {
-                        withContext(Dispatchers.IO) { discordRpc?.closeRPC() }
-                    }
-                } catch (_: Exception) {}
-                discordRpc = newRpc
-
-                if (discordRpc != null) {
-                    if (player.playbackState == Player.STATE_READY && player.playWhenReady) {
-                        currentSong.value?.let {
-                            ensurePresenceManager()
-                        }
-                    }
+                com.my.kizzy.repository.KizzyRepository.setGlobalToken(key.takeIf { enabled })
+                if (key.isNotBlank() && enabled) {
+                    lastPresenceToken = null
+                    ensurePresenceManager()
+                    DiscordPresenceManager.requestImmediateSync(debounceMs = 150L)
                 } else {
+                    lastPresenceToken = null
                     try { DiscordPresenceManager.stop() } catch (_: Exception) {}
                 }
             }
@@ -1066,12 +1269,25 @@ class MusicService :
                                 } else {
                                     player.currentMediaItemIndex.coerceIn(0, player.mediaItemCount - 1)
                                 }
-                            player.seekTo(index, playerState.currentPosition)
+                            val targetPos = playerState.currentPosition.coerceAtLeast(0L)
+                            if (
+                                player.currentMediaItemIndex != index ||
+                                kotlin.math.abs(player.currentPosition - targetPos) > 500L
+                            ) {
+                                player.seekTo(index, targetPos)
+                            }
                         }
-                        
+
                         if (currentMediaMetadata.value == null) {
                             currentMediaMetadata.value = player.currentMetadata
                         }
+
+                        // YouTube Music behavior: restore exact track, queue, and timestamp
+                        // paused & ready on cold launch so audio never auto-blasts unexpectedly.
+                        player.playWhenReady = false
+                        Timber.tag("Persist").i(
+                            "Restored player state: index=${player.currentMediaItemIndex}, position=${playerState.currentPosition}"
+                        )
                         updateNotification()
                     }
                 }
@@ -1083,7 +1299,7 @@ class MusicService :
 
         scope.launch {
             while (isActive) {
-                val interval = if (player.isPlaying) 10.seconds else 30.seconds
+                val interval = if (player.isPlaying) 5.seconds else 30.seconds
                 delay(interval)
                 val shouldSave = withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }
                 if (shouldSave) {
@@ -1111,16 +1327,74 @@ class MusicService :
         val hideExplicit = dataStore.get(HideExplicitKey, false)
         val hideVideo = dataStore.get(HideVideoKey, false)
         val initialStatus =
-            restoredQueue
-                .getInitialStatus()
+            Queue.Status(
+                title = persistedQueue.title,
+                items = persistedQueue.items.map { it.toMediaItem() },
+                mediaItemIndex = persistedQueue.mediaItemIndex,
+                position = persistedQueue.position,
+            )
                 .filterExplicit(hideExplicit)
                 .filterVideo(hideVideo)
+
+        // Android System UI may not fetch an artwork URI reliably after a
+        // process restart. Preload the restored current track and attach the
+        // bitmap bytes to its MediaMetadata so the MediaSession can publish it.
+        val restoredItems = initialStatus.items.toMutableList()
+        val restoredIndex = initialStatus.mediaItemIndex.coerceIn(
+            0,
+            (restoredItems.lastIndex).coerceAtLeast(0),
+        )
+        restoredItems.getOrNull(restoredIndex)?.let { currentItem ->
+            val artworkUrl = currentItem.mediaMetadata.artworkUri?.toString()
+                ?: currentItem.metadata?.thumbnailUrl
+            if (!artworkUrl.isNullOrBlank()) {
+                runCatching {
+                    val bitmap = CoilBitmapLoader(this, scope)
+                        .loadBitmap(android.net.Uri.parse(artworkUrl))
+                        .get(1500L, java.util.concurrent.TimeUnit.MILLISECONDS)
+                    val binderSafeBitmap =
+                        if (bitmap.width > 1080 || bitmap.height > 1080) {
+                            val scale = minOf(1080f / bitmap.width, 1080f / bitmap.height)
+                            android.graphics.Bitmap.createScaledBitmap(
+                                bitmap,
+                                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                                true,
+                            )
+                        } else {
+                            bitmap
+                        }
+                    val output = java.io.ByteArrayOutputStream()
+                    binderSafeBitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
+                    val artworkBytes = output.toByteArray()
+                    if (artworkBytes.isNotEmpty() && artworkBytes.size <= 350_000) {
+                        val metadata = currentItem.mediaMetadata.buildUpon()
+                            .setArtworkUri(android.net.Uri.parse(artworkUrl))
+                            .setArtworkData(
+                                artworkBytes,
+                                androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER,
+                            )
+                            .build()
+                        restoredItems[restoredIndex] = currentItem.buildUpon()
+                            .setMediaMetadata(metadata)
+                            .build()
+                        Timber.tag("Persist").i(
+                            "Preloaded restored artwork for ${currentItem.mediaId} (${artworkBytes.size} bytes)"
+                        )
+                    }
+                }.onFailure { error ->
+                    Timber.tag("Persist").w(error, "Could not preload restored artwork for ${currentItem.mediaId}")
+                }
+            } else {
+                Timber.tag("Persist").w("Restored current item has no artwork URL: ${currentItem.mediaId}")
+            }
+        }
 
         withContext(Dispatchers.Main) {
             currentQueue = restoredQueue
             queueTitle = initialStatus.title
 
-            val items = initialStatus.items
+            val items = restoredItems
             if (items.isEmpty()) {
                 Timber.tag("Persist").e("Queue restore failed: items empty")
                 return@withContext
@@ -1133,7 +1407,7 @@ class MusicService :
                 currentMediaMetadata.value = savedMetadata
             }
 
-            delay(300)
+            delay(50)
 
             player.setMediaItems(items, fullIndex, initialStatus.position)
             player.prepare()
@@ -1147,7 +1421,7 @@ class MusicService :
         if (DiscordPresenceManager.isRunning() && lastPresenceToken != null) return
 
         scope.launch {
-            if (!dataStore.get(EnableDiscordRPCKey, false)) {
+            if (!dataStore.get(EnableDiscordRPCKey, true)) {
                 if (DiscordPresenceManager.isRunning()) {
                     Timber.tag("MusicService").d("Discord RPC disabled → stopping presence manager")
                     try { DiscordPresenceManager.stop() } catch (_: Exception) {}
@@ -1413,6 +1687,25 @@ class MusicService :
 
     private fun waitOnNetworkError() {
         waitingForNetworkConnection.value = true
+        networkRetryJob?.cancel()
+        networkRetryJob = scope.launch {
+            val backoffDelaysMs = longArrayOf(1500L, 3000L, 6000L, 10000L)
+            for (delayMs in backoffDelaysMs) {
+                delay(delayMs)
+                if (!waitingForNetworkConnection.value) return@launch
+                if (player.currentMediaItem == null || !player.playWhenReady) {
+                    waitingForNetworkConnection.value = false
+                    return@launch
+                }
+                if (isNetworkConnected.value && player.playbackState == Player.STATE_IDLE) {
+                    Timber.tag("MusicService").i("Retrying playback after transient lockscreen/network stall")
+                    waitingForNetworkConnection.value = false
+                    player.prepare()
+                    player.play()
+                    return@launch
+                }
+            }
+        }
     }
 
     private fun skipOnError() {
@@ -1434,21 +1727,25 @@ class MusicService :
         player.pause()
     }
 
-    private fun updateNotification() {
+    private fun updateNotification(
+        isLiked: Boolean? = currentSong.value?.song?.liked,
+        isInLibrary: Boolean? = currentSong.value?.song?.inLibrary != null,
+    ) {
+        if (!::mediaSession.isInitialized) return
         try {
             val customLayout = listOf(
                 CommandButton
                     .Builder()
                     .setDisplayName(
                         getString(
-                            if (currentSong.value?.song?.liked == true) {
+                            if (isLiked == true) {
                                 R.string.action_remove_like
                             } else {
                                 R.string.action_like
                             },
                         ),
                     )
-                    .setIconResId(if (currentSong.value?.song?.liked == true) R.drawable.favorite else R.drawable.favorite_border)
+                    .setIconResId(if (isLiked == true) R.drawable.favorite else R.drawable.favorite_border)
                     .setSessionCommand(CommandToggleLike)
                     .setEnabled(currentSong.value != null)
                     .build(),
@@ -1478,10 +1775,33 @@ class MusicService :
                     .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
                     .setSessionCommand(CommandToggleShuffle)
                     .build(),
-                CommandButton.Builder()
+                CommandButton
+                    .Builder()
                     .setDisplayName(getString(R.string.start_radio))
                     .setIconResId(R.drawable.radio)
                     .setSessionCommand(CommandToggleStartRadio)
+                    .setEnabled(currentSong.value != null)
+                    .build(),
+                CommandButton
+                    .Builder()
+                    .setDisplayName(
+                        getString(
+                            if (isInLibrary == true) {
+                                R.string.remove_from_library
+                            } else {
+                                R.string.add_to_library
+                            },
+                        ),
+                    )
+                    .setIconResId(if (isInLibrary == true) R.drawable.library_add_check else R.drawable.library_add)
+                    .setSessionCommand(CommandToggleLibrary)
+                    .setEnabled(currentSong.value != null)
+                    .build(),
+                CommandButton
+                    .Builder()
+                    .setDisplayName(getString(R.string.android_auto_target_playlist))
+                    .setIconResId(R.drawable.playlist_add)
+                    .setSessionCommand(CommandAddToTargetPlaylist)
                     .setEnabled(currentSong.value != null)
                     .build(),
             )
@@ -1493,8 +1813,6 @@ class MusicService :
 
     fun refreshPlaybackNotification() {
         updateNotification()
-        runCatching { super.onUpdateNotification(mediaSession, player.isPlaying) }
-            .onFailure { reportException(it) }
     }
 
             private suspend fun recoverSong(
@@ -1601,8 +1919,6 @@ class MusicService :
         }
         if (playWhenReady) {
             cancelIdleStop()
-            promoteToStartedService()
-            ensureStartedAsForeground()
         }
         ensureScopesActive()
         suppressAutoPlayback = false
@@ -2064,6 +2380,10 @@ class MusicService :
 
     fun stopAndClearPlayback() {
         suppressAutoPlayback = true
+        persistSaveJob?.cancel()
+        if (queueRestoreCompleted.value && player.mediaItemCount > 0 && dataStore.get(PersistentQueueKey, true)) {
+            saveQueueToDiskSync(forcePausedState = true)
+        }
         clearAutomix()
         currentQueue = EmptyQueue
         queueTitle = null
@@ -3255,6 +3575,40 @@ class MusicService :
         }.getOrNull()
     }
 
+    fun adoptQueue(queue: Queue, title: String? = null, initialQueueSize: Int = 0) {
+        currentQueue = queue
+        queueTitle = title
+    }
+
+    fun addToTargetPlaylist() {
+        scope.launch {
+            val song = currentSong.value ?: return@launch
+            val targetPlaylistId = dataStore.get(
+                AndroidAutoTargetPlaylistKey,
+                MediaSessionConstants.TARGET_PLAYLIST_AUTO,
+            )
+
+            if (targetPlaylistId == MediaSessionConstants.TARGET_PLAYLIST_AUTO) {
+                withContext(Dispatchers.Main) {
+                    Toast
+                        .makeText(
+                            this@MusicService,
+                            getString(R.string.android_auto_target_playlist_not_set),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
+                return@launch
+            }
+
+            val targetPlaylist = database.playlist(targetPlaylistId).first()
+            if (targetPlaylist != null) {
+                database.query {
+                    addSongToPlaylist(targetPlaylist, listOf(song.id))
+                }
+            }
+        }
+    }
+
     private fun toggleLibrary() {
         database.query {
             currentSong.value?.let {
@@ -3502,6 +3856,7 @@ class MusicService :
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
     super.onMediaItemTransition(mediaItem, reason)
+        runCatching { prefetchUpcomingCanvases() }
 
     // 👇 DISCORD RPC FIX: Naya gaana aate hi timer reset kar do 👇
     lastPresenceUpdateTime = 0L
@@ -3513,8 +3868,9 @@ class MusicService :
             ?: player.currentMediaItem?.mediaId
     )
 
-    crossfadeAudio?.onMediaItemTransition(mediaItem, reason)
-
+    if (castConnectionHandler?.isCasting?.value != true) {
+        crossfadeAudio?.onMediaItemTransition(mediaItem, reason)
+    }
     val currentIndex = player.currentMediaItemIndex
     val queue = player.mediaItems.mapNotNull { it.metadata }
     if (queue.isNotEmpty()) {
@@ -3554,6 +3910,19 @@ class MusicService :
 
     val timelineEmpty = player.currentTimeline.isEmpty || player.mediaItemCount == 0 || player.currentMediaItem == null
     currentMediaMetadata.value = if (timelineEmpty) null else (mediaItem?.metadata ?: player.currentMetadata)
+
+    if (castConnectionHandler?.isCasting?.value == true &&
+        castConnectionHandler?.isSyncingFromCast != true &&
+        mediaItem != null
+    ) {
+        val metadata = mediaItem.metadata
+        if (metadata != null) {
+            val navigated = castConnectionHandler?.navigateToMediaIfInQueue(metadata.id) ?: false
+            if (!navigated) {
+                castConnectionHandler?.loadMedia(metadata)
+            }
+        }
+    }
 
     scrobbleManager?.onSongStop()
 
@@ -3644,6 +4013,9 @@ class MusicService :
         if (shouldSave) {
             saveQueueToDisk()
         }
+    }
+    if (player.playWhenReady || player.isPlaying) {
+        cancelIdleStop()
     }
     ensurePresenceManager()
 }
@@ -3872,8 +4244,6 @@ class MusicService :
             updateWakeLock()
             if (player.playWhenReady && keepAudioEffectSessionOpen) {
                 cancelIdleStop()
-                promoteToStartedService()
-                ensureStartedAsForeground()
             } else {
                 scheduleStopIfIdle()
             }
@@ -3925,26 +4295,42 @@ class MusicService :
         }
 
         if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
-            ensurePresenceManager()
+            if (player.isPlaying || player.playWhenReady) {
+                if (player.isPlaying) requestAudioFocus()
+                cancelIdleStop()
+            }
             scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
-        } else if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-            ensurePresenceManager()
-        } else {
-            ensurePresenceManager()
+        }
+        if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_MEDIA_METADATA_CHANGED)) {
+            if (player.playWhenReady || player.isPlaying) {
+                cancelIdleStop()
+            }
+        }
+        ensurePresenceManager()
+        if (events.containsAny(
+                Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_MEDIA_METADATA_CHANGED,
+                Player.EVENT_POSITION_DISCONTINUITY,
+            )
+        ) {
+            DiscordPresenceManager.requestImmediateSync(debounceMs = 200L)
         }
 
-        // 🟢 FIX FOR WIDGET LIKE ICON UPDATES REALTIME 🟢
-        if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
-            scope.launch {
-                val meta = currentMediaMetadata.value
-                widgetManager.updateWidget(
-                    title = meta?.title ?: getString(R.string.app_name),
-                    artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
-                    artworkUri = meta?.thumbnailUrl,
-                    isPlaying = player.isPlaying,
-                    isLiked = currentSong.value?.song?.liked == true
-                )
-            }
+        // Real-time widget sync for play/pause, buffering/ended, track switch & seek
+        if (events.containsAny(
+                Player.EVENT_IS_PLAYING_CHANGED,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_MEDIA_METADATA_CHANGED,
+                Player.EVENT_POSITION_DISCONTINUITY,
+            )
+        ) {
+            ensureWidgetLikeObserver()
+            val actuallyPlaying = player.isPlaying && player.playWhenReady && player.playbackState == Player.STATE_READY
+            updateWidgetProgressTicker(actuallyPlaying)
+            pushWidgetSnapshot(explicitPlaying = actuallyPlaying)
         }
     }
 
@@ -3973,6 +4359,46 @@ class MusicService :
             if (dataStore.get(PersistentQueueKey, true)) {
                 saveQueueToDisk()
             }
+        }
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        super.onPlayWhenReadyChanged(playWhenReady, reason)
+        if (queueRestoreCompleted.value && player.mediaItemCount > 0) {
+            schedulePersistQueueSave(immediate = true)
+        }
+    }
+
+    override fun onPositionDiscontinuity(
+        oldPosition: Player.PositionInfo,
+        newPosition: Player.PositionInfo,
+        reason: Int,
+    ) {
+        super.onPositionDiscontinuity(oldPosition, newPosition, reason)
+        if (
+            queueRestoreCompleted.value &&
+            player.mediaItemCount > 0 &&
+            (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT)
+        ) {
+            schedulePersistQueueSave(immediate = true)
+        }
+    }
+
+    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+        if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+            val currentIndex = player.currentMediaItemIndex
+            val queue = player.mediaItems.mapNotNull { it.metadata }
+            if (queue.isNotEmpty()) {
+                lyricsPreloadManager?.onQueueUpdated(currentIndex, queue)
+            }
+        }
+        super.onTimelineChanged(timeline, reason)
+        if (
+            queueRestoreCompleted.value &&
+            player.mediaItemCount > 0 &&
+            reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED
+        ) {
+            schedulePersistQueueSave(immediate = true)
         }
     }
 
@@ -4008,16 +4434,27 @@ class MusicService :
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        val isConnectionError = (error.cause?.cause is PlaybackException) &&
-            (error.cause?.cause as PlaybackException).errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
+        val currentMediaId = player.currentMediaItem?.mediaId
+        val httpStatusCode = error.httpStatusCodeOrNull()
 
-        if (!isNetworkConnected.value || isConnectionError) {
+        val hasNetworkIoCause = generateSequence<Throwable>(error) { it.cause }.any { t ->
+            (t is PlaybackException && (
+                t.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                t.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+                t.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+            )) || (
+                httpStatusCode == null &&
+                error.errorCode != PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
+                error.errorCode != PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE &&
+                t is java.io.IOException
+            )
+        }
+
+        if (!isNetworkConnected.value || hasNetworkIoCause) {
+            Timber.tag("MusicService").w(error, "Transient network/IO error during playback; scheduling recovery")
             waitOnNetworkError()
             return
         }
-
-        val currentMediaId = player.currentMediaItem?.mediaId
-        val httpStatusCode = error.httpStatusCodeOrNull()
 
         val savedIndex = player.currentMediaItemIndex
         val savedPosition = player.currentPosition
@@ -4109,7 +4546,18 @@ class MusicService :
             return
         }
 
-        if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
+        if (currentMediaId != null && markAndCheckRecoveryAllowance(currentMediaId)) {
+            Timber.tag("MusicService").w(error, "Retrying playback with fresh stream for $currentMediaId (code=${error.errorCode})")
+            YTPlayerUtils.invalidateCachedStreamUrls(currentMediaId)
+            playbackUrlCache.remove(currentMediaId)
+            pendingStreamRefreshValidationMediaId = currentMediaId
+            player.seekTo(savedIndex, savedPosition)
+            player.prepare()
+            player.playWhenReady = true
+            return
+        }
+
+        if (dataStore.get(AutoSkipNextOnErrorKey, false) || player.hasNextMediaItem()) {
             skipOnError()
         } else {
             stopOnError()
@@ -4264,6 +4712,13 @@ class MusicService :
             }
             run {
                 val format = nonNullPlayback.format
+                val mimeParts = format.mimeType.split(";", limit = 2)
+                val parsedMimeType = mimeParts.firstOrNull()?.trim().orEmpty()
+                val parsedCodecs = mimeParts.getOrNull(1)
+                    ?.substringAfter("codecs=", missingDelimiterValue = "")
+                    ?.trim()
+                    ?.removeSurrounding("\"")
+                    .orEmpty()
                 val loudnessDb = nonNullPlayback.audioConfig?.loudnessDb
                 val perceptualLoudnessDb = nonNullPlayback.audioConfig?.perceptualLoudnessDb
 
@@ -4272,11 +4727,11 @@ class MusicService :
                         FormatEntity(
                             id = mediaId,
                             itag = format.itag,
-                            mimeType = format.mimeType.split(";")[0],
-                            codecs = format.mimeType.split("codecs=")[1].removeSurrounding("\""),
+                            mimeType = parsedMimeType,
+                            codecs = parsedCodecs,
                             bitrate = format.bitrate,
                             sampleRate = format.audioSampleRate,
-                            contentLength = format.contentLength!!,
+                            contentLength = format.contentLength ?: -1L,
                             loudnessDb = loudnessDb,
                             perceptualLoudnessDb = perceptualLoudnessDb,
                             playbackUrl = nonNullPlayback.playbackTracking?.videostatsPlaybackUrl?.baseUrl
@@ -4365,38 +4820,41 @@ class MusicService :
             },
         )
 
+    private var audioOffloadPreferred = false
+
     private fun updateAudioOffload(enabled: Boolean) {
-        runCatching {
-            val builder = player.trackSelectionParameters.buildUpon()
-            val audioOffloadPrefsClass = Class.forName("androidx.media3.common.AudioOffloadPreferences")
-            val audioOffloadPrefsBuilderClass = Class.forName("androidx.media3.common.AudioOffloadPreferences\$Builder")
-
-            val modeFieldName = if (enabled) "AUDIO_OFFLOAD_MODE_ENABLED" else "AUDIO_OFFLOAD_MODE_DISABLED"
-            val mode = audioOffloadPrefsClass.getField(modeFieldName).getInt(null)
-
-            val prefsBuilder = audioOffloadPrefsBuilderClass.getDeclaredConstructor().newInstance()
-            audioOffloadPrefsBuilderClass.getMethod("setAudioOffloadMode", Int::class.javaPrimitiveType).invoke(prefsBuilder, mode)
-            val prefs = audioOffloadPrefsBuilderClass.getMethod("build").invoke(prefsBuilder)
-
-            val setMethod =
-                builder.javaClass.methods.firstOrNull { method ->
-                    method.name == "setAudioOffloadPreferences" && method.parameterTypes.size == 1
-                }
-            if (setMethod != null) {
-                setMethod.invoke(builder, prefs)
-                player.trackSelectionParameters = builder.build()
-            }
-        }
-        player.setOffloadEnabled(enabled)
+        val canOffload =
+            enabled &&
+                !player.skipSilenceEnabled &&
+                crossfadeDurationMs.value <= 0
+        player.setOffloadEnabled(canOffload)
     }
 
     private fun updateWakeLock() {
-        val wl = wakeLock ?: return
-        val shouldHold = wakelockEnabled && player.isPlaying
-        if (shouldHold && !wl.isHeld) {
-            wl.acquire()
-        } else if (!shouldHold && wl.isHeld) {
-            wl.release()
+        val state = player.playbackState
+        val activelyPlayingOrBuffering =
+            player.isPlaying ||
+                (player.playWhenReady && (state == Player.STATE_BUFFERING || state == Player.STATE_READY))
+        val shouldHoldCpu = activelyPlayingOrBuffering || (wakelockEnabled && player.playWhenReady)
+        val shouldHoldWifi = activelyPlayingOrBuffering
+
+        wakeLock?.let { wl ->
+            runCatching {
+                if (shouldHoldCpu && !wl.isHeld) {
+                    wl.acquire()
+                } else if (!shouldHoldCpu && wl.isHeld) {
+                    wl.release()
+                }
+            }
+        }
+        wifiLock?.let { wfl ->
+            runCatching {
+                if (shouldHoldWifi && !wfl.isHeld) {
+                    wfl.acquire()
+                } else if (!shouldHoldWifi && wfl.isHeld) {
+                    wfl.release()
+                }
+            }
         }
     }
 
@@ -4574,20 +5032,22 @@ class MusicService :
 
     private inline fun <reified T> writePersistentObject(fileName: String, payload: T) {
         val persistentFile = filesDir.resolve(fileName)
-        val tempFile = filesDir.resolve("$fileName.tmp")
+        val atomicFile = android.util.AtomicFile(persistentFile)
 
         synchronized(persistentStateLock) {
+            var output: java.io.FileOutputStream? = null
             try {
-                java.io.ObjectOutputStream(java.io.FileOutputStream(tempFile)).use { 
-                    it.writeObject(payload) 
-                }
-                
-                if (persistentFile.exists() && !persistentFile.delete()) {
-                }
-                if (!tempFile.renameTo(persistentFile)) {
-                 }
+                output = atomicFile.startWrite()
+                val stream = java.io.ObjectOutputStream(output)
+                stream.writeObject(payload)
+                stream.flush()
+                // AtomicFile owns the underlying stream and commits it atomically.
+                atomicFile.finishWrite(output)
             } catch (e: Exception) {
-                runCatching { tempFile.delete() }
+                runCatching {
+                    output?.let { atomicFile.failWrite(it) }
+                }
+                Timber.tag("Persist").e(e, "Failed to persist $fileName")
             }
         }
     }
@@ -4638,77 +5098,65 @@ class MusicService :
          )
     }
 
-    private fun saveQueueToDiskSync() {
-        val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
-        if (mediaItemsSnapshot.isEmpty()) {
-            Timber.tag("Persist").e("Nothing to save, metadata empty")
-            return
+    private var persistSaveJob: Job? = null
+
+    private fun schedulePersistQueueSave(immediate: Boolean = false) {
+        persistSaveJob?.cancel()
+        persistSaveJob = scope.launch {
+            if (!immediate) {
+                delay(350)
+            }
+            val shouldSave = withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }
+            if (shouldSave) {
+                saveQueueToDisk()
+            }
         }
-
-        val currentMediaItemIndex = player.currentMediaItemIndex
-        val currentPosition = player.currentPosition
-        val automixSnapshot = automixItems.value.mapNotNull { it.metadata }
-        
-        val playWhenReady = player.playWhenReady
-        val repeatMode = player.repeatMode
-        val shuffleModeEnabled = player.shuffleModeEnabled
-        val volume = playerVolume.value
-        val playbackState = player.playbackState
-
-        val persistQueue = PersistQueue(
-            title = queueTitle,
-            items = mediaItemsSnapshot,
-            mediaItemIndex = currentMediaItemIndex,
-            position = currentPosition,
-            queueType = QueueType.LIST
-        )
-        val persistAutomix = PersistQueue(
-            title = "automix",
-            items = automixSnapshot,
-            mediaItemIndex = 0,
-            position = 0,
-            queueType = QueueType.LIST
-        )
-         val persistPlayerState = PersistPlayerState(
-            playWhenReady = playWhenReady,
-            repeatMode = repeatMode,
-            shuffleModeEnabled = shuffleModeEnabled,
-            volume = volume,
-            currentPosition = currentPosition,
-            currentMediaItemIndex = currentMediaItemIndex,
-            playbackState = playbackState
-        )
-
-        writePersistentObject(PERSISTENT_QUEUE_FILE, persistQueue)
-        writePersistentObject(PERSISTENT_AUTOMIX_FILE, persistAutomix)
-        writePersistentObject(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
     }
 
-    private suspend fun saveQueueToDisk() {
+    private fun clearPersistedQueueFiles() {
+        persistSaveJob?.cancel()
+        ioScope.launch {
+            synchronized(persistentStateLock) {
+                listOf(
+                    PERSISTENT_QUEUE_FILE,
+                    PERSISTENT_AUTOMIX_FILE,
+                    PERSISTENT_PLAYER_STATE_FILE,
+                ).forEach { fileName ->
+                    runCatching {
+                        android.util.AtomicFile(filesDir.resolve(fileName)).delete()
+                    }
+                }
+            }
+            Timber.tag("Persist").i("Cleared persisted queue files after queue dismissal")
+        }
+    }
+
+    private fun saveQueueToDiskSync(forcePausedState: Boolean = false) {
+        if (!queueRestoreCompleted.value) return
         val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
         if (mediaItemsSnapshot.isEmpty()) {
-            Timber.tag("Persist").e("Nothing to save, metadata empty")
+            Timber.tag("Persist").d("Queue persistence skipped: no persistable media metadata in current queue")
             return
         }
 
-        val currentMediaItemIndex = player.currentMediaItemIndex
-        val currentPosition = player.currentPosition
-        val automixSnapshot = automixItems.value.mapNotNull { it.metadata }
-        val playWhenReady = player.playWhenReady
+        val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, mediaItemsSnapshot.lastIndex)
+        val currentPosition = player.currentPosition.coerceAtLeast(0L)
+        val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
+        val playWhenReady = if (forcePausedState) false else player.playWhenReady
         val repeatMode = player.repeatMode
         val shuffleModeEnabled = player.shuffleModeEnabled
         val volume = playerVolume.value
         val playbackState = player.playbackState
 
-        withContext(Dispatchers.IO) {
-            val persistQueue = PersistQueue(
-                title = queueTitle,
+        val activeQueue = currentQueue
+        val activeQueueTitle = queueTitle
+        ioScope.launch {
+            val persistQueue = activeQueue.toPersistQueue(
+                title = activeQueueTitle,
                 items = mediaItemsSnapshot,
                 mediaItemIndex = currentMediaItemIndex,
                 position = currentPosition,
-                queueType = QueueType.LIST
             )
-             
             val persistAutomix = PersistQueue(
                 title = "automix",
                 items = automixSnapshot,
@@ -4716,17 +5164,65 @@ class MusicService :
                 position = 0,
                 queueType = QueueType.LIST
             )
-                
             val persistPlayerState = PersistPlayerState(
                 playWhenReady = playWhenReady,
                 repeatMode = repeatMode,
                 shuffleModeEnabled = shuffleModeEnabled,
                 volume = volume,
                 currentPosition = currentPosition,
-                currentMediaItemIndex = currentMediaItemIndex, 
+                currentMediaItemIndex = currentMediaItemIndex,
                 playbackState = playbackState
             )
-            
+
+            writePersistentObject(PERSISTENT_QUEUE_FILE, persistQueue)
+            writePersistentObject(PERSISTENT_AUTOMIX_FILE, persistAutomix)
+            writePersistentObject(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
+        }
+    }
+
+    private suspend fun saveQueueToDisk() {
+        if (!queueRestoreCompleted.value) return
+        val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
+        if (mediaItemsSnapshot.isEmpty()) {
+            Timber.tag("Persist").d("Queue persistence skipped: no persistable media metadata in current queue")
+            return
+        }
+
+        val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, mediaItemsSnapshot.lastIndex)
+        val currentPosition = player.currentPosition.coerceAtLeast(0L)
+        val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
+        val playWhenReady = player.playWhenReady
+        val repeatMode = player.repeatMode
+        val shuffleModeEnabled = player.shuffleModeEnabled
+        val volume = playerVolume.value
+        val playbackState = player.playbackState
+        val activeQueue = currentQueue
+        val activeQueueTitle = queueTitle
+
+        withContext(Dispatchers.IO) {
+            val persistQueue = activeQueue.toPersistQueue(
+                title = activeQueueTitle,
+                items = mediaItemsSnapshot,
+                mediaItemIndex = currentMediaItemIndex,
+                position = currentPosition,
+            )
+            val persistAutomix = PersistQueue(
+                title = "automix",
+                items = automixSnapshot,
+                mediaItemIndex = 0,
+                position = 0,
+                queueType = QueueType.LIST
+            )
+            val persistPlayerState = PersistPlayerState(
+                playWhenReady = playWhenReady,
+                repeatMode = repeatMode,
+                shuffleModeEnabled = shuffleModeEnabled,
+                volume = volume,
+                currentPosition = currentPosition,
+                currentMediaItemIndex = currentMediaItemIndex,
+                playbackState = playbackState
+            )
+
             writePersistentObject(PERSISTENT_QUEUE_FILE, persistQueue)
             writePersistentObject(PERSISTENT_AUTOMIX_FILE, persistAutomix)
             writePersistentObject(PERSISTENT_PLAYER_STATE_FILE, persistPlayerState)
@@ -4734,7 +5230,36 @@ class MusicService :
     }
 
 
+    suspend fun resolveCastStreamUrl(mediaId: String): String? {
+        playbackUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let {
+            return it.first
+        }
+        return YTPlayerUtils.playerResponseForPlayback(
+            mediaId,
+            audioQuality = audioQuality,
+            connectivityManager = connectivityManager,
+            preferredStreamClient = preferredStreamClient,
+            avoidCodecs = avoidStreamCodecs,
+        ).getOrNull()?.streamUrl
+    }
+
     override fun onDestroy() {
+        isRunning = false
+        widgetProgressTickerJob?.cancel()
+        widgetProgressTickerJob = null
+        widgetLikeObserverJob?.cancel()
+        widgetLikeObserverJob = null
+        try {
+            widgetManager.markPlaybackStopped()
+        } catch (_: Exception) {}
+        try {
+            castSessionPlayer?.detach()
+            castSessionPlayer = null
+        } catch (_: Exception) {}
+        try {
+            castConnectionHandler?.release()
+            castConnectionHandler = null
+        } catch (_: Exception) {}
         super.onDestroy()
         unregisterBluetoothReceiver()
         try {
@@ -4756,22 +5281,23 @@ class MusicService :
         } catch (_: Exception) {}
         try {
             if (dataStore.get(PersistentQueueKey, true) && player.mediaItemCount > 0) {
-                val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.metadata }
-                val currentMediaItemIndex = player.currentMediaItemIndex
-                val currentPosition = player.currentPosition
-                val automixSnapshot = automixItems.value.mapNotNull { it.metadata }
+                val mediaItemsSnapshot = player.mediaItems.mapNotNull { it.toPersistableMetadata() }
+                val currentMediaItemIndex = player.currentMediaItemIndex.coerceIn(0, (mediaItemsSnapshot.lastIndex).coerceAtLeast(0))
+                val currentPosition = player.currentPosition.coerceAtLeast(0L)
+                val automixSnapshot = automixItems.value.mapNotNull { it.toPersistableMetadata() }
                 val repeatMode = player.repeatMode
                 val shuffleModeEnabled = player.shuffleModeEnabled
                 val volume = playerVolume.value
                 val playbackState = player.playbackState
                 val playWhenReady = player.playWhenReady
-                runBlocking(Dispatchers.IO) {
-                    val persistQueue = PersistQueue(
-                        title = queueTitle,
+                val activeQueue = currentQueue
+                val activeQueueTitle = queueTitle
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+                    val persistQueue = activeQueue.toPersistQueue(
+                        title = activeQueueTitle,
                         items = mediaItemsSnapshot,
                         mediaItemIndex = currentMediaItemIndex,
                         position = currentPosition,
-                        queueType = QueueType.LIST
                     )
                     val persistAutomix = PersistQueue(
                         title = "automix",
@@ -4797,6 +5323,9 @@ class MusicService :
             }
         } catch (_: Exception) {}
         try {
+            mediaLibrarySessionCallback.release()
+        } catch (_: Exception) {}
+        try {
             mediaSession.release()
         } catch (_: Exception) {}
         try {
@@ -4804,7 +5333,10 @@ class MusicService :
             crossfadeAudio = null
         } catch (_: Exception) {}
         try {
+            networkRetryJob?.cancel()
             if (wakeLock?.isHeld == true) wakeLock?.release()
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+            hasCalledStartForeground = false
         } catch (_: Exception) {}
         try {
             player.removeListener(this)
@@ -4814,23 +5346,7 @@ class MusicService :
         scopeJob.cancel()
     }
 
-    override fun onBind(intent: Intent?): android.os.IBinder? {
-        hasBoundClients = true
-        cancelIdleStop()
-        val result = super.onBind(intent) ?: binder
-        
-        if (player.mediaItemCount > 0) {
-            val currentMeta = player.currentMediaItem?.metadata ?: player.currentMetadata
-            if (currentMeta != null) {
-                currentMediaMetadata.value = currentMeta
-            }
-            scope.launch {
-                delay(50)
-                updateNotification()
-            }
-        }
-        return result
-    }
+    override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
     override fun onUnbind(intent: Intent?): Boolean {
         hasBoundClients = false
@@ -4848,7 +5364,8 @@ class MusicService :
         super.onTaskRemoved(rootIntent)
         
         try {
-            if (player.mediaItemCount > 0) {
+            persistSaveJob?.cancel()
+            if (player.mediaItemCount > 0 && dataStore.get(PersistentQueueKey, true)) {
                 saveQueueToDiskSync()
             }
         } catch (e: Exception) {
@@ -4913,12 +5430,35 @@ class MusicService :
 
     // 🟢 FIX FOR WIDGET PLAY/PAUSE & LIKE COMMANDS 🟢
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        super.onStartCommand(intent, flags, startId)
-        
+        // Preserve MediaLibraryService's restart policy. Returning START_NOT_STICKY
+        // unconditionally can leave the media session unavailable after the OS
+        // recreates the service.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            if (!ensureForegroundWithLatestNotificationOrStop()) {
+                return START_NOT_STICKY
+            }
+        }
+        val serviceStartResult = super.onStartCommand(intent, flags, startId)
+
         when (intent?.action) {
             com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_PLAY_PAUSE,
             com.j.m3play.widget.M3VinylWidgetReceiver.ACTION_PLAY_PAUSE -> {
-                if (player.isPlaying) player.pause() else player.play()
+                ensureWidgetLikeObserver()
+                if (player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING)) {
+                    player.pause()
+                    updateWidgetProgressTicker(false)
+                    pushWidgetSnapshot(explicitPlaying = false)
+                } else {
+                    if (player.playbackState == Player.STATE_ENDED) {
+                        player.seekTo(0L)
+                    }
+                    if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
+                        player.prepare()
+                    }
+                    player.play()
+                    updateWidgetProgressTicker(true)
+                    pushWidgetSnapshot(explicitPlaying = true)
+                }
             }
             com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_NEXT -> {
                 if (player.hasNextMediaItem()) {
@@ -4934,18 +5474,70 @@ class MusicService :
                     player.playWhenReady = true
                 }
             }
+            com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_LIKE,
             com.j.m3play.widget.M3VinylWidgetReceiver.ACTION_LIKE -> {
+                val nextLiked = !(currentSong.value?.song?.liked == true)
                 toggleLike()
+                pushWidgetSnapshot(explicitLiked = nextLiked)
+            }
+            com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_UPDATE_WIDGET,
+            "UPDATE_WIDGET" -> {
+                ensureWidgetLikeObserver()
+                pushWidgetSnapshot()
+            }
+            com.j.m3play.widget.M3PlaylistWidgetReceiver.ACTION_PLAY_PLAYLIST -> {
+                val targetType = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_TARGET_TYPE)
+                val targetId = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_PLAYLIST_ID)
+                val targetTitle = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_PLAYLIST_TITLE)
+                scope.launch {
+                    val songs = withContext(Dispatchers.IO) {
+                        when (targetType) {
+                            com.j.m3play.widget.M3PlaylistWidgetReceiver.TARGET_LIKED -> {
+                                database.likedSongsByCreateDateAsc().first().reversed()
+                            }
+                            com.j.m3play.widget.M3PlaylistWidgetReceiver.TARGET_LOCAL_PLAYLIST -> {
+                                if (!targetId.isNullOrBlank()) {
+                                    database.playlistSongs(targetId).first().map { it.song }
+                                } else emptyList()
+                            }
+                            else -> {
+                                database.likedSongsByCreateDateAsc().first().shuffled()
+                            }
+                        }
+                    }
+                    if (songs.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            playQueue(
+                                ListQueue(
+                                    title = targetTitle,
+                                    items = songs.map { it.toMediaItem() },
+                                ),
+                            )
+                        }
+                    }
+                }
             }
         }
         
-        return START_NOT_STICKY
+        return serviceStartResult
     }
 
     override fun onUpdateNotification(session: MediaSession, startInForegroundRequired: Boolean) {
-        if (startInForegroundRequired) ensureStartedAsForeground()
-        runCatching { super.onUpdateNotification(session, startInForegroundRequired) }
-             .onFailure { reportException(it) }
+        try {
+            super.onUpdateNotification(session, startInForegroundRequired)
+            if (startInForegroundRequired) {
+                hasCalledStartForeground = true
+            }
+        } catch (e: Exception) {
+            hasCalledStartForeground = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                e is android.app.ForegroundServiceStartNotAllowedException
+            ) {
+                tryEnsureForegroundWithLatestNotification()
+            } else {
+                reportException(e)
+            }
+        }
     }
 
     inner class MusicBinder : Binder() {
@@ -4954,6 +5546,9 @@ class MusicService :
     }
 
     companion object {
+        @Volatile
+        var isRunning = false
+
         internal fun shouldStopServiceOnTaskRemoved(
             stopMusicOnTaskClearEnabled: Boolean,
             isHostSessionActive: Boolean,
@@ -4961,12 +5556,17 @@ class MusicService :
         ): Boolean = (isHostSessionActive && isPlaybackInactive) || stopMusicOnTaskClearEnabled
 
         const val ROOT = "root"
+        const val LIKED = "liked"
+        const val RECENT = "recent"
         const val SONG = "song"
         const val ARTIST = "artist"
         const val ALBUM = "album"
         const val PLAYLIST = "playlist"
+        const val YOUTUBE_PLAYLIST = "youtube_playlist"
+        const val SHUFFLE_ACTION = "shuffle"
+        const val SEARCH = "search"
 
-        const val CHANNEL_ID = "music_channel_01"
+        const val CHANNEL_ID = "music_playback_channel_v2"
         const val NOTIFICATION_ID = 888
         const val ERROR_CODE_NO_STREAM = 1000001
         const val CHUNK_LENGTH = 512 * 1024L
@@ -4974,8 +5574,37 @@ class MusicService :
         const val PERSISTENT_AUTOMIX_FILE = "persistent_automix.data"
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"
         const val MAX_CONSECUTIVE_ERR = 5
-        const val MIN_PRESENCE_UPDATE_INTERVAL = 20_000L
+        const val MIN_PRESENCE_UPDATE_INTERVAL = 1_500L
     }
-}
 
-    
+    private fun prefetchUpcomingCanvases() {
+        val count = player.mediaItemCount
+        val currentIdx = player.currentMediaItemIndex
+        if (count <= 0 || currentIdx < 0) return
+        val hints = buildList {
+            for (offset in 1..2) {
+                val idx = currentIdx + offset
+                if (idx >= count) break
+                val item = player.getMediaItemAt(idx)
+                val id = item.mediaId
+                val title = item.mediaMetadata.title?.toString().orEmpty()
+                val artist = item.mediaMetadata.artist?.toString().orEmpty()
+                val album = item.mediaMetadata.albumTitle?.toString().orEmpty()
+                if (id.isNotBlank() && title.isNotBlank() && artist.isNotBlank()) {
+                    add(
+                        com.j.m3play.ui.player.PrefetchTrackHint(
+                            mediaId = id,
+                            title = title,
+                            artist = artist,
+                            album = album,
+                        ),
+                    )
+                }
+            }
+        }
+        if (hints.isNotEmpty()) {
+            com.j.m3play.ui.player.CanvasPrefetcher.prefetchQueue(applicationContext, hints)
+        }
+    }
+
+}

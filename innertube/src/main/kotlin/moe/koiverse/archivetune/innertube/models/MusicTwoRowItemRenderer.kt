@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Data Layer
  *
  * Handles data, network & storage
@@ -28,6 +36,24 @@ data class MusicTwoRowItemRenderer(
     val navigationEndpoint: NavigationEndpoint,
     val thumbnailOverlay: MusicResponsiveListItemRenderer.Overlay?,
 ) {
+    val pageType: String?
+        get() =
+            navigationEndpoint.browseEndpoint
+                ?.browseEndpointContextSupportedConfigs
+                ?.browseEndpointContextMusicConfig
+                ?.pageType
+    val isWatchPlaylist: Boolean
+        get() =
+            navigationEndpoint.watchEndpoint?.videoId == null &&
+                navigationEndpoint.watchPlaylistEndpoint?.playlistId != null
+    val isPodcastShow: Boolean
+        get() =
+            pageType == "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" ||
+                navigationEndpoint.browseEndpoint?.browseId?.startsWith("MPSP") == true
+    val isEpisode: Boolean
+        get() =
+            pageType == "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE" ||
+                pageType?.contains("PODCAST_EPISODE") == true
     val isSong: Boolean
         get() = navigationEndpoint.endpoint is WatchEndpoint
     val isPlaylist: Boolean

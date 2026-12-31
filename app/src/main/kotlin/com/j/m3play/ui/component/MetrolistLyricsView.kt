@@ -1,4 +1,15 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.component
+
+import androidx.compose.ui.res.stringResource
+import com.j.m3play.R
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.clickable
@@ -31,9 +42,10 @@ fun MetrolistLyricsView(
     val position = viewModel.currentPosition.longValue
     val listState = rememberLazyListState()
     
-    val activeIndex by remember(position, lines) {
+    val activeIndex by remember(lines) {
         derivedStateOf {
-            lines.indexOfLast { it.startTime <= position + 200L }.coerceAtLeast(0)
+            val pos = viewModel.currentPosition.longValue
+            lines.indexOfLast { it.startTime <= pos + 200L }.coerceAtLeast(0)
         }
     }
 
@@ -45,7 +57,7 @@ fun MetrolistLyricsView(
 
     if (lines.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No synced lyrics available", color = Color.White.copy(alpha = 0.5f))
+            Text(stringResource(R.string.no_synced_lyrics_available), color = Color.White.copy(alpha = 0.5f))
         }
         return
     }

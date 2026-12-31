@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,12 @@
  */
 
 package com.j.m3play.ui.screens.artist
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -100,7 +114,10 @@ fun ArtistAlbumsScreen(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
+    val topBarHazeState = rememberHazeState()
+
         LazyVerticalGrid(
+        modifier = Modifier.hazeTopBarSource(topBarHazeState),
             state = lazyGridState,
             columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -142,6 +159,7 @@ fun ArtistAlbumsScreen(
         }
 
         TopAppBar(
+            modifier = Modifier.hazeTopBarGlass(topBarHazeState),
             title = { Text(artist?.artist?.name.orEmpty()) },
             navigationIcon = {
                 IconButton(
@@ -155,6 +173,8 @@ fun ArtistAlbumsScreen(
                 }
             },
             scrollBehavior = scrollBehavior
+        ,
+            colors = hazeGlassTopBarColors()
         )
 
         SnackbarHost(

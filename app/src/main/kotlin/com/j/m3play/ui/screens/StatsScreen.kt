@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,23 @@
  */
 
 package com.j.m3play.ui.screens
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material3.carousel.CarouselDefaults
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.ui.graphics.RectangleShape
+import com.j.m3play.ui.utils.CarouselItemCornerRadius
+import com.j.m3play.ui.utils.CarouselItemSpacing
+import com.j.m3play.ui.utils.CarouselPreferredItemWidth
+import com.j.m3play.ui.utils.carouselCaption
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -214,14 +239,14 @@ fun StatsScreen(
             )
         }
         
+        val topBarHazeState = rememberHazeState()
+
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current
-                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
+            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeTopBarSource(topBarHazeState)
         ) {
             // Options Chips
             item {
@@ -262,7 +287,7 @@ fun StatsScreen(
             if (mostPlayedArtists.isNotEmpty() || mostPlayedSongsStats.isNotEmpty()) {
                 item {
                     SectionHeader(
-                        title = "Your Highlights", 
+                        title = stringResource(R.string.your_highlights), 
                         icon = Icons.Rounded.AutoAwesome, 
                         iconTint = MaterialTheme.colorScheme.primary
                     )
@@ -320,7 +345,7 @@ fun StatsScreen(
             // Listening Overview Section
             item(key = "listeningOverview") {
                 if (mostPlayedArtists.isNotEmpty()) {
-                    SectionHeader(title = "Listening Overview")
+                    SectionHeader(title = stringResource(R.string.listening_overview))
                     
                     // Pie Chart and Total Time
                     ArtistPieChart(
@@ -372,7 +397,7 @@ fun StatsScreen(
             // Top Songs
             if (mostPlayedSongsStats.isNotEmpty()) {
                 item(key = "mostPlayedSongsHeader") {
-                    SectionHeader(title = "Top Songs")
+                    SectionHeader(title = stringResource(R.string.top_songs))
                 }
 
                 itemsIndexed(
@@ -419,7 +444,7 @@ fun StatsScreen(
             // Top Artists Grid
             if (mostPlayedArtists.isNotEmpty()) {
                 item(key = "mostPlayedArtists") {
-                    SectionHeader(title = "Top Artists")
+                    SectionHeader(title = stringResource(R.string.top_artists))
                 }
 
                 itemsIndexed(
@@ -467,38 +492,81 @@ fun StatsScreen(
             // Top Albums
             if (mostPlayedAlbums.isNotEmpty()) {
                 item(key = "mostPlayedAlbums") {
-                    SectionHeader(title = "Top Albums")
-                    LazyRow {
-                        itemsIndexed(
-                            items = mostPlayedAlbums,
-                            key = { _, album -> album.id },
-                        ) { index, album ->
-                            LocalAlbumsGrid(
-                                title = "${index + 1}. ${album.album.title}",
-                                subtitle = joinByBullet(
-                                    pluralStringResource(R.plurals.n_time, album.songCountListened ?: 0, album.songCountListened ?: 0),
-                                    makeTimeString(album.timeListened?.toLong()),
+                    SectionHeader(title = stringResource(R.string.top_albums))
+                    val albumCarouselState = rememberCarouselState { mostPlayedAlbums.size }
+                    HorizontalMultiBrowseCarousel(
+                        state = albumCarouselState,
+                        preferredItemWidth = CarouselPreferredItemWidth,
+                        itemSpacing = CarouselItemSpacing,
+                        flingBehavior = CarouselDefaults.multiBrowseFlingBehavior(albumCarouselState),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(CarouselItemCornerRadius)),
+                    ) { index ->
+                        val album = mostPlayedAlbums[index]
+                        val subtitle = joinByBullet(
+                            pluralStringResource(R.plurals.n_time, album.songCountListened ?: 0, album.songCountListened ?: 0),
+                            makeTimeString(album.timeListened?.toLong()),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = { navController.navigate("album/${album.id}") },
+                                    onLongClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        menuState.show {
+                                            AlbumMenu(
+                                                originalAlbum = album,
+                                                navController = navController,
+                                                onDismiss = menuState::dismiss,
+                                            )
+                                        }
+                                    },
                                 ),
-                                thumbnailUrl = album.album.thumbnailUrl,
-                                isActive = album.id == mediaMetadata?.album?.id,
-                                isPlaying = isPlaying,
+                        ) {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = { navController.navigate("album/${album.id}") },
-                                        onLongClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            menuState.show {
-                                                AlbumMenu(
-                                                    originalAlbum = album,
-                                                    navController = navController,
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            }
-                                        },
+                                    .aspectRatio(1f)
+                                    .maskClip(RoundedCornerShape(CarouselItemCornerRadius)),
+                            ) {
+                                ItemThumbnail(
+                                    thumbnailUrl = album.album.thumbnailUrl,
+                                    isActive = album.id == mediaMetadata?.album?.id,
+                                    isPlaying = isPlaying,
+                                    shape = RectangleShape,
+                                    thumbnailRatio = 1f,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .carouselCaption(carouselItemDrawInfo),
+                            ) {
+                                Text(
+                                    text = "${index + 1}. ${album.album.title}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth(),
                                     )
-                                    .animateItem(),
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -517,7 +585,7 @@ fun StatsScreen(
                 contentAlignment = Alignment.BottomEnd
             ) {
                 ExtendedFloatingActionButton(
-                    text = { Text("Shuffle", fontWeight = FontWeight.SemiBold) },
+                    text = { Text(stringResource(R.string.shuffle), fontWeight = FontWeight.SemiBold) },
                     icon = { Icon(painterResource(R.drawable.shuffle), contentDescription = null) },
                     onClick = {
                         playerConnection.playQueue(
@@ -538,6 +606,7 @@ fun StatsScreen(
 
         // Top App Bar
         CenterAlignedTopAppBar(
+            modifier = Modifier.hazeTopBarGlass(topBarHazeState),
             title = {
                 Text(
                     text = stringResource(R.string.stats),
@@ -579,10 +648,7 @@ fun StatsScreen(
                     )
                 }
             },
-            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                containerColor = Color.Transparent, 
-                scrolledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.9f)
-            )
+            colors = hazeGlassCenterTopBarColors()
         )
     }
 }

@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,10 @@
  */
 
 package com.j.m3play.ui.player
+
+import androidx.compose.material3.LoadingIndicator
+
+import androidx.compose.ui.res.stringResource
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
@@ -58,19 +70,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.j.m3play.ui.theme.appBlur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -100,6 +113,13 @@ import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import com.j.m3play.LocalDatabase
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
@@ -114,6 +134,7 @@ import com.j.m3play.db.entities.ArtistEntity
 import com.j.m3play.extensions.togglePlayPause
 import com.j.m3play.models.MediaMetadata
 import com.j.m3play.ui.theme.PlayerColorExtractor
+import com.j.m3play.ui.component.drawInteractiveGlass
 import com.j.m3play.utils.rememberPreference
 import com.j.m3play.utils.rememberEnumPreference
 import kotlin.math.absoluteValue
@@ -125,16 +146,17 @@ fun MiniPlayer(
     duration: Long,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    backdrop: Backdrop,
     expandProgress: Float = 0f // Transition ke liye progress parameter
 ) {
     val miniPlayerStyle by rememberEnumPreference(MiniPlayerStyleKey, MiniPlayerStyle.MODERN)
 
     when (miniPlayerStyle) {
-        MiniPlayerStyle.MODERN -> NewMiniPlayer(position, duration, modifier, pureBlack, expandProgress)
-        MiniPlayerStyle.LEGACY -> LegacyMiniPlayer(position, duration, modifier, pureBlack, expandProgress)
-        MiniPlayerStyle.MINIMAL -> MinimalMiniPlayer(position, duration, modifier, pureBlack, expandProgress)
-        MiniPlayerStyle.FLOATING -> FloatingPillMiniPlayer(position, duration, modifier, pureBlack, expandProgress)
-        MiniPlayerStyle.APPLE_MUSIC -> AppleMusicMiniPlayer(position, duration, modifier, pureBlack, expandProgress)
+        MiniPlayerStyle.MODERN -> NewMiniPlayer(position, duration, modifier, pureBlack, backdrop, expandProgress)
+        MiniPlayerStyle.LEGACY -> LegacyMiniPlayer(position, duration, modifier, pureBlack, backdrop, expandProgress)
+        MiniPlayerStyle.MINIMAL -> MinimalMiniPlayer(position, duration, modifier, pureBlack, backdrop, expandProgress)
+        MiniPlayerStyle.FLOATING -> FloatingPillMiniPlayer(position, duration, modifier, pureBlack, backdrop, expandProgress)
+        MiniPlayerStyle.APPLE_MUSIC -> AppleMusicMiniPlayer(position, duration, modifier, pureBlack, backdrop, expandProgress)
     }
 }
 
@@ -144,6 +166,7 @@ private fun AppleMusicMiniPlayer(
     duration: Long,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    backdrop: Backdrop,
     expandProgress: Float
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -174,20 +197,15 @@ private fun AppleMusicMiniPlayer(
     val dominantColor = gradientColors.firstOrNull() ?: MaterialTheme.colorScheme.surfaceVariant
 
     // Text color logic based on background style
-    val isDarkBg = miniPlayerBackground != PlayerBackgroundStyle.DEFAULT || pureBlack
+    val isDarkBg = if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+        pureBlack || MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    } else {
+        miniPlayerBackground != PlayerBackgroundStyle.DEFAULT || pureBlack
+    }
     val textColor = if (isDarkBg) Color.White else Color.Black
     val secondaryTextColor = if (isDarkBg) Color.White.copy(alpha = 0.8f) else Color.Black.copy(alpha = 0.7f)
 
-    val infiniteTransition = rememberInfiniteTransition(label = "reflection")
-    val reflectionOffset by infiniteTransition.animateFloat(
-        initialValue = -500f,
-        targetValue = 2000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "reflectionOffset"
-    )
+    // Static sheen used below instead of 90Hz infinite reflection to prevent constant backdrop re-blurs
 
     val playInteractionSource = remember { MutableInteractionSource() }
     val isPlayPressed by playInteractionSource.collectIsPressedAsState()
@@ -237,22 +255,19 @@ private fun AppleMusicMiniPlayer(
                 }
         ) {
             // BACKGROUND LAYER
-            Box(modifier = Modifier.matchParentSize()) {
+            if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+                LiquidGlassMiniPlayerLayer(backdrop, RoundedCornerShape(32.dp), mediaMetadata)
+            } else Box(modifier = Modifier.matchParentSize()) {
                 AsyncImage(
-                    model = mediaMetadata?.thumbnailUrl,
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(mediaMetadata?.thumbnailUrl)
+                        .size(96, 96)
+                        .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            // Only apply background blur for older static state, 
-                            // not animated blur to avoid lag.
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = android.graphics.RenderEffect
-                                    .createBlurEffect(50f, 50f, android.graphics.Shader.TileMode.CLAMP)
-                                    .asComposeRenderEffect()
-                            }
-                        }
+                        .appBlur(18.dp)
                 )
                 
                 Box(
@@ -270,9 +285,9 @@ private fun AppleMusicMiniPlayer(
                             )
                             drawRect(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.2f), Color.Transparent),
-                                    start = Offset(reflectionOffset, reflectionOffset),
-                                    end = Offset(reflectionOffset + 400f, reflectionOffset + 400f)
+                                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent),
+                                    start = Offset.Zero,
+                                    end = Offset(size.width, size.height)
                                 )
                             )
                             drawRect(Color.Black.copy(alpha = 0.03f)) 
@@ -334,14 +349,42 @@ private fun AppleMusicMiniPlayer(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.basicMarquee()
                             )
-                            Text(
-                                text = metadata?.artists?.joinToString { it.name } ?: "Unknown Artist",
-                                color = secondaryTextColor,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.basicMarquee()
-                            )
+                            val castHandler = playerConnection.service.castConnectionHandler
+                            val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+                            val castDeviceName by (castHandler?.castDeviceName ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
+                            if (isCasting) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.cast_connected),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.casting_to_device,
+                                            castDeviceName ?: stringResource(R.string.cast_device),
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.basicMarquee()
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = metadata?.artists?.joinToString { it.name } ?: "Unknown Artist",
+                                    color = secondaryTextColor,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
                         }
                     }
 
@@ -356,17 +399,12 @@ private fun AppleMusicMiniPlayer(
                                 indication = null
                             ) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                if (playbackState == Player.STATE_ENDED) {
-                                    playerConnection.player.seekTo(0, 0)
-                                    playerConnection.player.playWhenReady = true
-                                } else {
-                                    playerConnection.player.togglePlayPause()
-                                }
+                                playerConnection.togglePlayPause()
                             }
                     ) {
                         Crossfade(targetState = isLoading, label = "playPauseCrossfade") { loading ->
                             if (loading) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = textColor, strokeWidth = 2.dp)
+                                LoadingIndicator(modifier = Modifier.size(28.dp), color = textColor)
                             } else {
                                 Icon(
                                     painter = painterResource(
@@ -409,6 +447,7 @@ private fun NewMiniPlayer(
     duration: Long,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    backdrop: Backdrop,
     expandProgress: Float
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -431,7 +470,12 @@ private fun NewMiniPlayer(
     )
 
     // Text color logic based on background style
-    val textColor = if (miniPlayerBackground != PlayerBackgroundStyle.DEFAULT) {
+    val useLightContent = if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+        pureBlack || MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    } else {
+        miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+    }
+    val textColor = if (useLightContent) {
         Color.White
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -463,16 +507,55 @@ private fun NewMiniPlayer(
                     shape = RoundedCornerShape(34.dp)
                 )
                 .clip(RoundedCornerShape(34.dp))
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHighest)
+                .background(
+                    if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+                        Color.Transparent
+                    } else if (pureBlack) {
+                        Color.Black
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    }
+                )
                 .graphicsLayer {
                     alpha = 1f - (expandProgress * 2f).coerceIn(0f, 1f)
                 }
         ) {
-            MiniPlayerBackgroundLayer(
-                style = miniPlayerBackground,
-                mediaMetadata = mediaMetadata,
-                gradientColors = gradientColors
-            )
+            if (miniPlayerBackground != PlayerBackgroundStyle.LIQUID_GLASS) {
+                MiniPlayerBackgroundLayer(
+                    style = miniPlayerBackground,
+                    mediaMetadata = mediaMetadata,
+                    gradientColors = gradientColors
+                )
+            }
+
+            if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .drawInteractiveGlass(
+                            isDark = pureBlack || MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+                            backdrop = backdrop,
+                            layer = null,
+                            luminanceAnimation = 0.5f,
+                            shape = RoundedCornerShape(34.dp),
+                            interaction = null
+                        )
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.22f),
+                                    Color.Black.copy(alpha = 0.34f),
+                                    Color.Black.copy(alpha = 0.42f)
+                                )
+                            )
+                        )
+                )
+            }
 
             // Hardware Accelerated Animation Layer
             Box(modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -500,6 +583,7 @@ private fun LegacyMiniPlayer(
     duration: Long,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    backdrop: Backdrop,
     expandProgress: Float
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -533,7 +617,12 @@ private fun LegacyMiniPlayer(
     )
 
     // Text color logic based on background style
-    val textColor = if (miniPlayerBackground != PlayerBackgroundStyle.DEFAULT) {
+    val useLightContent = if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+        pureBlack || MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    } else {
+        miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+    }
+    val textColor = if (useLightContent) {
         Color.White
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -559,10 +648,9 @@ private fun LegacyMiniPlayer(
             .height(MiniPlayerHeight)
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
             .background(
-                if (pureBlack) 
-                    Color.Black 
-                else 
-                    MaterialTheme.colorScheme.surfaceContainer
+                if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) Color.Transparent
+                else if (pureBlack) Color.Black
+                else MaterialTheme.colorScheme.surfaceContainer
             )
             .graphicsLayer {
                 alpha = 1f - (expandProgress * 2f).coerceIn(0f, 1f)
@@ -634,11 +722,15 @@ private fun LegacyMiniPlayer(
                 }
             }
     ) {
-        MiniPlayerBackgroundLayer(
-            style = miniPlayerBackground,
-            mediaMetadata = mediaMetadata,
-            gradientColors = gradientColors
-        )
+        if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+            LiquidGlassMiniPlayerLayer(backdrop, RoundedCornerShape(18.dp), mediaMetadata)
+        } else {
+            MiniPlayerBackgroundLayer(
+                style = miniPlayerBackground,
+                mediaMetadata = mediaMetadata,
+                gradientColors = gradientColors
+            )
+        }
 
         // Hardware Accelerated Animation Layer
         Box(modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -680,19 +772,13 @@ private fun LegacyMiniPlayer(
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (playbackState == Player.STATE_ENDED) {
-                            playerConnection.player.seekTo(0, 0)
-                            playerConnection.player.playWhenReady = true
-                        } else {
-                            playerConnection.player.togglePlayPause()
-                        }
+                        playerConnection.togglePlayPause()
                     },
                 ) {
                     if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = textColor,
-                            strokeWidth = 2.dp
+                        LoadingIndicator(
+                            modifier = Modifier.size(28.dp),
+                            color = textColor
                         )
                     } else {
                         Icon(
@@ -751,6 +837,7 @@ private fun MinimalMiniPlayer(
     duration: Long,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    backdrop: Backdrop,
     expandProgress: Float
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -771,12 +858,17 @@ private fun MinimalMiniPlayer(
     )
 
     // Text color logic based on background style
-    val textColor = if (miniPlayerBackground != PlayerBackgroundStyle.DEFAULT) {
+    val useLightContent = if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+        pureBlack || MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    } else {
+        miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+    }
+    val textColor = if (useLightContent) {
         Color.White
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val secondaryTextColor = if (miniPlayerBackground != PlayerBackgroundStyle.DEFAULT) {
+    val secondaryTextColor = if (useLightContent) {
         Color.White.copy(alpha = 0.7f)
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
@@ -811,7 +903,11 @@ private fun MinimalMiniPlayer(
             // (If you want background extractor here in Minimal, you can call it, but original code didn't have it explicitly painted inside the box. I'll add the background layer just in case)
             val (gradientColors, onGradientColorsChange) = remember { mutableStateOf<List<Color>>(emptyList()) }
             MiniPlayerColorExtractor(mediaMetadata, miniPlayerBackground, onGradientColorsChange)
-            MiniPlayerBackgroundLayer(miniPlayerBackground, mediaMetadata, gradientColors)
+            if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+                LiquidGlassMiniPlayerLayer(backdrop, RoundedCornerShape(12.dp), mediaMetadata)
+            } else {
+                MiniPlayerBackgroundLayer(miniPlayerBackground, mediaMetadata, gradientColors)
+            }
 
             // Hardware Accelerated Animation Layer
             Box(modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -843,29 +939,52 @@ private fun MinimalMiniPlayer(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.basicMarquee()
                         )
-                        Text(
-                            text = mediaMetadata?.artists?.joinToString { it.name } ?: "Unknown Artist",
-                            color = secondaryTextColor, // <-- PASSING UPDATED TEXT COLOR
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.basicMarquee()
-                        )
+                        val castHandler = playerConnection.service.castConnectionHandler
+                        val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+                        val castDeviceName by (castHandler?.castDeviceName ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
+                        if (isCasting) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.cast_connected),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.casting_to_device,
+                                        castDeviceName ?: stringResource(R.string.cast_device),
+                                    ),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.basicMarquee()
+                                )
+                            }
+                        } else {
+                            Text(
+                                text = mediaMetadata?.artists?.joinToString { it.name } ?: "Unknown Artist",
+                                color = secondaryTextColor, // <-- PASSING UPDATED TEXT COLOR
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.basicMarquee()
+                            )
+                        }
                     }
 
                     IconButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            if (playbackState == Player.STATE_ENDED) {
-                                playerConnection.player.seekTo(0, 0)
-                                playerConnection.player.playWhenReady = true
-                            } else {
-                                playerConnection.player.togglePlayPause()
-                            }
+                            playerConnection.togglePlayPause()
                         }
                     ) {
                         if (isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = textColor, strokeWidth = 2.dp)
+                            LoadingIndicator(modifier = Modifier.size(28.dp), color = textColor)
                         } else {
                             Icon(
                                 painter = painterResource(
@@ -897,6 +1016,7 @@ private fun FloatingPillMiniPlayer(
     duration: Long,
     modifier: Modifier = Modifier,
     pureBlack: Boolean,
+    backdrop: Backdrop,
     expandProgress: Float
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -919,7 +1039,12 @@ private fun FloatingPillMiniPlayer(
     )
 
     // Text color logic based on background style
-    val textColor = if (miniPlayerBackground != PlayerBackgroundStyle.DEFAULT) {
+    val useLightContent = if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+        pureBlack || MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    } else {
+        miniPlayerBackground != PlayerBackgroundStyle.DEFAULT
+    }
+    val textColor = if (useLightContent) {
         Color.White
     } else {
         MaterialTheme.colorScheme.onSurface
@@ -953,11 +1078,15 @@ private fun FloatingPillMiniPlayer(
                     alpha = 1f - (expandProgress * 2f).coerceIn(0f, 1f)
                 }
         ) {
-            MiniPlayerBackgroundLayer(
-                style = miniPlayerBackground,
-                mediaMetadata = mediaMetadata,
-                gradientColors = gradientColors
-            )
+            if (miniPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) {
+                LiquidGlassMiniPlayerLayer(backdrop, RoundedCornerShape(50), mediaMetadata)
+            } else {
+                MiniPlayerBackgroundLayer(
+                    style = miniPlayerBackground,
+                    mediaMetadata = mediaMetadata,
+                    gradientColors = gradientColors
+                )
+            }
             
             // Hardware Accelerated Animation Layer
             Box(modifier = Modifier.fillMaxSize().graphicsLayer {
@@ -1076,18 +1205,46 @@ private fun LegacyMiniMediaInfo(
                 )
             }
 
-            AnimatedContent(
-                targetState = mediaMetadata.artists.joinToString { it.name },
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "",
-            ) { artists ->
-                Text(
-                    text = artists,
-                    color = textColor.copy(alpha = 0.7f), // <-- PASSING UPDATED TEXT COLOR
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            val castHandler = LocalPlayerConnection.current?.service?.castConnectionHandler
+            val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+            val castDeviceName by (castHandler?.castDeviceName ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
+            if (isCasting) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.cast_connected),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(12.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.casting_to_device,
+                            castDeviceName ?: stringResource(R.string.cast_device),
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else {
+                AnimatedContent(
+                    targetState = mediaMetadata.artists.joinToString { it.name },
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "",
+                ) { artists ->
+                    Text(
+                        text = artists,
+                        color = textColor.copy(alpha = 0.7f), // <-- PASSING UPDATED TEXT COLOR
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -1157,6 +1314,30 @@ fun MiniPlayerColorExtractor(
     }
 }
 
+
+@Composable
+private fun LiquidGlassMiniPlayerLayer(
+    backdrop: Backdrop,
+    shape: androidx.compose.ui.graphics.Shape,
+    mediaMetadata: MediaMetadata?
+) {
+    // Use the same live Backdrop renderer as the floating navigation bar.
+    // This keeps mini-player diffusion, lens response, vibrancy, rim and
+    // luminance treatment visually consistent with the navigation glass.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawInteractiveGlass(
+                isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+                backdrop = backdrop,
+                layer = null,
+                luminanceAnimation = 0.5f,
+                shape = shape,
+                interaction = null
+            )
+    )
+}
+
 @Composable
 fun MiniPlayerBackgroundLayer(
     style: PlayerBackgroundStyle,
@@ -1166,6 +1347,9 @@ fun MiniPlayerBackgroundLayer(
     val context = LocalContext.current
     
     when (style) {
+        PlayerBackgroundStyle.LIQUID_GLASS -> {
+            // The shared live Backdrop is rendered by each mini-player style surface.
+        }
         PlayerBackgroundStyle.GALAXY_BLUR -> {
             val nightSkyColors = if (gradientColors.isNotEmpty()) {
                 listOf(
@@ -1187,42 +1371,6 @@ fun MiniPlayerBackgroundLayer(
                 )
             }
         }
-        PlayerBackgroundStyle.BREATHING_BLUR -> {
-            val infiniteTransition = rememberInfiniteTransition(label = "breathe")
-            val scale by infiniteTransition.animateFloat(
-                initialValue = 1.0f,
-                targetValue = 1.25f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(10000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "scale_anim"
-            )
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(mediaMetadata?.thumbnailUrl)
-                        .size(100, 100)
-                        .allowHardware(false)
-                        .build(),
-                    contentDescription = "Breathing Blur Background",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                        .blur(radius = 100.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.4f))
-                )
-            }
-        }
         PlayerBackgroundStyle.BLUR -> {
             AsyncImage(
                 model = ImageRequest.Builder(context)
@@ -1233,52 +1381,16 @@ fun MiniPlayerBackgroundLayer(
                     .build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(100.dp)
+                modifier = Modifier.fillMaxSize().appBlur(100.dp)
             )
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
         }
-        PlayerBackgroundStyle.BLUR_GRADIENT -> {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(mediaMetadata?.thumbnailUrl)
-                    .size(100, 100)
-                    .crossfade(true)
-                    .allowHardware(false)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(100.dp)
-            )
-            Box(modifier = Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0.0f to Color.Black.copy(alpha = 0.6f),
-                    0.4f to Color.Black.copy(alpha = 0.3f),
-                    1.0f to Color.Black.copy(alpha = 0.7f)
-                )
-            ))
-        }
-        PlayerBackgroundStyle.APPLE_MUSIC -> {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(mediaMetadata?.thumbnailUrl)
-                    .size(128, 128)
-                    .allowHardware(false)
-                    .build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(150.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.05f),
-                                Color.Black.copy(alpha = 0.65f)
-                            )
-                        )
-                    )
+        PlayerBackgroundStyle.LIQUID -> {
+            LiquidBackground(
+                artworkUrl = mediaMetadata?.thumbnailUrl,
+                isPlaying = true,
+                visible = true,
+                modifier = Modifier.fillMaxSize(),
             )
         }
         PlayerBackgroundStyle.LIVE_MESH -> {
@@ -1313,7 +1425,7 @@ fun MiniPlayerBackgroundLayer(
                     colorFilter = ColorFilter.colorMatrix(matrix),
                     modifier = Modifier
                         .fillMaxSize()
-                        .blur(40.dp)
+                        .appBlur(40.dp)
                         .graphicsLayer { rotationZ = rotation.value }
                 )
                 Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f)))

@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Utility Module
  *
  * Internal helper functions
@@ -25,7 +33,7 @@ class DiscordRPC(
 ) : KizzyRPC(token) {
 
     companion object {
-        private const val APPLICATION_ID = "1165706613961789445"
+        private const val APPLICATION_ID = "1582016652357410889"
         private const val PAUSE_IMAGE_URL =
             "https://raw.githubusercontent.com/JAY01-CYBER/M3-Play/main/fastlane/metadata/android/en-US/images/RPC/pause_icon.png"
         private const val APP_ICON_URL = 
@@ -76,6 +84,7 @@ class DiscordRPC(
         song: Song,
         currentPlaybackTimeMillis: Long,
         isPaused: Boolean = false,
+        skipImageNetworkResolve: Boolean = false,
     ) = runCatching {
         val currentTime = System.currentTimeMillis()
         val calculatedStartTime = currentTime - currentPlaybackTimeMillis
@@ -215,23 +224,26 @@ class DiscordRPC(
         val smallImageTypePref = context.dataStore[DiscordSmallImageTypeKey] ?: "artist"
         val smallImageCustomPref = context.dataStore[DiscordSmallImageCustomUrlKey] ?: ""
 
-        val resolvedImages = DiscordImageResolver.resolveImagesForSong(context, song)
-        
-        Timber.tag(logtag).d(
-            "Resolved images - thumbnail: %s, artist: %s",
-            resolvedImages.thumbnailResolvedId?.take(40) ?: "null",
-            resolvedImages.artistResolvedId?.take(40) ?: "null"
-        )
+        val resolvedImages = if (skipImageNetworkResolve) {
+            DiscordImageResolver.getCachedImages(song.song.id)
+        } else {
+            DiscordImageResolver.resolveImagesForSong(context, song)
+        }
+
+        val thumbResolved = resolvedImages?.thumbnailResolvedId
+        val thumbOrig = resolvedImages?.thumbnailOriginalUrl ?: song.song.thumbnailUrl
+        val artistResolved = resolvedImages?.artistResolvedId
+        val artistOrig = resolvedImages?.artistOriginalUrl ?: song.artists.firstOrNull()?.thumbnailUrl
 
         val finalLargeImage: RpcImage? = when (largeImageTypePref.lowercase()) {
             "thumbnail", "song", "album" -> {
-                createRpcImage(resolvedImages.thumbnailResolvedId)
-                    ?: createRpcImage(resolvedImages.thumbnailOriginalUrl)
+                createRpcImage(thumbResolved)
+                    ?: createRpcImage(thumbOrig)
                     ?: song.song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { RpcImage.ExternalImage(it) }
             }
             "artist" -> {
-                createRpcImage(resolvedImages.artistResolvedId)
-                    ?: createRpcImage(resolvedImages.artistOriginalUrl)
+                createRpcImage(artistResolved)
+                    ?: createRpcImage(artistOrig)
                     ?: song.artists.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { RpcImage.ExternalImage(it) }
             }
             "appicon" -> RpcImage.ExternalImage(APP_ICON_URL)
@@ -240,15 +252,15 @@ class DiscordRPC(
                 if (customUrl != null) {
                     RpcImage.ExternalImage(customUrl)
                 } else {
-                    createRpcImage(resolvedImages.thumbnailResolvedId)
-                        ?: createRpcImage(resolvedImages.thumbnailOriginalUrl)
+                    createRpcImage(thumbResolved)
+                        ?: createRpcImage(thumbOrig)
                         ?: song.song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { RpcImage.ExternalImage(it) }
                 }
             }
             "none", "dontshow" -> null
             else -> {
-                createRpcImage(resolvedImages.thumbnailResolvedId)
-                    ?: createRpcImage(resolvedImages.thumbnailOriginalUrl)
+                createRpcImage(thumbResolved)
+                    ?: createRpcImage(thumbOrig)
             }
         }
 
@@ -257,13 +269,13 @@ class DiscordRPC(
             smallImageTypePref.lowercase() in listOf("none", "dontshow") -> null
             smallImageTypePref.lowercase() == "appicon" -> RpcImage.ExternalImage(APP_ICON_URL)
             smallImageTypePref.lowercase() == "artist" -> {
-                createRpcImage(resolvedImages.artistResolvedId)
-                    ?: createRpcImage(resolvedImages.artistOriginalUrl)
+                createRpcImage(artistResolved)
+                    ?: createRpcImage(artistOrig)
                     ?: song.artists.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { RpcImage.ExternalImage(it) }
             }
             smallImageTypePref.lowercase() in listOf("thumbnail", "song", "album") -> {
-                createRpcImage(resolvedImages.thumbnailResolvedId)
-                    ?: createRpcImage(resolvedImages.thumbnailOriginalUrl)
+                createRpcImage(thumbResolved)
+                    ?: createRpcImage(thumbOrig)
                     ?: song.song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { RpcImage.ExternalImage(it) }
             }
             smallImageTypePref.lowercase() == "custom" -> {
@@ -271,14 +283,14 @@ class DiscordRPC(
                 if (customUrl != null) {
                     RpcImage.ExternalImage(customUrl)
                 } else {
-                    createRpcImage(resolvedImages.artistResolvedId)
-                        ?: createRpcImage(resolvedImages.artistOriginalUrl)
+                    createRpcImage(artistResolved)
+                        ?: createRpcImage(artistOrig)
                         ?: song.artists.firstOrNull()?.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { RpcImage.ExternalImage(it) }
                 }
             }
             else -> {
-                createRpcImage(resolvedImages.artistResolvedId)
-                    ?: createRpcImage(resolvedImages.artistOriginalUrl)
+                createRpcImage(artistResolved)
+                    ?: createRpcImage(artistOrig)
             }
         }
         

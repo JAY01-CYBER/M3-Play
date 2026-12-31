@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Fresh spring leaves behind stem -->
+    <path
+        android:pathData="M54,40 C46,35 41,28 45,25 C51,26 55,33 54,40 Z"
+        android:fillColor="#43AA6F" />
+    <path
+        android:pathData="M53.5,41 C46,40 40,43 42,47 C47,48 52,45 53.5,41 Z"
+        android:fillColor="#2E8B57" />
+
+    <!-- Main Sakura Rose Music Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FF5C8D" />
+                <item android:offset="1.0" android:color="#D6245B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft inner glossy highlight on note head -->
+    <path
+        android:pathData="M40.5,67 C42,64.2 45,62.8 48.2,63.2"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round" />
+
+    <!-- Sakura blossom (top-right) -->
+    <path android:pathData="M71.5,29 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFB3CA" />
+    <path android:pathData="M75.2,32 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FF9BB9" />
+    <path android:pathData="M73.2,36 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFB3CA" />
+    <path android:pathData="M68.8,35.5 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FF9BB9" />
+    <path android:pathData="M68.2,31.2 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0" android:fillColor="#FFC7D8" />
+    <path android:pathData="M71.4,32.8 m-2.1,0 a2.1,2.1 0 1,0 4.2,0 a2.1,2.1 0 1,0 -4.2,0" android:fillColor="#FFE066" />
+
+    <!-- Floating petals -->
+    <path android:pathData="M33,48 C35,45 39,46 39,49 C37,51 33,51 33,48 Z" android:fillColor="#FF8FB1" />
+    <path android:pathData="M68,66 C71,64 75,66 74,69 C71,71 67,69 68,66 Z" android:fillColor="#FF9EBC" />
+    <path android:pathData="M63,76 C65,74.5 68,75.5 67.5,78 C65.5,79.5 62.5,78 63,76 Z" android:fillColor="#FFB7CE" />
+</vector>

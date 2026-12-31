@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="52"
+                android:gradientRadius="70">
+                <item android:offset="0.0" android:color="#FFFDF8" />
+                <item android:offset="0.65" android:color="#F7F2E7" />
+                <item android:offset="1.0" android:color="#ECE5D5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Soft snowy bokeh lights -->
+    <path android:pathData="M24,28 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" android:fillColor="#66FFFFFF" />
+    <path android:pathData="M78,24 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" android:fillColor="#55FFFFFF" />
+    <path android:pathData="M22,74 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0" android:fillColor="#55FFFFFF" />
+    <path android:pathData="M79,76 a5.5,5.5 0 1,0 11,0 a5.5,5.5 0 1,0 -11,0" android:fillColor="#66FFFFFF" />
+    <!-- Subtle golden snowflake sparkles -->
+    <path
+        android:pathData="M31,61 L31,67 M28,64 L34,64 M28.8,61.8 L33.2,66.2 M33.2,61.8 L28.8,66.2"
+        android:strokeColor="#66C9A45C"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M73,45 L73,50 M70.5,47.5 L75.5,47.5 M71.2,45.7 L74.8,49.3 M74.8,45.7 L71.2,49.3"
+        android:strokeColor="#66C9A45C"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M64,77 L64,82 M61.5,79.5 L66.5,79.5 M62.2,77.7 L65.8,81.3 M65.8,77.7 L62.2,81.3"
+        android:strokeColor="#66C9A45C"
+        android:strokeWidth="0.85"
+        android:strokeLineCap="round" />
+</vector>

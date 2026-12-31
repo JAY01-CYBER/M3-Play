@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,8 @@
  */
 
 package com.j.m3play.ui.player
+
+import androidx.compose.material3.LoadingIndicator
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -65,7 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.j.m3play.ui.theme.appBlur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -159,13 +169,13 @@ fun LyricsScreen(
     
     val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.Standard)
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
-    val (useLyricsV2) = rememberPreference(UseLyricsV2Key, defaultValue = false)
+    val (useLyricsV2) = rememberPreference(UseLyricsV2Key, defaultValue = true)
 
     LaunchedEffect(mediaMetadata.id, currentLyrics) {
         if (currentLyrics == null) {
             delay(500)
             
-            coroutineScope.launch(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 try {
                     val entryPoint = EntryPointAccessors.fromApplication(
                         context.applicationContext,
@@ -178,7 +188,10 @@ fun LyricsScreen(
                     database.query {
                         upsert(LyricsEntity(mediaMetadata.id, result.lyrics, result.providerName))
                     }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
                 } catch (e: Exception) {
+                    com.j.m3play.utils.reportException(e)
                 }
             }
         }
@@ -190,7 +203,8 @@ fun LyricsScreen(
     
     val isLoading = playbackState == STATE_BUFFERING || sliderPosition != null
 
-    val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val rawPlayerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
     val (disableBlur) = rememberPreference(DisableBlurKey, true)
 
     val (playerCustomImageUri) = rememberPreference(PlayerCustomImageUriKey, "")
@@ -260,7 +274,6 @@ fun LyricsScreen(
         PlayerBackgroundStyle.COLORING -> Color.White
         PlayerBackgroundStyle.GLOW -> Color.White
         PlayerBackgroundStyle.GLOW_ANIMATED -> Color.White
-        PlayerBackgroundStyle.CUSTOM -> Color.White
         else -> Color.White
     }
 
@@ -270,14 +283,13 @@ fun LyricsScreen(
         PlayerBackgroundStyle.COLORING -> Color.Black
         PlayerBackgroundStyle.GLOW -> Color.Black
         PlayerBackgroundStyle.GLOW_ANIMATED -> Color.Black
-        PlayerBackgroundStyle.CUSTOM -> Color.Black
         else -> Color.Black
     }
 
-    LaunchedEffect(playbackState) {
+    LaunchedEffect(playbackState, isPlaying) {
         if (playbackState == STATE_READY) {
             while (isActive) {
-                delay(100)
+                delay(if (isPlaying) 100L else 500L)
                 position = player.currentPosition
                 duration = player.duration
             }
@@ -296,7 +308,8 @@ fun LyricsScreen(
                 playerCustomImageUri = playerCustomImageUri,
                 playerCustomBlur = playerCustomBlur,
                 playerCustomContrast = playerCustomContrast,
-                playerCustomBrightness = playerCustomBrightness
+                playerCustomBrightness = playerCustomBrightness,
+                isPlaying = isPlaying,
             )
         }
 
@@ -317,7 +330,7 @@ fun LyricsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(48.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true, radius = 16.dp)
@@ -352,7 +365,7 @@ fun LyricsScreen(
                         
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(48.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true, radius = 16.dp)
@@ -490,10 +503,9 @@ fun LyricsScreen(
                                     modifier = Modifier.size(56.dp)
                                 ) {
                                     if (isLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(36.dp),
-                                            color = textBackgroundColor,
-                                            strokeWidth = 3.dp
+                                        LoadingIndicator(
+                                            modifier = Modifier.size(38.dp),
+                                            color = textBackgroundColor
                                         )
                                     } else {
                                         Icon(
@@ -582,7 +594,7 @@ fun LyricsScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(48.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true, radius = 16.dp)
@@ -617,7 +629,7 @@ fun LyricsScreen(
                         
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(48.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = true, radius = 16.dp)
@@ -745,11 +757,10 @@ fun LyricsScreen(
                                 modifier = Modifier.size(56.dp)
                             ) {
                                 if (isLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(36.dp),
-                                        color = textBackgroundColor,
-                                        strokeWidth = 3.dp
-                                    )
+                                    LoadingIndicator(
+                                            modifier = Modifier.size(38.dp),
+                                            color = textBackgroundColor
+                                        )
                                 } else {
                                     Icon(
                                         painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
@@ -821,72 +832,6 @@ fun LyricsScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
                     }
-                }
-            }
-        }
-    }
-}
-
-// INLINE LYRICS COMPONENT FOR PLAYER 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun InlineLyricsView(
-    mediaMetadata: MediaMetadata,
-    showLyrics: Boolean,
-    positionProvider: () -> Long,
-    textBackgroundColor: Color
-) {
-    val playerConnection = LocalPlayerConnection.current ?: return
-    val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
-    val context = LocalContext.current
-    val database = LocalDatabase.current
-    val coroutineScope = rememberCoroutineScope()
-    val (useLyricsV2) = rememberPreference(UseLyricsV2Key, defaultValue = false)
-
-    LaunchedEffect(mediaMetadata.id, currentLyrics) {
-        if (currentLyrics == null) {
-            delay(500)
-            coroutineScope.launch(Dispatchers.IO) {
-                try {
-                    val entryPoint = dagger.hilt.android.EntryPointAccessors.fromApplication(
-                        context.applicationContext,
-                        com.j.m3play.di.LyricsHelperEntryPoint::class.java
-                    )
-                    val lyricsHelper = entryPoint.lyricsHelper()
-                    val result = lyricsHelper.getLyrics(mediaMetadata)
-                    database.query {
-                        upsert(LyricsEntity(mediaMetadata.id, result.lyrics, result.providerName))
-                    }
-                } catch (e: Exception) { }
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(12.dp)),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-    
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
-            contentAlignment = Alignment.TopCenter
-        ) {
-            if (currentLyrics == null) {
-                CircularProgressIndicator(color = textBackgroundColor, modifier = Modifier.align(Alignment.Center))
-            } else if (currentLyrics?.lyrics == LyricsEntity.LYRICS_NOT_FOUND) {
-                Text(
-                    text = stringResource(R.string.lyrics_not_found),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textBackgroundColor.copy(alpha = 0.7f),
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            } else {
-                if (useLyricsV2) {
-                    LyricsV2(sliderPositionProvider = { positionProvider() })
-                } else {
-                    Lyrics(sliderPositionProvider = { positionProvider() })
                 }
             }
         }

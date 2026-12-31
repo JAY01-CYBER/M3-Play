@@ -1,4 +1,18 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.settings
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -11,7 +25,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,6 +60,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val isAndroid12OrLater = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val listState = rememberLazyListState()
+    val showCompactTitle by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96 } }
 
     var query by remember { mutableStateOf("") }
 
@@ -84,7 +99,7 @@ fun SettingsScreen(
     }
 
     val shouldShowPermissionHint = !isStorageGranted || !isNotificationGranted
-    val hasUpdate = !Updater.isSameVersion(latestVersionName, BuildConfig.VERSION_NAME)
+    val hasUpdate = BuildConfig.UPDATER_AVAILABLE && Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
 
     val resetSearch: () -> Unit = {
         query = ""
@@ -137,14 +152,16 @@ fun SettingsScreen(
         onUpdateClick = { navController.navigate("settings/update") },
     )
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = {
-                    Text(
-                        text = stringResource(R.string.settings),
-                        fontWeight = FontWeight.Bold,
-                    )
+                    if (showCompactTitle) {
+                        Text(text = stringResource(R.string.settings), fontWeight = FontWeight.Bold)
+                    }
                 },
                 navigationIcon = {
                     IconButton(
@@ -158,10 +175,7 @@ fun SettingsScreen(
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                ),
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -175,7 +189,7 @@ fun SettingsScreen(
                 onQueryChange = { query = it },
                 listState = listState,
                 topPadding = innerPadding.calculateTopPadding(),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().hazeTopBarSource(topBarHazeState),
             )
         }
     }

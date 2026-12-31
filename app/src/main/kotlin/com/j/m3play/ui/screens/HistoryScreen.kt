@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,12 @@
  */
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -210,14 +224,15 @@ fun HistoryScreen(
     val playerInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     val dynamicBottomPadding = playerInsets.calculateBottomPadding() + 16.dp
 
+    val topBarHazeState = rememberHazeState()
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-                .asPaddingValues(),
-            modifier = Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)
-            )
+            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeTopBarSource(topBarHazeState)
         ) {
             item {
                 Row(
@@ -467,7 +482,7 @@ fun HistoryScreen(
                         contentDescription = null
                     ) 
                 },
-                text = { Text("Shuffle") },
+                text = { Text(stringResource(R.string.shuffle)) },
                 shape = CircleShape,
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -476,6 +491,7 @@ fun HistoryScreen(
     }
 
     CenterAlignedTopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = {
             if (selection) {
                 val count = allWrappedItems.count { it.isSelected }
@@ -514,7 +530,7 @@ fun HistoryScreen(
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                     )
                     Text(
-                        text = "Your recently played songs",
+                        text = stringResource(R.string.your_recently_played_songs),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -611,5 +627,7 @@ fun HistoryScreen(
                 }
             }
         }
+    ,
+        colors = hazeGlassCenterTopBarColors()
     )
 }

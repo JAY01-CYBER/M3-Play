@@ -8,6 +8,8 @@ kotlin {
 }
 
 dependencies {
+    testImplementation(libs.junit)
+    testImplementation("io.ktor:ktor-client-mock:${libs.versions.ktor.get()}")
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.okhttp)
     implementation(libs.ktor.client.content.negotiation)

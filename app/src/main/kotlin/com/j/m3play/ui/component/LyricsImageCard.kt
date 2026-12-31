@@ -1,10 +1,20 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Component Module
  * Reusable UI building block
  * Signature: M3PLAY::COMPONENT::V1
  */
 
 package com.j.m3play.ui.component
+
+import androidx.compose.material3.MaterialTheme
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.Image
@@ -144,7 +154,7 @@ fun LyricsImageCard(
     val density = LocalDensity.current
     val (useSystemFont) = rememberPreference(UseSystemFontKey, defaultValue = false)
     
-    val baseFontFamily = remember(useSystemFont) { if (useSystemFont) null else FontFamily(Font(R.font.sfprodisplaybold)) }
+    val baseFontFamily = MaterialTheme.typography.headlineMedium.fontFamily
     
     
     val activeFontFamily = when(fontStyle) {
@@ -160,7 +170,7 @@ fun LyricsImageCard(
 
     val mainTextColor = textColor ?: glassStyle.textColor
     val secondaryColor = secondaryTextColor ?: glassStyle.secondaryTextColor
-    val activeBlurRadius = customBlur ?: glassStyle.cloudyRadius
+    val activeBlurRadius = if (com.j.m3play.ui.theme.LocalBlurEnabled.current) customBlur ?: glassStyle.cloudyRadius else 0
     val darknessAlpha = customDarkness ?: glassStyle.backgroundDimAlpha
 
     val artworkPainter = rememberAsyncImagePainter(

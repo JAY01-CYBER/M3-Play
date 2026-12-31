@@ -108,17 +108,8 @@
     private void readObject(java.io.ObjectInputStream);
 }
 
-## Media3 Protection Rules
-# Protect Guava from conflicts with system versions
--keep class com.google.common.** { *; }
--keep class com.google.common.util.concurrent.** { *; }
--keep class com.google.common.collect.** { *; }
--dontwarn com.google.common.**
-
-# Protect Media3 from obfuscation
--keep class androidx.media3.** { *; }
--keep interface androidx.media3.** { *; }
--dontwarn androidx.media3.**
+## Media3, Guava, Ktor, Retrofit and kotlinx.serialization ship consumer rules.
+# Keep their supported public paths optimizable; app reflection boundaries are below.
 
 ## JAudioTagger - suppress missing AWT/ImageIO classes (not available on Android)
 -dontwarn java.awt.**
@@ -126,31 +117,46 @@
 -dontwarn javax.swing.**
 -keep class org.jaudiotagger.** { *; }
 
-## =======================================================
-##  Ktor & Canvas Nuclear Rules (Final Fix for Crash)
-## =======================================================
+## Spotify's Retrofit API uses Gson field reflection (models have no @SerializedName).
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-keep,allowoptimization class com.j.m3play.spotify.models.** { *; }
 
-# Keep everything in Ktor (Classes, Interfaces, Enums, Members)
--keep class io.ktor.** { *; }
--keep interface io.ktor.** { *; }
--keep enum io.ktor.** { *; }
--keepclassmembers class io.ktor.** { *; }
--dontwarn io.ktor.**
+## Persisted Java object graphs must keep names across release updates.
+-keep class com.j.m3play.models.MediaMetadata { *; }
+-keep class com.j.m3play.models.MediaMetadata$* { *; }
+-keep class com.j.m3play.models.QueueData$* { *; }
+-keepclassmembers class * implements java.io.Serializable {
+    static final long serialVersionUID;
+    private void readObjectNoData();
+    java.lang.Object writeReplace();
+    java.lang.Object readResolve();
+}
 
-# Keep ContentNegotiation specifically
--keep class io.ktor.client.plugins.contentnegotiation.** { *; }
--keepclassmembers class io.ktor.client.plugins.contentnegotiation.** { *; }
+## Retain useful crash line numbers with the mapping artifact.
+-keepattributes SourceFile,LineNumberTable
 
-# Keep Serialization plugins
--keep class kotlinx.serialization.** { *; }
--keep interface kotlinx.serialization.** { *; }
--keepclassmembers class kotlinx.serialization.** { *; }
--dontwarn kotlinx.serialization.**
+# R8 Full Mode safe preservation for reflection, serialization, and UI libraries
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keepclassmembers class * {
+    @kotlinx.serialization.SerialName <fields>;
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keepclassmembers class **$Companion {
+    *** serializer(...);
+}
+-keepclassmembers class * {
+    *** Companion;
+}
+-keep class com.kyant.backdrop.** { *; }
+-keep class dev.chrisbanes.haze.** { *; }
 
--keep class kotlin.reflect.** { *; }
--dontwarn kotlin.reflect.**
+## Google Cast Rules
+-keep class com.j.m3play.cast.** { *; }
+-keep class com.google.android.gms.cast.** { *; }
+-keep class androidx.mediarouter.** { *; }
 
-# Keep ServiceLoaders (Ktor uses this internally for engines/plugins)
--keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
--keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
--keep class META-INF.services.** { *; }
+# Preserve WebView @JavascriptInterface callbacks in R8 release builds
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

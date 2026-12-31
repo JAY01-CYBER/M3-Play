@@ -1,63 +1,60 @@
 /*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │  Style: ANDROID 17 (Ultra-Rounded, M3)     │
- * ╰────────────────────────────────────────────╯
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package com.j.m3play.ui.screens.settings
 
-import android.annotation.SuppressLint
-import android.util.Log
-import android.view.View
-import android.view.ViewGroup
-import android.webkit.*
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
 import com.j.m3play.constants.DiscordTokenKey
+import com.j.m3play.discord.DiscordAuthManager
 import com.j.m3play.ui.component.IconButton
 import com.j.m3play.ui.utils.backToMain
 import com.j.m3play.utils.rememberPreference
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
-@SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiscordLoginScreen(navController: NavController) {
-    val scope = rememberCoroutineScope()
-    var discordToken by rememberPreference(DiscordTokenKey, "")
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var isCompleting by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val discordToken by rememberPreference(DiscordTokenKey, "")
+    val isAuthorizing by DiscordAuthManager.isAuthorizing.collectAsState()
+    val errorMessage by DiscordAuthManager.lastError.collectAsState()
 
-    fun completeLogin(token: String) {
-        if (isCompleting) return
-        val trimmed = token.trim()
-        if (trimmed.isEmpty() || trimmed == "null" || trimmed == "error") return
-        isCompleting = true
-        discordToken = trimmed
-        webView?.stopLoading()
-        webView?.loadUrl("about:blank")
-        navController.navigateUp()
+    LaunchedEffect(discordToken) {
+        if (discordToken.isNotBlank()) {
+            navController.navigateUp()
+        }
     }
 
     Scaffold(
@@ -68,162 +65,64 @@ fun DiscordLoginScreen(navController: NavController) {
                 navigationIcon = {
                     IconButton(
                         onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain
+                        onLongClick = navController::backToMain,
                     ) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.surface,
     ) { padding ->
-        AndroidView(
+        Column(
             modifier = Modifier
-                .padding(padding)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current)
-                .fillMaxSize(),
-            factory = { context ->
-                WebView(context).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
+                .fillMaxSize()
+                .padding(top = padding.calculateTopPadding() + 16.dp)
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Card(
+                shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.discord_integration),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                     )
-
-                    WebView.setWebContentsDebuggingEnabled(true)
-
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.setSupportZoom(true)
-                    settings.builtInZoomControls = true
-
-                    CookieManager.getInstance().apply {
-                        removeAllCookies(null)
-                        flush()
+                    Text(
+                        text = stringResource(R.string.sign_in_discord_oauth),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!errorMessage.isNullOrBlank()) {
+                        Text(
+                            text = errorMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
-
-                    WebStorage.getInstance().deleteAllData()
-
-                    addJavascriptInterface(object {
-                        @JavascriptInterface
-                        fun onRetrieveToken(token: String) {
-                            Log.d("DiscordWebView", "Token: $token")
-                            scope.launch(Dispatchers.Main) { completeLogin(token) }
-                        }
-                    }, "Android")
-
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView, url: String) {
-                            if (isCompleting) return
-                            if (!url.contains("discord.com")) return
-                            if (url.contains("/login")) return
-
-                            val js = """
-                                (function() {
-                                    function cleanToken(t) {
-                                        if (!t) return null;
-                                        try {
-                                            var s = String(t);
-                                            if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') {
-                                                s = s.slice(1, -1);
-                                            }
-                                            return s;
-                                        } catch (e) { return null; }
-                                    }
-
-                                    function send(t) {
-                                        var s = cleanToken(t);
-                                        if (s && s !== "null" && s !== "error") {
-                                            Android.onRetrieveToken(s);
-                                            return true;
-                                        }
-                                        return false;
-                                    }
-
-                                    function tryLocalStorage() {
-                                        try {
-                                            return send(window.localStorage.getItem("token") || window.localStorage.token);
-                                        } catch (e) { return false; }
-                                    }
-
-                                    function tryIframe() {
-                                        try {
-                                            var i = document.createElement('iframe');
-                                            i.style.display = 'none';
-                                            document.body.appendChild(i);
-                                            var alt = i.contentWindow.localStorage.token || i.contentWindow.localStorage.getItem("token");
-                                            return send(alt);
-                                        } catch (e) { return false; }
-                                    }
-
-                                    function tryWebpack() {
-                                        try {
-                                            var w = window.webpackChunkdiscord_app;
-                                            if (!w || !w.push) return false;
-                                            var token = null;
-                                            w.push([[Math.random()], {}, function(req) {
-                                                try {
-                                                    for (var k in req.c) {
-                                                        var m = req.c[k];
-                                                        var exp = m && m.exports && m.exports.default;
-                                                        if (exp && typeof exp.getToken === "function") {
-                                                            token = exp.getToken();
-                                                            break;
-                                                        }
-                                                    }
-                                                } catch (e) {}
-                                            }]);
-                                            return send(token);
-                                        } catch (e) { return false; }
-                                    }
-
-                                    function run() {
-                                        if (tryLocalStorage()) return;
-                                        if (tryWebpack()) return;
-                                        tryIframe();
-                                    }
-
-                                    run();
-                                    setTimeout(run, 1200);
-                                    setTimeout(run, 3000);
-                                })();
-                            """.trimIndent()
-
-                            view.evaluateJavascript(js, null)
-                        }
-
-                        override fun shouldOverrideUrlLoading(
-                            view: WebView,
-                            request: WebResourceRequest
-                        ): Boolean {
-                            if (isCompleting) return true
-                            return false
+                    Button(
+                        enabled = !isAuthorizing,
+                        onClick = { DiscordAuthManager.startLogin(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (isAuthorizing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(painterResource(R.drawable.discord), contentDescription = null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.action_login))
                         }
                     }
-
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onJsAlert(
-                            view: WebView,
-                            url: String,
-                            message: String,
-                            result: JsResult
-                        ): Boolean {
-                            scope.launch(Dispatchers.Main) { completeLogin(message) }
-                            result.confirm()
-                            return true
-                        }
-                    }
-
-                    webView = this
-                    loadUrl("https://discord.com/login")
                 }
             }
-        )
-    }
-
-    BackHandler(enabled = webView?.canGoBack() == true) {
-        webView?.goBack()
+        }
     }
 }

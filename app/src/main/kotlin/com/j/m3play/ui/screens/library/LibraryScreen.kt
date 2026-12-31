@@ -1,3 +1,11 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.library
 
 import androidx.compose.foundation.BorderStroke
@@ -73,7 +81,8 @@ fun LibraryScreen(navController: NavController) {
                     LibraryFilter.PLAYLISTS to R.string.filter_playlists to R.drawable.queue_music,
                     LibraryFilter.SONGS to R.string.filter_songs to R.drawable.music_note,
                     LibraryFilter.ARTISTS to R.string.filter_artists to R.drawable.person,
-                    LibraryFilter.ALBUMS to R.string.filter_albums to R.drawable.album
+                    LibraryFilter.ALBUMS to R.string.filter_albums to R.drawable.album,
+                    LibraryFilter.PODCASTS to R.string.filter_podcasts to R.drawable.mic
                 )
 
                 filters.forEach { (filterPair, iconRes) ->
@@ -81,12 +90,12 @@ fun LibraryScreen(navController: NavController) {
                     val isSelected = filterType == type
 
                     Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                        shape = RoundedCornerShape(if (isSelected) 20.dp else 14.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         border = if (isSelected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                         modifier = Modifier
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .bounceClick { filterType = type }
                     ) {
                         Row(
@@ -153,6 +162,7 @@ fun LibraryScreen(navController: NavController) {
             LibraryFilter.SONGS -> LibrarySongsScreen(navController, filterContent)
             LibraryFilter.ALBUMS -> LibraryAlbumsScreen(navController, filterContent)
             LibraryFilter.ARTISTS -> LibraryArtistsScreen(navController, filterContent)
+            LibraryFilter.PODCASTS -> LibraryPodcastsScreen(navController, filterContent)
         }
     }
 }

@@ -1,222 +1,217 @@
+/*
+ * ArchiveTune (2026)
+ * © Rukamori — github.com/rukamori
+ * GPL-3.0 License | Contributors: see git history
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ */
 package com.music.youlyplus
 
-import com.music.youlyplus.models.LyricsResponse
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
-import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.selects.select
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
-import java.util.concurrent.atomic.AtomicReference
+import com.music.youlyplus.models.YouLyPlusLine
+import com.music.youlyplus.models.YouLyPlusLyricsResponse
+import com.music.youlyplus.models.YouLyPlusTtmlResponse
+import java.util.Locale
 
-/**
- * YouLyPlus / LyricsPlus KPoe API client.
- *
- * This replicates the multi-server fetch strategy from the YouLyPlus browser
- * extension (ibratabian17/YouLyPlus), querying community-hosted instances of
- * the open-source LyricsPlus backend (ibratabian17/lyricsplus).
- *
- * API endpoint: GET {server}/v2/lyrics/get?title=...&artist=...&duration=...
- */
 object YouLyPlus {
+    private const val TTML_PATH = "v1/ttml/get"
+    private const val LYRICS_PATH = "v2/lyrics/get"
 
-    /** Mirror of YouLyPlus extension's KPOE_SERVERS constant. */
-    private val BASE_SERVERS = listOf(
-        "https://lyricsplus.prjktla.my.id",       // youly's server
-        "https://lyricsplus.binimum.org",         // binimum's server
-    )
+    private val baseUrls =
+        listOf(
+            "https://lyricsplus.binimum.org/",
+            "https://lyricsplus.prjktla.my.id/",
+            "https://lyricsplus.prjktla.workers.dev/",
+            "https://lyricsplus.atomix.one/",
+            "https://lyricsplus-seven.vercel.app/",
+        )
 
-    /**
-     * Remembers the last server that returned a valid result so it is tried
-     * first on the next call, giving a fast path on repeated fetches.
-     */
-    private val lastWorkingServer = AtomicReference<String?>(null)
-
-    /** Returns the server list with the last-working server promoted to front. */
-    private val servers: List<String>
-        get() {
-            val lws = lastWorkingServer.get() ?: return BASE_SERVERS
-            return listOf(lws) + BASE_SERVERS.filter { it != lws }
+    private val jsonFormat by lazy {
+        Json {
+            isLenient = true
+            ignoreUnknownKeys = true
+            coerceInputValues = true
         }
+    }
 
     private val client by lazy {
         HttpClient(OkHttp) {
             install(HttpTimeout) {
-                connectTimeoutMillis = 3_000
-                requestTimeoutMillis = 8_000
+                requestTimeoutMillis = 20000
+                connectTimeoutMillis = 15000
+                socketTimeoutMillis = 20000
             }
-            install(ContentNegotiation) {
-                json(
-                    Json {
-                        isLenient = true
-                        ignoreUnknownKeys = true
-                    }
-                )
+
+            defaultRequest {
+                headers.append("Accept", "application/json")
+                headers.append("User-Agent", "ArchiveTune")
             }
-            expectSuccess = true
+
+            expectSuccess = false
         }
     }
 
-    /**
-     * Fetch lyrics by racing all servers in parallel.
-     * Returns the first non-blank result; records the winning server so future
-     * calls skip the slow ones.
-     */
+    var logger: ((String) -> Unit)? = null
+
     suspend fun getLyrics(
         title: String,
         artist: String,
-        duration: Int,
         album: String? = null,
-        id: String? = null,
-        isrc: String? = null,
-    ): Result<String> = runCatching {
-        val scope = CoroutineScope(Dispatchers.IO)
-        val jobs = servers.map { server ->
-            server to scope.async {
-                fetchFromServer(server, title, artist, duration, album, id, isrc)
-            }
+        durationSeconds: Int = -1,
+    ): Result<String> {
+        val cleanTitle = title.trim()
+        val cleanArtist = artist.trim()
+        val cleanAlbum = album?.trim().orEmpty()
+
+        if (cleanTitle.isBlank() || cleanArtist.isBlank()) {
+            return Result.failure(IllegalArgumentException("Song title and artist are required"))
         }
 
-        try {
-            // Poll until one server returns a usable result
-            val remaining = jobs.toMutableList()
-            while (remaining.isNotEmpty()) {
-                val (winServer, winLyrics) = select {
-                    remaining.forEach { (srv, deferred) ->
-                        deferred.onAwait { response -> srv to response }
-                    }
-                }
-                remaining.removeAll { it.first == winServer }
-
-                val lrc = winLyrics?.let { resp ->
-                    resp.syncedLyrics?.takeIf { it.isNotBlank() }
-                        ?: resp.lyrics?.convertToLrc()?.takeIf { it.isNotBlank() }
-                        ?: resp.plainLyrics?.takeIf { it.isNotBlank() }
-                }
-                if (!lrc.isNullOrBlank()) {
-                    lastWorkingServer.set(winServer)
-                    return@runCatching lrc
-                }
-            }
-            throw IllegalStateException("No lyrics found from any YouLyPlus server")
-        } finally {
-            scope.coroutineContext.cancelChildren()
+        return try {
+            val lyrics =
+                fetchTtml(cleanTitle, cleanArtist, cleanAlbum, durationSeconds)
+                    ?: fetchLyricsAsLrc(cleanTitle, cleanArtist, cleanAlbum, durationSeconds)
+                    ?: throw IllegalStateException("Lyrics unavailable")
+            Result.success(lyrics)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
-    /**
-     * Collect all lyrics options across servers;
-     * invokes [callback] for each distinct non-blank result. Each server is queried in parallel;
-     * callbacks are delivered as results arrive.
-     */
     suspend fun getAllLyrics(
         title: String,
         artist: String,
-        duration: Int,
         album: String? = null,
-        id: String? = null,
-        isrc: String? = null,
+        durationSeconds: Int = -1,
         callback: (String) -> Unit,
     ) {
-        val scope = CoroutineScope(Dispatchers.IO)
-        val jobs = servers.map { server ->
-            scope.async {
-                runCatching {
-                    val response = fetchFromServer(server, title, artist, duration, album, id, isrc)
-                    if (response != null) {
-                        response.syncedLyrics?.takeIf { it.isNotBlank() }
-                            ?: response.lyrics?.convertToLrc()?.takeIf { it.isNotBlank() }
-                            ?: response.plainLyrics?.takeIf { it.isNotBlank() }
-                    } else null
-                }.getOrNull()
-            }
-        }
-        try {
-            val remaining = jobs.toMutableList()
-            while (remaining.isNotEmpty()) {
-                val lrc = select {
-                    remaining.forEach { deferred -> deferred.onAwait { it } }
-                }
-                remaining.removeAll { it.isCompleted }
-                if (!lrc.isNullOrBlank()) callback(lrc)
-            }
-        } finally {
-            scope.coroutineContext.cancelChildren()
-        }
+        getLyrics(
+            title = title,
+            artist = artist,
+            album = album,
+            durationSeconds = durationSeconds,
+        ).onSuccess(callback)
     }
 
-    /**
-     * Converts a list of LyricsItem (with millisecond 'time') to a standard 
-     * [mm:ss.xxx]LRC string.
-     * Supports word-by-word rich sync if syllables are present.
-     */
-    private fun List<com.music.youlyplus.models.LyricsItem>.convertToLrc(): String? {
-        if (isEmpty()) return null
-        return joinToString("\n") { item ->
-            val lineTime = item.time ?: 0L
-            
-            // Check if any syllable or the item itself is marked as background
-            val isBg = item.syllabus?.any { it.isBackground == true } == true
-            val lineTimestamp = formatTime(lineTime)
-            val bgMarker = if (isBg) "{bg}" else ""
-            
-            val syllabus = item.syllabus
-            if (!syllabus.isNullOrEmpty()) {
-                val sb = StringBuilder(lineTimestamp)
-                sb.append(bgMarker)
-                syllabus.forEach { syl ->
-                    val sylTime = syl.time ?: 0L
-                    sb.append(formatTime(sylTime, isSyllable = true))
-                    sb.append(syl.text ?: "")
-                    // Add space after word if it's missing and not the last word
-                    if (syl.text?.endsWith(" ") == false) {
-                        sb.append(" ")
-                    }
-                }
-                sb.toString().trim()
-            } else {
-                lineTimestamp + bgMarker + (item.text ?: "")
-            }
-        }
-    }
-
-    private fun formatTime(timeMs: Long, isSyllable: Boolean = false): String {
-        val minutes = (timeMs / 1000) / 60
-        val seconds = (timeMs / 1000) % 60
-        val millis = timeMs % 1000
-        val prefix = if (isSyllable) "<" else "["
-        val suffix = if (isSyllable) ">" else "]"
-        return "%s%02d:%02d.%03d%s".format(prefix, minutes, seconds, millis, suffix)
-    }
-
-    private suspend fun fetchFromServer(
-        baseUrl: String,
+    private suspend fun fetchTtml(
         title: String,
         artist: String,
-        duration: Int,
-        album: String? = null,
-        id: String? = null,
-        isrc: String? = null,
-    ): LyricsResponse? = runCatching {
-        val url = baseUrl.let { if (it.endsWith("/")) it else "$it/" } + "v2/lyrics/get"
-        client.get(url) {
-            parameter("title", title)
-            parameter("artist", artist)
-            parameter("duration", duration)
-            if (album != null) parameter("album", album)
-            if (id != null) parameter("id", id)
-            if (isrc != null) parameter("isrc", isrc)
-        }.body<LyricsResponse>()
-    }.onFailure {
-        System.err.println("YouLyPlus: Failed to fetch from $baseUrl: ${it.message}")
-        it.printStackTrace()
-    }.getOrNull()
+        album: String,
+        durationSeconds: Int,
+    ): String? =
+        fetchFromMirrors(TTML_PATH, title, artist, album, durationSeconds) { body ->
+            val trimmed = body.trim()
+            when {
+                trimmed.startsWith("<") -> trimmed
+                else -> jsonFormat.decodeFromString<YouLyPlusTtmlResponse>(body).ttml?.trim()
+            }?.takeIf { it.isNotBlank() && it.startsWith("<") }
+        }
+
+    private suspend fun fetchLyricsAsLrc(
+        title: String,
+        artist: String,
+        album: String,
+        durationSeconds: Int,
+    ): String? =
+        fetchFromMirrors(LYRICS_PATH, title, artist, album, durationSeconds) { body ->
+            val response = jsonFormat.decodeFromString<YouLyPlusLyricsResponse>(body)
+            response.toLyricsText()
+        }
+
+    private suspend fun fetchFromMirrors(
+        path: String,
+        title: String,
+        artist: String,
+        album: String,
+        durationSeconds: Int,
+        decode: (String) -> String?,
+    ): String? {
+        for (baseUrl in baseUrls) {
+            currentCoroutineContext().ensureActive()
+            val endpoint = baseUrl + path
+            logger?.invoke("Fetching YouLyPlus lyrics from $endpoint")
+
+            try {
+                val response =
+                    client.get(endpoint) {
+                        parameter("title", title)
+                        parameter("artist", artist)
+                        if (album.isNotBlank()) parameter("album", album)
+                        if (durationSeconds > 0) parameter("duration", durationSeconds)
+                    }
+                val body = response.bodyAsText()
+                logger?.invoke("YouLyPlus $path response status: ${response.status}")
+
+                if (!response.status.isSuccess()) {
+                    continue
+                }
+
+                val lyrics = decode(body)
+                if (!lyrics.isNullOrBlank()) {
+                    logger?.invoke("YouLyPlus $path lyrics length: ${lyrics.length}")
+                    return lyrics
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger?.invoke("YouLyPlus $path fetch error from $baseUrl: ${e.message}")
+            }
+        }
+
+        return null
+    }
+
+    private fun YouLyPlusLyricsResponse.toLyricsText(): String? {
+        if (lyrics.isEmpty()) return null
+
+        val timedLines = lyrics.filter { it.time != null }
+        if (timedLines.isNotEmpty()) {
+            return timedLines
+                .joinToString("\n") { line ->
+                    buildString {
+                        append(formatLrcTimestamp(line.time ?: 0L, bracketed = true))
+                        val syllables = line.syllabus.orEmpty().filter { !it.text.isNullOrBlank() && it.time != null }
+                        if (type.equals("Word", ignoreCase = true) && syllables.isNotEmpty()) {
+                            syllables.forEach { syllable ->
+                                append(formatLrcTimestamp(syllable.time ?: 0L, bracketed = false))
+                                append(syllable.text.orEmpty())
+                            }
+                        } else {
+                            append(line.text.orEmpty())
+                        }
+                    }
+                }.takeIf { it.isNotBlank() }
+        }
+
+        return lyrics
+            .mapNotNull(YouLyPlusLine::text)
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .joinToString("\n")
+            .takeIf(String::isNotBlank)
+    }
+
+    private fun formatLrcTimestamp(
+        timeMs: Long,
+        bracketed: Boolean,
+    ): String {
+        val safeTime = timeMs.coerceAtLeast(0L)
+        val minutes = safeTime / 60000L
+        val seconds = (safeTime % 60000L) / 1000L
+        val millis = safeTime % 1000L
+        val timestamp = String.format(Locale.US, "%02d:%02d.%03d", minutes, seconds, millis)
+        return if (bracketed) "[$timestamp]" else "<$timestamp>"
+    }
 }

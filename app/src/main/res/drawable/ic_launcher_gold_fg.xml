@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Luxury champagne-gold halo ring -->
+    <path
+        android:pathData="M54,54 m-26.5,0 a26.5,26.5 0 1,0 53,0 a26.5,26.5 0 1,0 -53,0"
+        android:strokeWidth="1.6"
+        android:fillColor="@android:color/transparent">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="28"
+                android:startY="28"
+                android:endX="80"
+                android:endY="80">
+                <item android:offset="0.0" android:color="#FFF0B3" />
+                <item android:offset="0.5" android:color="#C89B3C" />
+                <item android:offset="1.0" android:color="#7A5616" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Metallic Brushed-Gold Music Note -->
+    <path android:pathData="M55,29 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.4,59.2 35.2,64.2 35.2,70.5 C35.2,76.8 40.4,81.8 47,81.8 C53.6,81.8 59.2,76.8 59.2,70.5 L59.2,40.5 L72.5,40.5 L72.5,29 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="29"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FFF4C2" />
+                <item android:offset="0.38" android:color="#F0C65A" />
+                <item android:offset="0.72" android:color="#C89328" />
+                <item android:offset="1.0" android:color="#8F6112" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 4-point luxury star glints -->
+    <path android:pathData="M71,24 L72.2,27.3 L75.5,28.5 L72.2,29.7 L71,33 L69.8,29.7 L66.5,28.5 L69.8,27.3 Z" android:fillColor="#FFF8D6" />
+    <path android:pathData="M35,54 L35.8,56.2 L38,57 L35.8,57.8 L35,60 L34.2,57.8 L32,57 L34.2,56.2 Z" android:fillColor="#F5D37A" />
+</vector>

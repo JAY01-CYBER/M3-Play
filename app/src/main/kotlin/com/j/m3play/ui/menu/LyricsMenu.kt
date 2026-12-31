@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -66,6 +74,8 @@ import com.j.m3play.LocalDatabase
 import com.j.m3play.R
 import com.j.m3play.db.entities.LyricsEntity
 import com.j.m3play.lyrics.LyricsUtils.isTtml
+import com.j.m3play.lyrics.LyricsUtils.isQrc
+import com.j.m3play.lyrics.LyricsUtils.isSyncedLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseTtml
 import com.j.m3play.models.MediaMetadata
@@ -252,7 +262,7 @@ fun LyricsMenu(
                             val raw = result.lyrics.trim()
                             when {
                                 isTtml(raw) -> parseTtml(raw).joinToString("\n") { it.text }.trim()
-                                raw.startsWith("[") -> parseLyrics(raw).joinToString("\n") { it.text }.trim()
+                                raw.startsWith("[") || isQrc(raw) -> parseLyrics(raw).joinToString("\n") { it.text }.trim()
                                 else -> raw
                             }
                         }
@@ -274,7 +284,7 @@ fun LyricsMenu(
                                 color = MaterialTheme.colorScheme.secondary,
                                 maxLines = 1,
                             )
-                            if (result.lyrics.startsWith("[") || isTtml(result.lyrics)) {
+                            if (isSyncedLyrics(result.lyrics)) {
                                 Icon(
                                     painter = painterResource(R.drawable.sync),
                                     contentDescription = null,
@@ -529,7 +539,7 @@ fun LyricsMenu(
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                                 },
                                 modifier = Modifier
-                                    .menuAnchor()
+                                    .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                                     .fillMaxWidth()
                             )
 
@@ -555,7 +565,7 @@ fun LyricsMenu(
 
 
     LazyColumn(
-        userScrollEnabled = !isPortrait,
+        userScrollEnabled = true,
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,

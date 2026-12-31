@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Component Module
  *
  * Reusable UI building block
@@ -6,6 +14,9 @@
  */
 
 package com.j.m3play.ui.component
+
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -121,40 +132,15 @@ fun ThumbnailCornerRadiusModal(
         }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-            usePlatformDefaultWidth = false
-        )
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
     ) {
-        BoxWithConstraints {
-            val screenWidth = maxWidth
-            val dialogWidth = when {
-                screenWidth > 840.dp -> 0.5f
-                screenWidth > 600.dp -> 0.7f
-                else -> 0.95f
-            }
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(dialogWidth)
-                    .wrapContentHeight()
-                    .clip(RoundedCornerShape(30.dp))
-                    .padding(16.dp),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-
-                    Spacer(modifier = Modifier.height(16.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(modifier = Modifier.height(16.dp))
 
                     Box(
                         modifier = Modifier
@@ -284,7 +270,7 @@ fun ThumbnailCornerRadiusModal(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            Slider(
+                            M3PlaySlider(
                                 value = thumbnailCornerRadius,
                                 onValueChange = { newValue ->
                                     thumbnailCornerRadius = newValue
@@ -373,8 +359,6 @@ fun ThumbnailCornerRadiusModal(
                             }
                         }
                     }
-                }
-            }
         }
     }
 }

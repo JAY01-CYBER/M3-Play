@@ -1,4 +1,20 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.playlist
+
+import androidx.compose.ui.res.stringResource
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -28,6 +45,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.j.m3play.R
+import dev.chrisbanes.haze.HazeState
+import com.j.m3play.ui.component.liquidGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +79,8 @@ fun BasePlaylistScreen(
 
     val showTopBarTitle by remember { derivedStateOf { lazyListState.firstVisibleItemIndex > 0 } }
     val transparentAppBar by remember { derivedStateOf { !disableBlur && !isSelectionMode && !showTopBarTitle } }
+
+    val topBarHazeState = rememberHazeState()
 
     Box(modifier = Modifier.fillMaxSize().background(surfaceColor)) {
         if (!disableBlur && gradientColors.isNotEmpty() && gradientAlpha > 0f) {
@@ -105,6 +126,7 @@ fun BasePlaylistScreen(
         }
 
         LazyColumn(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState),
             state = lazyListState,
             contentPadding = WindowInsets.systemBars.union(WindowInsets.ime).asPaddingValues()
         ) {
@@ -113,10 +135,8 @@ fun BasePlaylistScreen(
         }
 
         TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = if (transparentAppBar) Color.Transparent else MaterialTheme.colorScheme.surface,
-                scrolledContainerColor = MaterialTheme.colorScheme.surface
-            ),
+            modifier = Modifier.hazeTopBarGlass(hazeState = topBarHazeState, containerColor = surfaceColor, enabled = !transparentAppBar),
+            colors = hazeGlassTopBarColors(),
             title = {
                 Crossfade(targetState = Triple(isSelectionMode, isSearching, showTopBarTitle), label = "AppBarTitle") { (selection, searching, showTitle) ->
                     when {
@@ -149,6 +169,7 @@ fun BasePlaylistScreen(
                     }
                 }
             }
+        
         )
     }
 }
@@ -158,7 +179,7 @@ fun GlassmorphicSearch(query: TextFieldValue, onQueryChange: (TextFieldValue) ->
     TextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Search...", style = MaterialTheme.typography.titleMedium) },
+        placeholder = { Text(stringResource(R.string.search_ellipsis), style = MaterialTheme.typography.titleMedium) },
         singleLine = true,
         textStyle = MaterialTheme.typography.titleMedium,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -199,4 +220,109 @@ fun Modifier.bounceClickable(
             }
         }
         .clickable { onClick() }
+}
+
+
+/**
+ * Shared action strip used by every glossy collection detail screen.
+ * Keeps the Shuffle / Play / More geometry identical while each screen
+ * supplies its own playback and overflow actions.
+ */
+data class GlossyCollectionMenuAction(
+    val label: String,
+    val onClick: () -> Unit,
+)
+
+@Composable
+fun GlossyCollectionActionRow(
+    hazeState: HazeState,
+    disableBlur: Boolean,
+    enabled: Boolean = true,
+    onShuffle: () -> Unit,
+    onPlay: () -> Unit,
+    moreActions: List<GlossyCollectionMenuAction>,
+    modifier: Modifier = Modifier,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val glassModifier = if (disableBlur) Modifier else Modifier.liquidGlass(hazeState, CircleShape)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .then(glassModifier)
+                .clickable(enabled = enabled, onClick = onShuffle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.shuffle),
+                contentDescription = "Shuffle",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(min = 120.dp)
+                .height(48.dp)
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(50))
+                .clickable(enabled = enabled, onClick = onPlay),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.play),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.play),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        }
+
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .then(glassModifier)
+                    .clickable(enabled = moreActions.isNotEmpty()) { expanded = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.more_vert),
+                    contentDescription = "More",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+            ) {
+                moreActions.forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.label) },
+                        onClick = {
+                            expanded = false
+                            action.onClick()
+                        },
+                    )
+                }
+            }
+        }
+    }
 }

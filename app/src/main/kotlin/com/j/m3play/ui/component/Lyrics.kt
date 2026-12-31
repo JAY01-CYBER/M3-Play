@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Component Module
  *
  * Reusable UI building block
@@ -15,7 +23,6 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,7 +149,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import android.view.WindowManager
 import androidx.palette.graphics.Palette
 import coil3.ImageLoader
 import coil3.request.ImageRequest
@@ -152,8 +158,20 @@ import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
 import com.j.m3play.constants.DarkModeKey
 import com.j.m3play.constants.LyricsClickKey
+import com.j.m3play.constants.LyricsRomanizeAsMainKey
+import com.j.m3play.constants.LyricsRomanizeBelarusianKey
+import com.j.m3play.constants.LyricsRomanizeBulgarianKey
+import com.j.m3play.constants.LyricsRomanizeCyrillicByLineKey
+import com.j.m3play.constants.LyricsRomanizeHindiKey
 import com.j.m3play.constants.LyricsRomanizeJapaneseKey
 import com.j.m3play.constants.LyricsRomanizeKoreanKey
+import com.j.m3play.constants.LyricsRomanizeKyrgyzKey
+import com.j.m3play.constants.LyricsRomanizeMacedonianKey
+import com.j.m3play.constants.LyricsRomanizePunjabiKey
+import com.j.m3play.constants.LyricsRomanizeRussianKey
+import com.j.m3play.constants.LyricsRomanizeSerbianKey
+import com.j.m3play.constants.LyricsRomanizeUkrainianKey
+import com.j.m3play.lyrics.LyricsUtils
 import com.j.m3play.constants.LyricsScrollKey
 import com.j.m3play.constants.LyricsTextPositionKey
 import com.j.m3play.constants.LyricsAnimationStyle
@@ -168,11 +186,15 @@ import com.j.m3play.lyrics.LyricsEntry
 import com.j.m3play.lyrics.LyricsUtils.isChinese
 import com.j.m3play.lyrics.LyricsUtils.findCurrentLineIndex
 import com.j.m3play.lyrics.LyricsUtils.isJapanese
+import com.j.m3play.lyrics.LyricsUtils.isHindi
 import com.j.m3play.lyrics.LyricsUtils.isKorean
 import com.j.m3play.lyrics.LyricsUtils.isTtml
+import com.j.m3play.lyrics.LyricsUtils.isQrc
+import com.j.m3play.lyrics.LyricsUtils.isSyncedLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseLyrics
 import com.j.m3play.lyrics.LyricsUtils.parseTtml
 import com.j.m3play.lyrics.LyricsUtils.romanizeJapanese
+import com.j.m3play.lyrics.LyricsUtils.romanizeHindi
 import com.j.m3play.lyrics.LyricsUtils.romanizeKorean
 import com.j.m3play.ui.component.shimmer.ShimmerHost
 import com.j.m3play.ui.component.shimmer.TextPlaceholder
@@ -296,7 +318,7 @@ private fun KaraokeWord(
                     0f
                 }
                 
-                translationX = if (isRtl) -shift else shift
+                translationY = -shift
             }
     ) {
         // 1. Inactive (unfilled) layer
@@ -422,6 +444,7 @@ private fun KaraokeWord(
 fun Lyrics(
     sliderPositionProvider: () -> Long?,
     modifier: Modifier = Modifier,
+    textColorOverride: Color? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
@@ -429,12 +452,12 @@ fun Lyrics(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
 
-    DisposableEffect(Unit) {
-        val window = (context as? android.app.Activity)?.window
-        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
+    val lyricsView = androidx.compose.ui.platform.LocalView.current
+    val keepAwake by playerConnection.isPlaying.collectAsState()
+    DisposableEffect(lyricsView, keepAwake) {
+        val previous = lyricsView.keepScreenOn
+        lyricsView.keepScreenOn = keepAwake
+        onDispose { lyricsView.keepScreenOn = previous }
     }
 
     val landscapeOffset =
@@ -445,9 +468,7 @@ fun Lyrics(
     val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 26f)
     val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
     val useSystemFont by rememberPreference(UseSystemFontKey, false)
-    val lyricsFontFamily = remember(useSystemFont) {
-        if (useSystemFont) null else FontFamily(Font(R.font.sfprodisplaybold))
-    }
+    val lyricsFontFamily = MaterialTheme.typography.headlineMedium.fontFamily
 
     val verticalLineSpacing = with(LocalDensity.current) {
         (lyricsTextSize.sp * (lyricsLineSpacing - 1f)).toDp().coerceAtLeast(0.dp)
@@ -456,16 +477,45 @@ fun Lyrics(
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     val romanizeJapaneseLyrics by rememberPreference(LyricsRomanizeJapaneseKey, true)
     val romanizeKoreanLyrics by rememberPreference(LyricsRomanizeKoreanKey, true)
+    val romanizeHindiLyrics by rememberPreference(LyricsRomanizeHindiKey, true)
+    val romanizePunjabiLyrics by rememberPreference(LyricsRomanizePunjabiKey, true)
+    val romanizeRussianLyrics by rememberPreference(LyricsRomanizeRussianKey, true)
+    val romanizeUkrainianLyrics by rememberPreference(LyricsRomanizeUkrainianKey, true)
+    val romanizeSerbianLyrics by rememberPreference(LyricsRomanizeSerbianKey, true)
+    val romanizeBulgarianLyrics by rememberPreference(LyricsRomanizeBulgarianKey, true)
+    val romanizeBelarusianLyrics by rememberPreference(LyricsRomanizeBelarusianKey, true)
+    val romanizeKyrgyzLyrics by rememberPreference(LyricsRomanizeKyrgyzKey, true)
+    val romanizeMacedonianLyrics by rememberPreference(LyricsRomanizeMacedonianKey, true)
+    val romanizeAsMain by rememberPreference(LyricsRomanizeAsMainKey, false)
+    val romanizeCyrillicByLine by rememberPreference(LyricsRomanizeCyrillicByLineKey, false)
+
+    val enabledCyrillicLanguages = remember(
+        romanizeRussianLyrics, romanizeUkrainianLyrics, romanizeSerbianLyrics,
+        romanizeBulgarianLyrics, romanizeBelarusianLyrics, romanizeKyrgyzLyrics, romanizeMacedonianLyrics,
+    ) {
+        buildSet {
+            if (romanizeRussianLyrics) add("Russian")
+            if (romanizeUkrainianLyrics) add("Ukrainian")
+            if (romanizeSerbianLyrics) add("Serbian")
+            if (romanizeBulgarianLyrics) add("Bulgarian")
+            if (romanizeBelarusianLyrics) add("Belarusian")
+            if (romanizeKyrgyzLyrics) add("Kyrgyz")
+            if (romanizeMacedonianLyrics) add("Macedonian")
+        }
+    }
+    val anyRomanizationEnabled = romanizeJapaneseLyrics || romanizeKoreanLyrics ||
+        romanizeHindiLyrics || romanizePunjabiLyrics || enabledCyrillicLanguages.isNotEmpty()
     val scope = rememberCoroutineScope()
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val lyricsEntity by playerConnection.currentLyrics.collectAsState(initial = null)
     val lyrics = remember(lyricsEntity) { lyricsEntity?.lyrics?.trim() }
 
-    val playerBackground by rememberEnumPreference(
+    val rawPlayerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
         defaultValue = PlayerBackgroundStyle.DEFAULT
     )
+    val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
 
     val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
     val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -473,36 +523,34 @@ fun Lyrics(
         if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
     }
 
-    val lines = remember(lyrics, scope, mediaMetadata?.id, mediaMetadata?.duration, lyricsEntity?.provider) {
+    val lines = remember(lyrics, scope, mediaMetadata?.id, mediaMetadata?.duration, lyricsEntity?.provider, romanizeJapaneseLyrics, romanizeKoreanLyrics, romanizeHindiLyrics, romanizePunjabiLyrics, enabledCyrillicLanguages, romanizeCyrillicByLine) {
         
         val providerName = lyricsEntity?.provider?.uppercase() ?: "UNKNOWN"
         val providerEntry = LyricsEntry(time = 0L, text = "✨ Provided by $providerName")
 
         if (lyrics == null || lyrics == LYRICS_NOT_FOUND) {
             emptyList()
-        } else if (lyrics.startsWith("[")) {
+        } else if (lyrics.startsWith("[") || isQrc(lyrics)) {
             val parsedLines = parseLyrics(lyrics)
             parsedLines.map { entry ->
-                val newEntry = LyricsEntry(entry.time, entry.text, entry.words)
-                if (romanizeJapaneseLyrics) {
-                    if (isJapanese(entry.text) && !isChinese(entry.text)) {
-                        scope.launch {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
+                val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
+                if (anyRomanizationEnabled && entry.text.isNotBlank()) {
+                    val fullLyricsText: String = lyrics
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        try {
+                            val songCyrillic = if (romanizeCyrillicByLine || enabledCyrillicLanguages.isEmpty()) null
+                            else LyricsUtils.detectCyrillicLanguage(fullLyricsText)
+                            newEntry.romanizedTextFlow.value = when {
+                                romanizeJapaneseLyrics && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
+                                romanizeKoreanLyrics && isKorean(entry.text) -> romanizeKorean(entry.text)
+                                romanizeHindiLyrics && isHindi(entry.text) -> romanizeHindi(entry.text)
+                                romanizePunjabiLyrics && LyricsUtils.isPunjabi(entry.text) -> LyricsUtils.romanizePunjabi(entry.text)
+                                enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(entry.text) ->
+                                    LyricsUtils.romanizeCyrillicLineSync(entry.text, enabledCyrillicLanguages, songCyrillic)?.lowercase(java.util.Locale.ROOT)
+                                else -> null
                             }
-                        }
-                    }
-                }
-                if (romanizeKoreanLyrics) {
-                    if (isKorean(entry.text)) {
-                        scope.launch {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
+                        } catch (e: Exception) {
+                            com.j.m3play.utils.reportException(e)
                         }
                     }
                 }
@@ -514,26 +562,24 @@ fun Lyrics(
         } else if (isTtml(lyrics)) {
             val parsedLines = parseTtml(lyrics, mediaMetadata?.duration)
             parsedLines.map { entry ->
-                val newEntry = LyricsEntry(entry.time, entry.text, entry.words)
-                if (romanizeJapaneseLyrics) {
-                    if (isJapanese(entry.text) && !isChinese(entry.text)) {
-                        scope.launch {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeJapanese(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
+                val newEntry = LyricsEntry(entry.time, entry.text, entry.words, entry.agent)
+                if (anyRomanizationEnabled && entry.text.isNotBlank()) {
+                    val fullLyricsText: String = lyrics
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        try {
+                            val songCyrillic = if (romanizeCyrillicByLine || enabledCyrillicLanguages.isEmpty()) null
+                            else LyricsUtils.detectCyrillicLanguage(fullLyricsText)
+                            newEntry.romanizedTextFlow.value = when {
+                                romanizeJapaneseLyrics && isJapanese(entry.text) && !isChinese(entry.text) -> romanizeJapanese(entry.text)
+                                romanizeKoreanLyrics && isKorean(entry.text) -> romanizeKorean(entry.text)
+                                romanizeHindiLyrics && isHindi(entry.text) -> romanizeHindi(entry.text)
+                                romanizePunjabiLyrics && LyricsUtils.isPunjabi(entry.text) -> LyricsUtils.romanizePunjabi(entry.text)
+                                enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(entry.text) ->
+                                    LyricsUtils.romanizeCyrillicLineSync(entry.text, enabledCyrillicLanguages, songCyrillic)?.lowercase(java.util.Locale.ROOT)
+                                else -> null
                             }
-                        }
-                    }
-                }
-                if (romanizeKoreanLyrics) {
-                    if (isKorean(entry.text)) {
-                        scope.launch {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeKorean(entry.text)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
+                        } catch (e: Exception) {
+                            com.j.m3play.utils.reportException(e)
                         }
                     }
                 }
@@ -545,25 +591,23 @@ fun Lyrics(
         } else {
             lyrics.lines().mapIndexed { index, line ->
                 val newEntry = LyricsEntry(index * 100L, line)
-                if (romanizeJapaneseLyrics) {
-                    if (isJapanese(line) && !isChinese(line)) {
-                        scope.launch {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeJapanese(line)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
+                if (anyRomanizationEnabled && line.isNotBlank()) {
+                    val fullLyricsText: String = lyrics
+                    scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+                        try {
+                            val songCyrillic = if (romanizeCyrillicByLine || enabledCyrillicLanguages.isEmpty()) null
+                            else LyricsUtils.detectCyrillicLanguage(fullLyricsText)
+                            newEntry.romanizedTextFlow.value = when {
+                                romanizeJapaneseLyrics && isJapanese(line) && !isChinese(line) -> romanizeJapanese(line)
+                                romanizeKoreanLyrics && isKorean(line) -> romanizeKorean(line)
+                                romanizeHindiLyrics && isHindi(line) -> romanizeHindi(line)
+                                romanizePunjabiLyrics && LyricsUtils.isPunjabi(line) -> LyricsUtils.romanizePunjabi(line)
+                                enabledCyrillicLanguages.isNotEmpty() && LyricsUtils.isCyrillic(line) ->
+                                    LyricsUtils.romanizeCyrillicLineSync(line, enabledCyrillicLanguages, songCyrillic)?.lowercase(java.util.Locale.ROOT)
+                                else -> null
                             }
-                        }
-                    }
-                }
-                if (romanizeKoreanLyrics) {
-                    if (isKorean(line)) {
-                        scope.launch {
-                            try {
-                                newEntry.romanizedTextFlow.value = romanizeKorean(line)
-                            } catch (e: Exception) {
-                                com.j.m3play.utils.reportException(e)
-                            }
+                        } catch (e: Exception) {
+                            com.j.m3play.utils.reportException(e)
                         }
                     }
                 }
@@ -576,18 +620,18 @@ fun Lyrics(
 
         val isSynced =
         remember(lyrics) {
-            !lyrics.isNullOrEmpty() && (lyrics.startsWith("[") || isTtml(lyrics))
+            !lyrics.isNullOrEmpty() && isSyncedLyrics(lyrics)
         }
 
-    val lyricsBaseColor = if (useDarkTheme || playerBackground != PlayerBackgroundStyle.DEFAULT) Color.White else Color.Black
-    val lyricsGlowColor = if (useDarkTheme || playerBackground != PlayerBackgroundStyle.DEFAULT) Color.White else Color.Black
+    val lyricsBaseColor = textColorOverride ?: if (useDarkTheme || playerBackground != PlayerBackgroundStyle.DEFAULT) Color.White else Color.Black
+    val lyricsGlowColor = textColorOverride ?: if (useDarkTheme || playerBackground != PlayerBackgroundStyle.DEFAULT) Color.White else Color.Black
     val textColor = lyricsBaseColor
 
     val wordSyncLeadMs = remember(lyrics) {
-        if (lyrics != null && isTtml(lyrics)) 0L else LyricsWordSyncLeadMs
+        if (lyrics != null && (isTtml(lyrics) || isQrc(lyrics))) 0L else LyricsWordSyncLeadMs
     }
     val lineSyncLeadMs = remember(lyrics) {
-        if (lyrics != null && isTtml(lyrics)) 0L else LyricsWordSyncLeadMs
+        if (lyrics != null && (isTtml(lyrics) || isQrc(lyrics))) 0L else LyricsWordSyncLeadMs
     }
 
     var currentLineIndex by remember {
@@ -687,7 +731,7 @@ fun Lyrics(
     }
 
     LaunchedEffect(lyrics, lines, isAppMinimized) {
-        if (lyrics.isNullOrEmpty() || (!lyrics.startsWith("[") && !isTtml(lyrics))) {
+        if (lyrics.isNullOrEmpty() || !isSyncedLyrics(lyrics)) {
             currentLineIndex = -1
             currentPlaybackPosition = 0L
             return@LaunchedEffect
@@ -698,7 +742,7 @@ fun Lyrics(
                 continue
             }
     
-            delay(32L) 
+            delay(if (playerConnection.player.isPlaying || sliderPositionProvider() != null) 50L else 250L)
             
             val sliderPosition = sliderPositionProvider()
             val seekingNow = sliderPosition != null
@@ -722,80 +766,21 @@ fun Lyrics(
             lastPreviewTime = 0L
         } else if (lastPreviewTime != 0L) {
     
-            // delay(LyricsPreviewTime)
-            // isManualScrolling = false
-            // lastPreviewTime = 0L
+            delay(LyricsPreviewTime)
+            isManualScrolling = false
+            lastPreviewTime = 0L
         }
     }
 
-    LaunchedEffect(currentLineIndex, lastPreviewTime, initialScrollDone) {
+    LaunchedEffect(currentLineIndex, lastPreviewTime, initialScrollDone, scrollLyrics, isManualScrolling, isSelectionModeActive, lines) {
 
-        fun calculateOffset() = with(density) {
-            if (currentLineIndex < 0 || currentLineIndex >= lines.size) return@with 0
-            val currentItem = lines[currentLineIndex]
-            val totalNewLines = currentItem.text.count { it == '\n' }
-
-            val dpValue = if (landscapeOffset) 16.dp else 20.dp
-            dpValue.toPx().toInt() * totalNewLines
-        }
-
-        if (!isSynced) return@LaunchedEffect
-
-        suspend fun performSmoothPageScroll(targetIndex: Int, isSeek: Boolean = false) {
-            // Don't block on animation - let new scroll requests interrupt old ones
-            
-            try {
-                val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-                if (itemInfo != null) {
-                    // Item is visible, just center it
-                    val viewportHeight = lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.viewportStartOffset
-                    val center = lazyListState.layoutInfo.viewportStartOffset + (viewportHeight / 2)
-                    val itemCenter = itemInfo.offset + itemInfo.size / 2
-                    val offset = itemCenter - center
-
-                    if (abs(offset) > 5) {
-                        lazyListState.animateScrollBy(
-                            value = offset.toFloat(),
-                            animationSpec = if (isSeek) {
-                                // Faster response for seeking
-                                spring(
-                                    dampingRatio = Spring.DampingRatioLowBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                )
-                            } else {
-                                // Smooth auto-scroll
-                                spring(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessLow
-                                )
-                            }
-                        )
-                    }
-                } else {
-                    // Item not visible - use simpler scrollToItem for better performance
-                    val firstVisibleIndex = lazyListState.firstVisibleItemIndex
-                    val distance = abs(targetIndex - firstVisibleIndex)
-
-                    if (distance > 15) {
-                        // Far away - instant scroll to vicinity, then smooth scroll
-                        lazyListState.scrollToItem(targetIndex)
-                    } else {
-                        // Close - just animate
-                        lazyListState.animateScrollToItem(
-                            index = targetIndex,
-                            scrollOffset = 0
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                // Ignore scroll interruptions
-            }
-        }
+        if (!isSynced || !scrollLyrics || isManualScrolling || isSelectionModeActive) return@LaunchedEffect
+        withFrameNanos { }
 
         if((currentLineIndex == 0 && shouldScrollToFirstLine) || !initialScrollDone) {
             shouldScrollToFirstLine = false
             val initialCenterIndex = kotlin.math.max(0, currentLineIndex)
-            performSmoothPageScroll(initialCenterIndex)
+            lazyListState.scrollToLyric(initialCenterIndex)
             if(!isAppMinimized) {
                 initialScrollDone = true
             }
@@ -803,11 +788,11 @@ fun Lyrics(
             deferredCurrentLineIndex = currentLineIndex
             if (isSeeking) {
                 val seekCenterIndex = kotlin.math.max(0, currentLineIndex)
-                performSmoothPageScroll(seekCenterIndex, isSeek = true)
+                lazyListState.scrollToLyric(seekCenterIndex)
             } else if ((lastPreviewTime == 0L || currentLineIndex != previousLineIndex) && scrollLyrics && !isManualScrolling) {
-                if (currentLineIndex != previousLineIndex) {
+                if (currentLineIndex != previousLineIndex || lastPreviewTime == 0L) {
                     val centerTargetIndex = kotlin.math.max(0, currentLineIndex)
-                    performSmoothPageScroll(centerTargetIndex)
+                    lazyListState.scrollToLyric(centerTargetIndex)
                 }
             }
         }
@@ -843,7 +828,7 @@ fun Lyrics(
             state = lazyListState,
             contentPadding = WindowInsets.systemBars
                 .only(WindowInsetsSides.Top)
-                .add(WindowInsets(top = maxHeight / 2, bottom = maxHeight / 2))
+                .add(WindowInsets(top = maxHeight * 0.35f, bottom = maxHeight * 0.65f))
                 .asPaddingValues(),
             modifier = Modifier
                 .smoothFadingEdge(vertical = 72.dp)
@@ -912,63 +897,6 @@ fun Lyrics(
 
                     val distance = abs(index - displayedCurrentLineIndex)
 
-                    val targetAlpha = when {
-                        !isSynced || (isSelectionModeActive && isSelected) -> 1f
-                        isManualScrolling -> when {
-                            index == displayedCurrentLineIndex -> 1f
-                            distance == 1 -> 0.85f
-                            distance == 2 -> 0.70f
-                            distance == 3 -> 0.55f
-                            else -> 0.45f
-                        }
-                        index == displayedCurrentLineIndex -> 1f
-                        distance == 1 -> 0.65f
-                        distance == 2 -> 0.40f
-                        distance == 3 -> 0.25f
-                        else -> 0.15f
-                    }
-
-                    val animatedAlpha by animateFloatAsState(
-                        targetValue = targetAlpha,
-                        animationSpec = tween(
-                            durationMillis = 400,
-                            easing = SmoothDecelerateEasing
-                        ),
-                        label = "lyricAlpha"
-                    )
-
-                    val targetScale = 1f
-
-                    val animatedScale by animateFloatAsState(
-                        targetValue = targetScale,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessLow
-                        ),
-                        label = "lyricScale"
-                    )
-
-                    val targetBlur = when {
-                        !isSynced || index == displayedCurrentLineIndex -> 0f
-                        isManualScrolling -> when {
-                            distance == 1 -> 0.15f
-                            distance == 2 -> 0.25f
-                            else -> 0.35f
-                        }
-                        distance == 1 -> 0.3f
-                        distance == 2 -> 0.6f
-                        else -> 1f
-                    }
-
-                    val animatedBlur by animateFloatAsState(
-                        targetValue = targetBlur,
-                        animationSpec = tween(
-                            durationMillis = 300,
-                            easing = FastOutSlowInEasing
-                        ),
-                        label = "lyricBlur"
-                    )
-
                     val itemModifier = Modifier
                         .fillMaxWidth()
                         // Removed .clip() to prevent glow clipping
@@ -991,25 +919,7 @@ fun Lyrics(
                                 } else if (isSynced && changeLyrics) {
                                     playerConnection.player.seekTo(item.time)
                                     scope.launch {
-                                        val itemInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
-                                        if (itemInfo != null) {
-                                            val viewportHeight = lazyListState.layoutInfo.viewportEndOffset - lazyListState.layoutInfo.viewportStartOffset
-                                            val center = lazyListState.layoutInfo.viewportStartOffset + (viewportHeight / 2)
-                                            val itemCenter = itemInfo.offset + itemInfo.size / 2
-                                            val offset = itemCenter - center
-
-                                            if (abs(offset) > 10) {
-                                                lazyListState.animateScrollBy(
-                                                    value = offset.toFloat(),
-                                                    animationSpec = spring(
-                                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                                        stiffness = Spring.StiffnessVeryLow
-                                                    )
-                                                )
-                                            }
-                                        } else {
-                                            lazyListState.animateScrollToItem(index)
-                                        }
+                                        lazyListState.scrollToLyric(index)
                                     }
                                     lastPreviewTime = 0L
                                 }
@@ -1034,14 +944,17 @@ fun Lyrics(
                             horizontal = 24.dp,
                             vertical = 8.dp
                         )
-                        .alpha(animatedAlpha)
-                        .graphicsLayer {
-                            scaleX = animatedScale
-                            scaleY = animatedScale
-                            if (animatedBlur > 0.1f && distance > 2) {
-                                alpha = animatedAlpha * (1f - animatedBlur * 0.1f)
-                            }
-                        }
+                        .lyricsLineFocus(
+                            isSynced = isSynced,
+                            isActive = index == displayedCurrentLineIndex,
+                            distance = distance,
+                            isBrowsing = isManualScrolling || isSelectionModeActive,
+                            textAlign = when (lyricsTextPosition) {
+                                LyricsPosition.LEFT -> TextAlign.Left
+                                LyricsPosition.CENTER -> TextAlign.Center
+                                LyricsPosition.RIGHT -> TextAlign.Right
+                            },
+                        )
 
                     val baseLayoutDirection = LocalLayoutDirection.current
                     val lineIsRtl = remember(item.text) { isRtlText(item.text) }
@@ -1073,15 +986,19 @@ fun Lyrics(
                             }
                         }
 
-                        val hasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
+                        val rawHasWordTimings = remember(item.words) { item.words?.isNotEmpty() == true }
                         val romanizedText: String? =
-                            if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                            if (anyRomanizationEnabled) {
                                 val value by item.romanizedTextFlow.collectAsState()
                                 value
                             } else {
                                 null
                             }
-                        val hasRomanization = remember(romanizedText) { romanizedText != null }
+                        val showRomanizedAsMain = romanizeAsMain && !romanizedText.isNullOrBlank()
+                        val primaryDisplayText = if (showRomanizedAsMain) romanizedText!! else item.text
+                        val secondaryDisplayText = if (showRomanizedAsMain) item.text else romanizedText
+                        val hasWordTimings = if (showRomanizedAsMain) false else rawHasWordTimings
+                        val hasRomanization = remember(secondaryDisplayText) { !secondaryDisplayText.isNullOrBlank() }
 
                         val effectiveAnimationStyle = lyricsAnimationStyle
 
@@ -1089,11 +1006,11 @@ fun Lyrics(
                             isSelectionModeActive
 
                         if (effectiveAnimationStyle == LyricsAnimationStyle.KARAOKE) {
-                            val isCjk = remember(item.text) {
-                                isChinese(item.text) || isJapanese(item.text) || isKorean(item.text)
+                            val isCjk = remember(primaryDisplayText) {
+                                isChinese(primaryDisplayText) || isJapanese(primaryDisplayText) || isKorean(primaryDisplayText)
                             }
 
-                            val wordsToRender = remember(item.words, item.text, item.time, lines.size, index, lineIsRtl, isCjk) {
+                            val wordsToRender = remember(item.words, primaryDisplayText, item.time, lines.size, index, lineIsRtl, isCjk) {
                                 if (hasWordTimings && item.words != null) {
                                     val baseWords = item.words.filter { it.text.isNotBlank() }
                                     baseWords.flatMapIndexed { idx, word ->
@@ -1155,9 +1072,9 @@ fun Lyrics(
                                     val lineDuration = (nextLineTime - item.time).coerceAtLeast(100L)
                                     
                                     val splitWords = if (isCjk) {
-                                        item.text.map { it.toString() }
+                                        primaryDisplayText.map { it.toString() }
                                     } else {
-                                        item.text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                                        primaryDisplayText.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                                     }
                                     val lengths = splitWords.mapIndexed { idx, wordText ->
                                         val prevText = splitWords.getOrNull(idx - 1)
@@ -1257,7 +1174,7 @@ fun Lyrics(
                         } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.APPLE) {
                             if (!isActiveLine || reduceMotionDuringScroll) {
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lineColor,
                                     textAlign = alignment,
@@ -1336,7 +1253,7 @@ fun Lyrics(
                         } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.FADE) {
                             if (!isActiveLine || reduceMotionDuringScroll) {
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lineColor,
                                     textAlign = alignment,
@@ -1413,7 +1330,7 @@ fun Lyrics(
                                                     } else if (hasWordTimings && item.words != null && effectiveAnimationStyle == LyricsAnimationStyle.GLOW) {
                             if (!isActiveLine || reduceMotionDuringScroll) {
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lineColor,
                                     textAlign = alignment,
@@ -1480,13 +1397,13 @@ fun Lyrics(
                                         Shadow(
                                             color = lyricsGlowColor.copy(alpha = if (hasRomanization) 0.6f + (0.3f * glowIntensity) else 0.5f + (0.3f * glowIntensity)),
                                             offset = floatOffset,
-                                            blurRadius = if (hasRomanization) 20f + (12f * glowIntensity) else 16f + (12f * glowIntensity)
+                                            blurRadius = 8f
                                         )
                                     } else if (hasWordPassed) {
                                         Shadow(
                                             color = lyricsGlowColor.copy(alpha = if (hasRomanization) 0.35f else 0.25f),
                                             offset = Offset.Zero,
-                                            blurRadius = if (hasRomanization) 12f else 8f
+                                            blurRadius = 4f
                                         )
                                     } else null
 
@@ -1551,7 +1468,7 @@ fun Lyrics(
                                             fontWeight = if (hasRomanization) FontWeight.Bold else FontWeight.ExtraBold
                                         )
                                     ) {
-                                        append(item.text)
+                                        append(primaryDisplayText)
                                     }
                                 }
 
@@ -1564,7 +1481,7 @@ fun Lyrics(
                             } else if (hasLinePassed) {
 
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = lyricsBaseColor,
                                     textAlign = alignment,
@@ -1574,7 +1491,7 @@ fun Lyrics(
                             } else {
 
                                 Text(
-                                    text = item.text,
+                                    text = primaryDisplayText,
                                     fontSize = lyricsTextSize.sp,
                                     color = if (!isActiveLine) lineColor else lyricsBaseColor.copy(alpha = 0.35f),
                                     textAlign = alignment,
@@ -1737,11 +1654,11 @@ fun Lyrics(
                                         shadow = Shadow(
                                             color = lyricsGlowColor.copy(alpha = if (hasRomanization) 0.9f else 0.8f),
                                             offset = Offset(0f, 0f),
-                                            blurRadius = if (hasRomanization) 36f else 30f
+                                            blurRadius = 10f
                                         )
                                     )
                                 ) {
-                                    append(item.text)
+                                    append(primaryDisplayText)
                                 }
                             }
 
@@ -1797,7 +1714,7 @@ fun Lyrics(
                                         brush = slideBrush
                                     )
                                 ) {
-                                    append(item.text)
+                                    append(primaryDisplayText)
                                 }
                             }
 
@@ -1848,7 +1765,7 @@ fun Lyrics(
                                         if (idx < item.words.size - 1) append(" ")
                                     }
                                 }
-                            } else AnnotatedString(item.text)
+                            } else AnnotatedString(primaryDisplayText)
 
                             Text(
                                 text = styledText,
@@ -1893,7 +1810,7 @@ fun Lyrics(
                                         if (idx < item.words.size - 1) append(" ")
                                     }
                                 }
-                            } else AnnotatedString(item.text)
+                            } else AnnotatedString(primaryDisplayText)
 
                             Text(
                                 text = styledText,
@@ -1905,10 +1822,10 @@ fun Lyrics(
                                 modifier = Modifier
                             )
                         }
-                        if (romanizeJapaneseLyrics || romanizeKoreanLyrics) {
+                        if (anyRomanizationEnabled) {
 
                             val romanizedFontSize = 16.sp
-                            romanizedText?.let { romanized ->
+                            secondaryDisplayText?.let { romanized ->
 
                                 if (hasWordTimings && item.words != null && isActiveLine && effectiveAnimationStyle != LyricsAnimationStyle.NONE && !reduceMotionDuringScroll) {
 
@@ -2027,7 +1944,7 @@ fun Lyrics(
                                                             Shadow(
                                                                 color = lyricsGlowColor.copy(alpha = 0.5f * fillProgress),
                                                                 offset = Offset.Zero,
-                                                                blurRadius = 10f * fillProgress
+                                                                blurRadius = 4f
                                                             )
                                                         } else null
 
@@ -2142,10 +2059,7 @@ fun Lyrics(
                             // Automatic scroll to current lyric
                             if (currentLineIndex >= 0) {
                                 scope.launch {
-                                    lazyListState.animateScrollToItem(
-                                        index = currentLineIndex,
-                                        scrollOffset = 0
-                                    )
+                                    lazyListState.scrollToLyric(currentLineIndex)
                                 }
                             }
                         }

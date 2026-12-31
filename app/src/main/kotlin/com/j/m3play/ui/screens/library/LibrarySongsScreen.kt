@@ -1,4 +1,14 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.library
+
+import com.j.m3play.ui.component.ExpressivePullToRefreshIndicator
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -29,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
@@ -151,7 +160,7 @@ fun LibrarySongsScreen(
             item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
                     Text(
-                        text = "Songs", 
+                        text = stringResource(R.string.songs), 
                         style = MaterialTheme.typography.displayMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-1).sp
@@ -159,7 +168,7 @@ fun LibrarySongsScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "All your songs, organized for you", 
+                        text = stringResource(R.string.all_your_songs_organized), 
                         style = MaterialTheme.typography.titleMedium, 
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -201,7 +210,7 @@ fun LibrarySongsScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(16.dp)) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Your Collection", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
+                            Text(stringResource(R.string.your_collection), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
                             Text("${songs.size} Songs", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         }
                         Surface(
@@ -214,7 +223,7 @@ fun LibrarySongsScreen(
                             Row(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(imageVector = Icons.Filled.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Play", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                                Text(stringResource(R.string.play), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
                     }
@@ -292,6 +301,6 @@ fun LibrarySongsScreen(
             onClick = { playerConnection.playQueue(ListQueue(title = context.getString(R.string.queue_all_songs), items = songs.shuffled().map { it.toMediaItem() })) },
         )
 
-        PullToRefreshDefaults.Indicator(isRefreshing = isRefreshing, state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter).padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()))
+        ExpressivePullToRefreshIndicator(isRefreshing = isRefreshing, state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter).padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()))
     }
 }

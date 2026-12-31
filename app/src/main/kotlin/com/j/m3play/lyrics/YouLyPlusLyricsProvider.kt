@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -14,7 +22,7 @@ import com.j.m3play.utils.get
 import com.music.youlyplus.YouLyPlus
 
 object YouLyPlusLyricsProvider : LyricsProvider {
-    override val name = "YouLyPlus"
+    override val name = "LyricsPlus (YouLy+)"
 
     override fun isEnabled(context: Context): Boolean =
         context.dataStore[EnableYouLyPlusKey] ?: true
@@ -25,7 +33,13 @@ object YouLyPlusLyricsProvider : LyricsProvider {
         artist: String,
         album: String?,
         duration: Int,
-    ): Result<String> = YouLyPlus.getLyrics(title, artist, duration, album, id)
+    ): Result<String> =
+        YouLyPlus.getLyrics(
+            title = title,
+            artist = artist,
+            album = album,
+            durationSeconds = duration,
+        )
 
     override suspend fun getAllLyrics(
         id: String,
@@ -38,11 +52,9 @@ object YouLyPlusLyricsProvider : LyricsProvider {
         YouLyPlus.getAllLyrics(
             title = title,
             artist = artist,
-            duration = duration,
             album = album,
-            id = id,
-            isrc = null,
-            callback = callback
+            durationSeconds = duration,
+            callback = callback,
         )
     }
 }

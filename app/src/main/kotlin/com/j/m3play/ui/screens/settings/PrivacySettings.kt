@@ -1,34 +1,35 @@
 /*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │  Style: ANDROID 17 (Ultra-Rounded, M3)     │
- * ╰────────────────────────────────────────────╯
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
  */
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -51,9 +52,8 @@ import com.j.m3play.constants.PauseListenHistoryKey
 import com.j.m3play.constants.PauseSearchHistoryKey
 import com.j.m3play.ui.component.DefaultDialog
 import com.j.m3play.ui.component.IconButton
-import com.j.m3play.ui.component.PreferenceEntry
-import com.j.m3play.ui.component.PreferenceGroupTitle
-import com.j.m3play.ui.component.SwitchPreference
+import com.j.m3play.ui.component.Material3SettingsGroup
+import com.j.m3play.ui.component.Material3SettingsItem
 import com.j.m3play.ui.utils.backToMain
 import com.j.m3play.utils.rememberPreference
 
@@ -64,21 +64,11 @@ fun PrivacySettings(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val database = LocalDatabase.current
-    val (pauseListenHistory, onPauseListenHistoryChange) = rememberPreference(
-        key = PauseListenHistoryKey,
-        defaultValue = false
-    )
-    val (pauseSearchHistory, onPauseSearchHistoryChange) = rememberPreference(
-        key = PauseSearchHistoryKey,
-        defaultValue = false
-    )
-    val (disableScreenshot, onDisableScreenshotChange) = rememberPreference(
-        key = DisableScreenshotKey,
-        defaultValue = false
-    )
+    val (pauseListenHistory, onPauseListenHistoryChange) = rememberPreference(PauseListenHistoryKey, false)
+    val (pauseSearchHistory, onPauseSearchHistoryChange) = rememberPreference(PauseSearchHistoryKey, false)
+    val (disableScreenshot, onDisableScreenshotChange) = rememberPreference(DisableScreenshotKey, false)
 
     var showClearListenHistoryDialog by remember { mutableStateOf(false) }
-
     if (showClearListenHistoryDialog) {
         DefaultDialog(
             onDismiss = { showClearListenHistoryDialog = false },
@@ -106,7 +96,6 @@ fun PrivacySettings(
     }
 
     var showClearSearchHistoryDialog by remember { mutableStateOf(false) }
-
     if (showClearSearchHistoryDialog) {
         DefaultDialog(
             onDismiss = { showClearSearchHistoryDialog = false },
@@ -133,12 +122,15 @@ fun PrivacySettings(
         )
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { 
                     Text(
                         stringResource(R.string.privacy),
@@ -150,104 +142,94 @@ fun PrivacySettings(
                         onClick = navController::navigateUp,
                         onLongClick = navController::backToMain,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
+                        Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
     ) { paddingValues ->
+        val bottomInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-            contentPadding = PaddingValues(bottom = 40.dp, top = 8.dp),
+                .hazeTopBarSource(topBarHazeState)
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(top = paddingValues.calculateTopPadding() + 8.dp, bottom = bottomInsets + 40.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = stringResource(R.string.listen_history),
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(32.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    elevation = CardDefaults.cardElevation(0.dp)
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        SwitchPreference(
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.history),
                             title = { Text(stringResource(R.string.pause_listen_history)) },
-                            icon = { Icon(painterResource(R.drawable.history), null) },
-                            checked = pauseListenHistory,
-                            onCheckedChange = onPauseListenHistoryChange,
-                        )
-                        PreferenceEntry(
+                            trailingContent = {
+                                Switch(
+                                    checked = pauseListenHistory,
+                                    onCheckedChange = onPauseListenHistoryChange,
+                                    thumbContent = { Icon(painterResource(if (pauseListenHistory) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                                )
+                            },
+                            onClick = { onPauseListenHistoryChange(!pauseListenHistory) }
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.delete_history),
                             title = { Text(stringResource(R.string.clear_listen_history)) },
-                            icon = { Icon(painterResource(R.drawable.delete_history), null) },
                             onClick = { showClearListenHistoryDialog = true },
                         )
-                    }
-                }
+                    )
+                )
             }
 
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = stringResource(R.string.search_history),
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(32.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    elevation = CardDefaults.cardElevation(0.dp)
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        SwitchPreference(
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.search_off),
                             title = { Text(stringResource(R.string.pause_search_history)) },
-                            icon = { Icon(painterResource(R.drawable.search_off), null) },
-                            checked = pauseSearchHistory,
-                            onCheckedChange = onPauseSearchHistoryChange,
-                        )
-                        PreferenceEntry(
+                            trailingContent = {
+                                Switch(
+                                    checked = pauseSearchHistory,
+                                    onCheckedChange = onPauseSearchHistoryChange,
+                                    thumbContent = { Icon(painterResource(if (pauseSearchHistory) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                                )
+                            },
+                            onClick = { onPauseSearchHistoryChange(!pauseSearchHistory) }
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.clear_all),
                             title = { Text(stringResource(R.string.clear_search_history)) },
-                            icon = { Icon(painterResource(R.drawable.clear_all), null) },
                             onClick = { showClearSearchHistoryDialog = true },
                         )
-                    }
-                }
+                    )
+                )
             }
 
             item {
-                PreferenceGroupTitle(
+                Material3SettingsGroup(
                     title = stringResource(R.string.misc),
-                    modifier = Modifier.padding(start = 24.dp, bottom = 4.dp)
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    shape = RoundedCornerShape(32.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    elevation = CardDefaults.cardElevation(0.dp)
-                ) {
-                    Column(Modifier.padding(vertical = 12.dp)) {
-                        SwitchPreference(
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.screenshot),
                             title = { Text(stringResource(R.string.disable_screenshot)) },
-                            description = stringResource(R.string.disable_screenshot_desc),
-                            icon = { Icon(painterResource(R.drawable.screenshot), null) },
-                            checked = disableScreenshot,
-                            onCheckedChange = onDisableScreenshotChange,
+                            description = { Text(stringResource(R.string.disable_screenshot_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = disableScreenshot,
+                                    onCheckedChange = onDisableScreenshotChange,
+                                    thumbContent = { Icon(painterResource(if (disableScreenshot) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                                )
+                            },
+                            onClick = { onDisableScreenshotChange(!disableScreenshot) }
                         )
-                    }
-                }
+                    )
+                )
             }
         }
     }

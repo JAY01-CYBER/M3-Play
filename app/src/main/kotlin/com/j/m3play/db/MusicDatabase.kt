@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Data Layer
  *
  * Handles data, network & storage
@@ -60,6 +68,7 @@ import kotlin.coroutines.resume
 
 private const val TAG = "MusicDatabase"
 private const val CURRENT_VERSION = 29
+private val DATABASE_MAINTENANCE_EXECUTOR = java.util.concurrent.Executors.newSingleThreadExecutor()
 
 class MusicDatabase(
     private val delegate: InternalDatabase,
@@ -182,42 +191,21 @@ abstract class InternalDatabase : RoomDatabase() {
                         *universalMigrations,
                     )
                     .addCallback(DatabaseCallback())
-                    .fallbackToDestructiveMigration()
-                    .fallbackToDestructiveMigrationOnDowngrade()
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .setTransactionExecutor(java.util.concurrent.Executors.newFixedThreadPool(4))
                     .setQueryExecutor(java.util.concurrent.Executors.newFixedThreadPool(4))
                     .build()
 
-            fun shouldResetDb(t: Throwable): Boolean {
-                val msg = (t.message ?: "").lowercase()
-                return msg.contains("room cannot verify the data integrity") ||
-                    msg.contains("forgot to update the version number") ||
-                    msg.contains("migration didn't properly handle") ||
-                    msg.contains("room openhelper verification failed")
-            }
-
-            var db = build()
+            val db = build()
             try {
                 db.openHelper.writableDatabase
-            } catch (t: Throwable) {
-                if (!shouldResetDb(t)) throw t
-                Log.e(TAG, "Database open failed, attempting schema repair", t)
+            } catch (openError: Throwable) {
                 runCatching { db.close() }
-
-                val repaired =
-                    runCatching { SchemaTools.repairDatabaseFile(context = context, name = DB_NAME) }
-                        .onFailure { Log.e(TAG, "Schema repair failed, recreating database", it) }
-                        .isSuccess
-
-                db = build()
-                runCatching { db.openHelper.writableDatabase }.getOrElse { openError ->
-                    Log.e(TAG, "Database still failed to open after schema repair=$repaired, recreating database", openError)
-                    runCatching { db.close() }
-                    runCatching { context.deleteDatabase(DB_NAME) }
-                    db = build()
-                    db.openHelper.writableDatabase
-                }
+                Log.e(TAG, "Database open/migration failed; existing database was preserved", openError)
+                throw IllegalStateException(
+                    "Unable to open the music database. Existing user data was preserved.",
+                    openError
+                )
             }
 
             return MusicDatabase(delegate = db)
@@ -228,7 +216,7 @@ abstract class InternalDatabase : RoomDatabase() {
 private class DatabaseCallback : RoomDatabase.Callback() {
     override fun onOpen(db: SupportSQLiteDatabase) {
         super.onOpen(db)
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+        DATABASE_MAINTENANCE_EXECUTOR.execute {
             try {
                 db.query("PRAGMA busy_timeout = 60000").close()
                 db.query("PRAGMA cache_size = -16000").close()
@@ -427,7 +415,10 @@ private object SchemaTools {
         }
 
         val actualColumns = readColumns(db, table.name)
-        if (!schemaMismatch(expectedColumns, actualColumns)) {
+        val constraintsMatch =
+            readForeignKeys(db, table.name) == readForeignKeys(expectedDb, table.name) &&
+                readUniqueConstraints(db, table.name) == readUniqueConstraints(expectedDb, table.name)
+        if (!schemaMismatch(expectedColumns, actualColumns) && constraintsMatch) {
             expectedIndices.filter { it.tblName == table.name }.forEach { db.execSQL(it.sql!!) }
             return
         }
@@ -499,6 +490,7 @@ private object SchemaTools {
             val a = actual[name] ?: return true
             if (normalizeType(e.type) != normalizeType(a.type)) return true
             if (e.notNull != a.notNull) return true
+            if (e.primaryKeyPosition != a.primaryKeyPosition) return true
             val ed = e.defaultValue?.trim()
             val ad = a.defaultValue?.trim()
             if (ed != ad) return true
@@ -520,6 +512,7 @@ private object SchemaTools {
             val typeIdx = cursor.getColumnIndex("type")
             val notNullIdx = cursor.getColumnIndex("notnull")
             val defaultIdx = cursor.getColumnIndex("dflt_value")
+            val pkIdx = cursor.getColumnIndex("pk")
             while (cursor.moveToNext()) {
                 val name = cursor.getString(nameIdx)
                 cols[name] =
@@ -529,10 +522,64 @@ private object SchemaTools {
                         type = cursor.getString(typeIdx),
                         notNull = cursor.getInt(notNullIdx) == 1,
                         defaultValue = if (cursor.isNull(defaultIdx)) null else cursor.getString(defaultIdx),
+                        primaryKeyPosition = cursor.getInt(pkIdx),
                     )
             }
         }
         return cols
+    }
+
+    private fun readForeignKeys(db: SupportSQLiteDatabase, table: String): List<ForeignKeyInfo> {
+        val keys = mutableListOf<ForeignKeyInfo>()
+        db.query("PRAGMA foreign_key_list(`$table`)").use { cursor ->
+            val idIdx = cursor.getColumnIndex("id")
+            val seqIdx = cursor.getColumnIndex("seq")
+            val tableIdx = cursor.getColumnIndex("table")
+            val fromIdx = cursor.getColumnIndex("from")
+            val toIdx = cursor.getColumnIndex("to")
+            val updateIdx = cursor.getColumnIndex("on_update")
+            val deleteIdx = cursor.getColumnIndex("on_delete")
+            val matchIdx = cursor.getColumnIndex("match")
+            while (cursor.moveToNext()) {
+                keys += ForeignKeyInfo(
+                    id = cursor.getInt(idIdx),
+                    sequence = cursor.getInt(seqIdx),
+                    referencedTable = cursor.getString(tableIdx),
+                    fromColumn = cursor.getString(fromIdx),
+                    toColumn = if (cursor.isNull(toIdx)) null else cursor.getString(toIdx),
+                    onUpdate = cursor.getString(updateIdx),
+                    onDelete = cursor.getString(deleteIdx),
+                    match = cursor.getString(matchIdx),
+                )
+            }
+        }
+        return keys.sortedWith(compareBy<ForeignKeyInfo> { it.id }.thenBy { it.sequence })
+    }
+
+    private fun readUniqueConstraints(db: SupportSQLiteDatabase, table: String): List<UniqueConstraintInfo> {
+        val constraints = mutableListOf<UniqueConstraintInfo>()
+        db.query("PRAGMA index_list(`$table`)").use { cursor ->
+            val nameIdx = cursor.getColumnIndex("name")
+            val uniqueIdx = cursor.getColumnIndex("unique")
+            val originIdx = cursor.getColumnIndex("origin")
+            while (cursor.moveToNext()) {
+                if (cursor.getInt(uniqueIdx) != 1 || cursor.getString(originIdx) != "u") continue
+                val indexName = cursor.getString(nameIdx)
+                val escapedIndexName = indexName.replace("\"", "\"\"")
+                val columns = mutableListOf<Pair<Int, String>>()
+                db.query("PRAGMA index_info(\"$escapedIndexName\")").use { indexCursor ->
+                    val sequenceIdx = indexCursor.getColumnIndex("seqno")
+                    val columnIdx = indexCursor.getColumnIndex("name")
+                    while (indexCursor.moveToNext()) {
+                        if (!indexCursor.isNull(columnIdx)) {
+                            columns += indexCursor.getInt(sequenceIdx) to indexCursor.getString(columnIdx)
+                        }
+                    }
+                }
+                constraints += UniqueConstraintInfo(columns.sortedBy { it.first }.map { it.second })
+            }
+        }
+        return constraints.sortedBy { it.columns.joinToString("\u0000") }
     }
 
     private fun readMasterEntries(db: SupportSQLiteDatabase): List<MasterEntry> {
@@ -563,12 +610,26 @@ private object SchemaTools {
         val sql: String?,
     )
 
+    private data class ForeignKeyInfo(
+        val id: Int,
+        val sequence: Int,
+        val referencedTable: String,
+        val fromColumn: String,
+        val toColumn: String?,
+        val onUpdate: String,
+        val onDelete: String,
+        val match: String,
+    )
+
+    private data class UniqueConstraintInfo(val columns: List<String>)
+
     private data class ColumnInfo(
         val cid: Int,
         val name: String,
         val type: String?,
         val notNull: Boolean,
         val defaultValue: String?,
+        val primaryKeyPosition: Int,
     )
 }
 

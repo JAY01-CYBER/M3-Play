@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,43 @@
  */
 
 package com.j.m3play.ui.player
+
+import androidx.compose.ui.unit.Dp
+
+import androidx.compose.ui.text.rememberTextMeasurer
+
+import androidx.compose.ui.platform.LocalDensity
+
+import androidx.compose.material3.IconButtonDefaults
+
+import androidx.compose.material3.ButtonDefaults
+
+import androidx.compose.foundation.layout.PaddingValues
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
+import com.j.m3play.utils.rememberPreference
+
+import com.j.m3play.constants.PlayerActionsAtBottomKey
+
+import com.j.m3play.constants.MonochromePlayerControlsKey
+
+import androidx.compose.runtime.mutableStateOf
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
+import com.j.m3play.ui.component.M3PlaySlider
+import com.j.m3play.ui.theme.frostedControl
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
@@ -34,11 +79,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -288,7 +338,7 @@ fun CurrentSongHeader(
                     color = onBackgroundColor
                 )
                 Text(
-                    text = "Up Next",
+                    text = stringResource(R.string.up_next),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -321,59 +371,148 @@ fun SleepTimerDialog(
     onEndOfSong: () -> Unit,
     initialValue: Float = 30f
 ) {
+    val haptic = LocalHapticFeedback.current
     var sleepTimerValue by remember { mutableFloatStateOf(initialValue) }
-    
-    ActionPromptDialog(
-        titleBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
+    val sleepTimer = com.j.m3play.LocalPlayerConnection.current?.service?.sleepTimer
+    var fadeOutEnabled by remember { mutableStateOf(sleepTimer?.fadeOutEnabled ?: false) }
+
+    ExpressiveBottomSheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.bedtime),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(30.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.sleep_timer),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
-                Text(
-                    text = stringResource(R.string.sleep_timer),
-                    overflow = TextOverflow.Ellipsis,
-                    maxLines = 1,
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-            }
-        },
-        onDismiss = onDismiss,
-        onConfirm = {
-            onConfirm(sleepTimerValue.roundToInt())
-        },
-        onCancel = onDismiss,
-        onReset = {
-            sleepTimerValue = 30f
-        },
-        content = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = pluralStringResource(
                         R.plurals.minute,
                         sleepTimerValue.roundToInt(),
-                        sleepTimerValue.roundToInt()
+                        sleepTimerValue.roundToInt(),
                     ),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp),
                 )
-
-                Spacer(Modifier.height(16.dp))
-
-                Slider(
-                    value = sleepTimerValue,
-                    onValueChange = { sleepTimerValue = it },
-                    valueRange = 5f..120f,
-                    steps = (120 - 5) / 5 - 1,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                val presets = listOf(15 to "15m", 30 to "30m", 45 to "45m", 60 to "1h")
+                presets.forEach { (minutes, label) ->
+                    val selected = sleepTimerValue.roundToInt() == minutes
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val pillScale by animateFloatAsState(
+                        targetValue = if (pressed) 0.91f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "queue_sleep_preset_$minutes",
+                    )
+                    Surface(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            sleepTimerValue = minutes.toFloat()
+                        },
+                        interactionSource = interaction,
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.scale(pillScale),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            M3PlaySlider(
+                value = sleepTimerValue,
+                onValueChange = { next ->
+                    if (next.roundToInt() != sleepTimerValue.roundToInt()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    sleepTimerValue = next
+                },
+                valueRange = 5f..120f,
+                steps = (120 - 5) / 5 - 1,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            FilledTonalButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onEndOfSong()
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.end_of_song))
+            }
+            if (sleepTimer != null) {
                 Spacer(Modifier.height(8.dp))
-
-                OutlinedButton(onClick = onEndOfSong) {
-                    Text(stringResource(R.string.end_of_song))
+                androidx.compose.material3.FilterChip(
+                    selected = fadeOutEnabled,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        fadeOutEnabled = !fadeOutEnabled
+                        sleepTimer.setFadeOut(fadeOutEnabled)
+                    },
+                    label = { Text(stringResource(R.string.five_sec_smooth_fade_out)) },
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfirm(sleepTimerValue.roundToInt())
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(android.R.string.ok))
                 }
             }
         }
-    )
+    }
 }
 
 /**
@@ -694,7 +833,8 @@ fun QueueCollapsedContentV3(
             // Queue button
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onExpandQueue() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -721,7 +861,8 @@ fun QueueCollapsedContentV3(
             // Sleep timer button
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onSleepTimerClick() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -751,7 +892,8 @@ fun QueueCollapsedContentV3(
             // Lyrics button
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onShowLyrics() }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center
@@ -779,7 +921,8 @@ fun QueueCollapsedContentV3(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
                     .clickable { onMenuClick() },
                 contentAlignment = Alignment.Center
             ) {
@@ -991,7 +1134,11 @@ fun QueueCollapsedContentV4(
                     .height(buttonSize)
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(textBackgroundColor.copy(alpha = 0.1f))
+                    .then(if (textBackgroundColor == Color.White) Modifier else Modifier.frostedControl())
+                    .background(
+                        if (textBackgroundColor == Color.White) Color.White.copy(alpha = 0.14f)
+                        else textBackgroundColor.copy(alpha = 0.1f)
+                    )
                     .clickable { onExpandQueue() },
                 contentAlignment = Alignment.Center
             ) {
@@ -1065,7 +1212,11 @@ fun QueueCollapsedContentV4(
                     .height(buttonSize)
                     .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(textBackgroundColor.copy(alpha = 0.1f))
+                    .then(if (textBackgroundColor == Color.White) Modifier else Modifier.frostedControl())
+                    .background(
+                        if (textBackgroundColor == Color.White) Color.White.copy(alpha = 0.14f)
+                        else textBackgroundColor.copy(alpha = 0.1f)
+                    )
                     .clickable { onShowLyrics() },
                 contentAlignment = Alignment.Center
             ) {
@@ -1089,6 +1240,599 @@ fun QueueCollapsedContentV4(
                     )
                 }
             }
+        }
+    }
+}
+
+
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun QueueCollapsedContentV9(
+    showCodecOnPlayer: Boolean,
+    currentFormat: FormatEntity?,
+    textBackgroundColor: Color,
+    sleepTimerEnabled: Boolean,
+    sleepTimerTimeLeft: Long,
+    shuffleModeEnabled: Boolean,
+    repeatMode: Int,
+    onShuffleClick: () -> Unit,
+    onRepeatModeClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    onSleepTimerClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val railContainerColor = textBackgroundColor.copy(alpha = 0.14f)
+    val buttonContainerColor = textBackgroundColor.copy(alpha = 0.08f)
+    val selectedButtonContainerColor = textBackgroundColor.copy(alpha = 0.18f)
+    val uncheckedColors = ToggleButtonDefaults.colors(
+        containerColor = buttonContainerColor,
+        contentColor = textBackgroundColor.copy(alpha = 0.76f),
+    )
+    val checkedColors = ToggleButtonDefaults.colors(
+        checkedContainerColor = selectedButtonContainerColor,
+        checkedContentColor = textBackgroundColor,
+        containerColor = buttonContainerColor,
+        contentColor = textBackgroundColor.copy(alpha = 0.76f),
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.systemBars.only(
+                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                ),
+            )
+            .padding(bottom = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (showCodecOnPlayer && currentFormat != null) {
+            val codec = currentFormat.mimeType.substringAfter("/").uppercase()
+            val bitrate = if (currentFormat.bitrate > 0) "${currentFormat.bitrate / 1000} kbps" else "Unknown"
+            CodecInfoRow(
+                codec = codec,
+                bitrate = bitrate,
+                fileSize = "",
+                textColor = textBackgroundColor.copy(alpha = 0.6f),
+            )
+        }
+
+        if (sleepTimerEnabled) {
+            Surface(
+                onClick = onSleepTimerClick,
+                shape = RoundedCornerShape(18.dp),
+                color = textBackgroundColor.copy(alpha = 0.08f),
+                modifier = Modifier.padding(bottom = 8.dp).height(34.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.bedtime),
+                        contentDescription = stringResource(R.string.sleep_timer),
+                        tint = textBackgroundColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = makeTimeString(sleepTimerTimeLeft.coerceAtLeast(0L)),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = textBackgroundColor,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(42.dp),
+            color = railContainerColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 52.dp)
+                .height(72.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            ) {
+                ToggleButton(
+                    checked = shuffleModeEnabled,
+                    onCheckedChange = {
+                        view.performHapticFeedback(
+                            android.view.HapticFeedbackConstants.CONTEXT_CLICK,
+                            android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
+                        )
+                        onShuffleClick()
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
+                    colors = if (shuffleModeEnabled) checkedColors else uncheckedColors,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.shuffle),
+                        contentDescription = stringResource(
+                            if (shuffleModeEnabled) R.string.action_shuffle_on else R.string.action_shuffle_off,
+                        ),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+
+                ToggleButton(
+                    checked = repeatMode != Player.REPEAT_MODE_OFF,
+                    onCheckedChange = {
+                        view.performHapticFeedback(
+                            android.view.HapticFeedbackConstants.CONTEXT_CLICK,
+                            android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
+                        )
+                        onRepeatModeClick()
+                    },
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shapes = ButtonGroupDefaults.connectedMiddleButtonShapes(),
+                    colors = if (repeatMode != Player.REPEAT_MODE_OFF) checkedColors else uncheckedColors,
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            when (repeatMode) {
+                                Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                else -> R.drawable.repeat
+                            },
+                        ),
+                        contentDescription = stringResource(
+                            when (repeatMode) {
+                                Player.REPEAT_MODE_ONE -> R.string.repeat_mode_one
+                                Player.REPEAT_MODE_ALL -> R.string.repeat_mode_all
+                                else -> R.string.repeat_mode_off
+                            },
+                        ),
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+
+                Surface(
+                    onClick = {
+                        view.performHapticFeedback(
+                            android.view.HapticFeedbackConstants.CONTEXT_CLICK,
+                            android.view.HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING,
+                        )
+                        onMenuClick()
+                    },
+                    shape = RoundedCornerShape(
+                        topStart = 12.dp,
+                        bottomStart = 12.dp,
+                        topEnd = 34.dp,
+                        bottomEnd = 34.dp,
+                    ),
+                    color = buttonContainerColor,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(R.drawable.more_horiz),
+                            contentDescription = stringResource(R.string.more_options),
+                            tint = textBackgroundColor,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Metrolist Modern / Vintage collapsed bottom action bar:
+ * - When actionsAtBottom is ON: Collapse button + Connected (Queue, Shuffle, Lyrics, Repeat) + More.
+ * - When actionsAtBottom is OFF: Connected (Queue, Sleep Timer, Shuffle, Lyrics, Repeat) + More.
+ */
+@Composable
+fun QueueCollapsedContentModern(
+    showCodecOnPlayer: Boolean,
+    currentFormat: FormatEntity?,
+    textBackgroundColor: Color,
+    sleepTimerEnabled: Boolean,
+    sleepTimerTimeLeft: Long,
+    shuffleModeEnabled: Boolean,
+    repeatMode: Int,
+    onCollapseClick: () -> Unit,
+    onExpandQueue: () -> Unit,
+    onSleepTimerClick: () -> Unit,
+    onShuffleClick: () -> Unit,
+    onShowLyrics: () -> Unit,
+    onRepeatModeClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val actionsAtBottom by rememberPreference(PlayerActionsAtBottomKey, true)
+    val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+    val isDarkBackdrop = textBackgroundColor == Color.White
+
+    val inactiveContainer = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.12f)
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+    }
+    val inactiveContent = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val activeContainer = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val activeContent = if (monochromeControls) {
+        if (isDarkBackdrop) Color.Black else Color.White
+    } else {
+        MaterialTheme.colorScheme.onPrimary
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showCodecOnPlayer && currentFormat != null) {
+            val codec = currentFormat.mimeType.substringAfter("/").uppercase()
+            val bitrate = "${currentFormat.bitrate / 1000} kbps"
+            CodecInfoRow(
+                codec = codec,
+                bitrate = bitrate,
+                fileSize = "",
+                textColor = textBackgroundColor.copy(alpha = 0.6f),
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    ),
+                ),
+        ) {
+            val controlSize = 42.dp
+            val iconSize = 21.dp
+
+            if (actionsAtBottom) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(controlSize)
+                        .clip(CircleShape)
+                        .background(inactiveContainer)
+                        .clickable(onClick = onCollapseClick),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.expand_more),
+                        contentDescription = null,
+                        tint = inactiveContent,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val leadingShape = RoundedCornerShape(topStart = 21.dp, bottomStart = 21.dp, topEnd = 8.dp, bottomEnd = 8.dp)
+                val middleShape = RoundedCornerShape(8.dp)
+                val trailingShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 21.dp, bottomEnd = 21.dp)
+                val pillWidth = if (actionsAtBottom) 48.dp else 44.dp
+
+                // Queue
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = pillWidth, height = controlSize)
+                        .clip(leadingShape)
+                        .background(inactiveContainer)
+                        .clickable(onClick = onExpandQueue),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.queue_music),
+                        contentDescription = stringResource(id = R.string.queue),
+                        tint = inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+
+                // Sleep timer (shown in connected bar when Player actions at the bottom is OFF, matching Metrolist)
+                if (!actionsAtBottom) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(controlSize)
+                            .clip(middleShape)
+                            .background(if (sleepTimerEnabled) activeContainer else inactiveContainer)
+                            .clickable(onClick = onSleepTimerClick)
+                            .padding(horizontal = if (sleepTimerEnabled) 10.dp else 11.dp),
+                    ) {
+                        if (sleepTimerEnabled) {
+                            Text(
+                                text = makeTimeString(sleepTimerTimeLeft),
+                                color = activeContent,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(id = R.drawable.bedtime),
+                                contentDescription = stringResource(id = R.string.sleep_timer),
+                                tint = inactiveContent,
+                                modifier = Modifier.size(iconSize),
+                            )
+                        }
+                    }
+                }
+
+                // Shuffle
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = pillWidth, height = controlSize)
+                        .clip(middleShape)
+                        .background(if (shuffleModeEnabled) activeContainer else inactiveContainer)
+                        .clickable(onClick = onShuffleClick),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.shuffle),
+                        contentDescription = null,
+                        tint = if (shuffleModeEnabled) activeContent else inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+
+                // Lyrics
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = pillWidth, height = controlSize)
+                        .clip(middleShape)
+                        .background(inactiveContainer)
+                        .clickable(onClick = onShowLyrics),
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.lyrics),
+                        contentDescription = stringResource(id = R.string.lyrics),
+                        tint = inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+
+                // Repeat
+                val repeatActive = repeatMode != Player.REPEAT_MODE_OFF
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = pillWidth, height = controlSize)
+                        .clip(trailingShape)
+                        .background(if (repeatActive) activeContainer else inactiveContainer)
+                        .clickable(onClick = onRepeatModeClick),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            id = when (repeatMode) {
+                                Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                else -> R.drawable.repeat
+                            }
+                        ),
+                        contentDescription = null,
+                        tint = if (repeatActive) activeContent else inactiveContent,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+            }
+
+            // More menu
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(controlSize)
+                    .clip(CircleShape)
+                    .background(inactiveContainer)
+                    .clickable(onClick = onMenuClick),
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.more_vert),
+                    contentDescription = null,
+                    tint = inactiveContent,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+private data class ClassicBottomBarSpec(
+    val outerPadding: Dp,
+    val itemPadding: Dp,
+    val iconGap: Dp,
+    val minSpacing: Dp,
+    val showLabels: Boolean,
+)
+
+/**
+ * Metrolist Classic bottom bar (VintageClassicBottomBar):
+ * Evenly spaced Queue, Sleep Timer, and Lyrics items that adapt gracefully to screen width.
+ */
+@Composable
+fun QueueCollapsedContentClassic(
+    showCodecOnPlayer: Boolean,
+    currentFormat: FormatEntity?,
+    textBackgroundColor: Color,
+    sleepTimerEnabled: Boolean,
+    sleepTimerTimeLeft: Long,
+    onExpandQueue: () -> Unit,
+    onSleepTimerClick: () -> Unit,
+    onShowLyrics: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+    val isDarkBackdrop = textBackgroundColor == Color.White
+    val iconColor = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    val labelColor = if (monochromeControls) {
+        if (isDarkBackdrop) Color.White else Color.Black
+    } else {
+        textBackgroundColor
+    }
+
+    val queueText = stringResource(id = R.string.queue)
+    val sleepTimerText = stringResource(id = R.string.sleep_timer)
+    val lyricsText = stringResource(id = R.string.lyrics)
+    val sleepLabel = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else sleepTimerText
+    val textStyle = MaterialTheme.typography.labelLarge
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        if (showCodecOnPlayer && currentFormat != null) {
+            val codec = currentFormat.mimeType.substringAfter("/").uppercase()
+            val bitrate = "${currentFormat.bitrate / 1000} kbps"
+            CodecInfoRow(
+                codec = codec,
+                bitrate = bitrate,
+                fileSize = "",
+                textColor = textBackgroundColor.copy(alpha = 0.6f),
+            )
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.systemBars.only(
+                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal
+                    ),
+                ),
+        ) {
+            val labels = listOf(queueText, sleepLabel, lyricsText)
+            val textWidths = remember(labels, textStyle, density, textMeasurer) {
+                labels.map { label ->
+                    with(density) {
+                        textMeasurer
+                            .measure(text = label, style = textStyle, softWrap = false, maxLines = 1)
+                            .size.width
+                            .toDp()
+                    }
+                }
+            }
+
+            val specs = listOf(
+                ClassicBottomBarSpec(30.dp, 12.dp, 6.dp, 8.dp, showLabels = true),
+                ClassicBottomBarSpec(12.dp, 6.dp, 4.dp, 4.dp, showLabels = true),
+                ClassicBottomBarSpec(16.dp, 0.dp, 0.dp, 0.dp, showLabels = false),
+            )
+            val spec = specs.firstOrNull { candidate ->
+                !candidate.showLabels || run {
+                    val items = textWidths.fold(0.dp) { sum, textWidth ->
+                        sum + candidate.itemPadding * 2 + 20.dp + candidate.iconGap + textWidth
+                    }
+                    items + candidate.minSpacing * labels.lastIndex <= maxWidth - candidate.outerPadding * 2
+                }
+            } ?: specs.last()
+
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spec.outerPadding, vertical = 10.dp),
+            ) {
+                ClassicBottomBarItem(
+                    iconRes = R.drawable.queue_music,
+                    label = queueText,
+                    showLabel = spec.showLabels,
+                    spec = spec,
+                    iconColor = iconColor,
+                    labelColor = labelColor,
+                    onClick = onExpandQueue,
+                )
+                ClassicBottomBarItem(
+                    iconRes = R.drawable.bedtime,
+                    label = sleepLabel,
+                    showLabel = spec.showLabels || sleepTimerEnabled,
+                    spec = spec,
+                    iconColor = iconColor,
+                    labelColor = labelColor,
+                    onClick = onSleepTimerClick,
+                )
+                ClassicBottomBarItem(
+                    iconRes = R.drawable.lyrics,
+                    label = lyricsText,
+                    showLabel = spec.showLabels,
+                    spec = spec,
+                    iconColor = iconColor,
+                    labelColor = labelColor,
+                    onClick = onShowLyrics,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicBottomBarItem(
+    iconRes: Int,
+    label: String,
+    showLabel: Boolean,
+    spec: ClassicBottomBarSpec,
+    iconColor: Color,
+    labelColor: Color,
+    onClick: () -> Unit,
+) {
+    if (showLabel) {
+        TextButton(
+            onClick = onClick,
+            colors = ButtonDefaults.textButtonColors(
+                contentColor = labelColor,
+                disabledContentColor = labelColor.copy(alpha = 0.38f),
+            ),
+            contentPadding = PaddingValues(
+                horizontal = if (spec.showLabels) spec.itemPadding else 6.dp,
+                vertical = 8.dp,
+            ),
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = null,
+                tint = iconColor,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(if (spec.showLabels) spec.iconGap else 4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+            )
+        }
+    } else {
+        IconButton(
+            onClick = onClick,
+            colors = IconButtonDefaults.iconButtonColors(
+                contentColor = iconColor,
+                disabledContentColor = iconColor.copy(alpha = 0.38f),
+            ),
+        ) {
+            Icon(
+                painter = painterResource(id = iconRes),
+                contentDescription = label,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }

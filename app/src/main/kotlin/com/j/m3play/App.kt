@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -6,6 +14,19 @@
  */
 
 package com.j.m3play
+
+import com.j.m3play.backup.AutomaticBackupWorker
+
+import com.j.m3play.backup.AutoBackupFrequency
+
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import coil3.memory.MemoryCache
+
+import com.j.m3play.R
 
 import android.app.Application
 import android.app.ActivityManager
@@ -29,17 +50,18 @@ import com.j.m3play.ui.theme.ThemeSeedPalette
 import com.j.m3play.ui.theme.ThemeSeedPaletteCodec
 import com.j.m3play.utils.dataStore
 import com.j.m3play.utils.PreferenceStore
+import com.j.m3play.utils.ZemerPoTokenProvider
+import com.zemer.cipher.CipherDeobfuscator
 import com.j.m3play.utils.get
 import com.j.m3play.utils.reportException
 import com.j.m3play.innertube.YouTube
+import com.j.m3play.lyrics.M3PlayPhoneticProvider
 import com.j.m3play.innertube.models.YouTubeLocale
 import com.j.m3play.kugou.KuGou
 import com.j.m3play.lastfm.LastFM
 import com.j.m3play.ui.player.CanvasArtworkPlaybackCache
 import dagger.hilt.android.HiltAndroidApp
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,10 +97,10 @@ class App : Application(), SingletonImageLoader.Factory {
         }
     }
     
-    @OptIn(DelicateCoroutinesApi::class)
     override fun onCreate() {
         super.onCreate()
         instance = this
+        M3PlayPhoneticProvider.initialize(this)
         if (currentProcessName()?.endsWith(":crash") == true) {
             Timber.plant(Timber.DebugTree())
             return
@@ -94,7 +116,10 @@ class App : Application(), SingletonImageLoader.Factory {
     }
 
     private fun initializeCriticalSync() {
+        ZemerPoTokenProvider.initialize(this)
+
         CanvasArtworkPlaybackCache.init(this)
+        com.j.m3play.spotify.SpotifySession.warmUp(this)
 
         val locale = Locale.getDefault()
         val languageTag = locale.toLanguageTag().replace("-Hant", "")
@@ -117,6 +142,15 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.IO) {
             try {
                 val prefs = dataStore.data.first()
+
+                runCatching {
+                    AutomaticBackupWorker.schedule(
+                        context = this@App,
+                        enabled = prefs[AutoBackupEnabledKey] == true,
+                        frequency = AutoBackupFrequency.fromSetting(prefs[AutoBackupFrequencyKey]),
+                        replaceExisting = false,
+                    )
+                }.onFailure { Timber.w(it, "Automatic backup schedule skipped") }
                 
                 prefs[ContentCountryKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { country ->
                     YouTube.locale = YouTube.locale.copy(gl = country)
@@ -135,7 +169,7 @@ class App : Application(), SingletonImageLoader.Factory {
                         )
                     } catch (e: Exception) {
                         withContext(Dispatchers.Main) {
-                            Toast.makeText(this@App, "Failed to parse proxy url.", LENGTH_SHORT).show()
+                            Toast.makeText(this@App, this@App.getString(R.string.failed_to_parse_proxy_url), LENGTH_SHORT).show()
                         }
                         reportException(e)
                     }
@@ -162,6 +196,11 @@ class App : Application(), SingletonImageLoader.Factory {
                 }
                 
                 isInitialized = true
+
+                // Warm Zemer's player.js/WebView after proxy and locale preferences are applied.
+                // Best-effort only: playback still lazily initializes the cipher if this fails.
+                runCatching { CipherDeobfuscator.prewarm() }
+                    .onFailure { Timber.w(it, "Zemer cipher prewarm skipped") }
             } catch (e: Exception) {
                 Timber.e(e, "Error during deferred initialization")
                 reportException(e)
@@ -289,9 +328,35 @@ class App : Application(), SingletonImageLoader.Factory {
             applicationScope.launch(Dispatchers.IO) { trimImageDiskCache(diskCache) }
         }
 
+        val imageOkHttpClient = OkHttpClient.Builder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 128
+                    maxRequestsPerHost = 24
+                }
+            )
+            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+
         return ImageLoader.Builder(this)
-            .crossfade(true)
+            .components {
+                add(
+                    OkHttpNetworkFetcherFactory(
+                        callFactory = { imageOkHttpClient }
+                    )
+                )
+            }
+            .crossfade(120)
             .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            .memoryCache {
+                MemoryCache
+                    .Builder()
+                    .maxSizePercent(context, 0.25)
+                    .build()
+            }
             .diskCache(diskCache)
             .diskCachePolicy(imageCacheConfig.policy)
             .build()

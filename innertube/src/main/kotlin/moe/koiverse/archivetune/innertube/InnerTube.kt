@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Data Layer
  *
  * Handles data, network & storage
@@ -118,13 +126,15 @@ class InnerTube {
             append("X-Origin", YouTubeClient.ORIGIN_YOUTUBE_MUSIC)
             append("Referer", YouTubeClient.REFERER_YOUTUBE_MUSIC)
             visitorData?.let { append("X-Goog-Visitor-Id", it) }
-            if (setLogin) {
-                cookie?.let { cookie ->
-                    append("cookie", cookie)
-                    if (client.loginSupported) {
-                        if ("SAPISID" !in cookieMap) return@let
+            // Match Glossy's authentication contract: account cookies and SAPISIDHASH
+            // are sent only to InnerTube clients that explicitly support login.
+            if (setLogin && client.loginSupported) {
+                cookie?.let { accountCookie ->
+                    append("Cookie", accountCookie)
+                    val sapisid = cookieMap["SAPISID"]
+                    if (!sapisid.isNullOrBlank()) {
                         val currentTime = System.currentTimeMillis() / 1000
-                        val sapisidHash = sha1("$currentTime ${cookieMap["SAPISID"]} ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
+                        val sapisidHash = sha1("$currentTime $sapisid ${YouTubeClient.ORIGIN_YOUTUBE_MUSIC}")
                         append("Authorization", "SAPISIDHASH ${currentTime}_${sapisidHash}")
                     }
                 }
@@ -164,22 +174,23 @@ class InnerTube {
         query: String? = null,
         params: String? = null,
         continuation: String? = null,
+        setLogin: Boolean = useLoginForBrowse,
     ) = withRetry {
         httpClient.post("search") {
-        ytClient(client, setLogin = useLoginForBrowse)
-        setBody(
-            SearchBody(
-                context = client.toContext(
-                    locale,
-                    visitorData,
-                    if (useLoginForBrowse) dataSyncId else null
-                ),
-                query = query,
-                params = params
+            ytClient(client, setLogin = setLogin)
+            setBody(
+                SearchBody(
+                    context = client.toContext(
+                        locale,
+                        visitorData,
+                        if (setLogin) dataSyncId else null
+                    ),
+                    query = query,
+                    params = params
+                )
             )
-        )
-        parameter("continuation", continuation)
-        parameter("ctoken", continuation)
+            parameter("continuation", continuation)
+            parameter("ctoken", continuation)
         }
     }
 
@@ -459,6 +470,25 @@ class InnerTube {
                     actions = listOf(
                         Action.AddVideoAction(addedVideoId = videoId)
                     )
+                )
+            )
+        }
+    }
+
+    suspend fun addToPlaylist(
+        client: YouTubeClient,
+        playlistId: String,
+        videoIds: List<String>,
+    ) = withRetry {
+        httpClient.post("browse/edit_playlist") {
+            ytClient(client, setLogin = true)
+            setBody(
+                EditPlaylistBody(
+                    context = client.toContext(locale, visitorData, dataSyncId),
+                    playlistId = playlistId.removePrefix("VL"),
+                    actions = videoIds.map { id ->
+                        Action.AddVideoAction(addedVideoId = id)
+                    }
                 )
             )
         }

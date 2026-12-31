@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,17 @@
  */
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.ui.screens.settings.WidgetDetailSettings
+
+import com.j.m3play.ui.screens.settings.WidgetsSettings
+
+import com.j.m3play.ui.screens.settings.ArtworkSettings
+import com.j.m3play.ui.screens.settings.MiniPlayerSettings
+import com.j.m3play.ui.screens.settings.PlayerStyleSettings
+import com.j.m3play.ui.screens.settings.DonationScreen
+
+import com.j.m3play.ui.screens.settings.AndroidAutoSettings
 
 import android.net.Uri
 import androidx.compose.animation.core.tween
@@ -76,10 +95,13 @@ import com.j.m3play.ui.screens.settings.CustomizeBackground
 import com.j.m3play.ui.screens.settings.BackupAndRestore
 import com.j.m3play.ui.screens.settings.ChangelogScreen
 import com.j.m3play.ui.screens.settings.ContentSettings
+import com.j.m3play.ui.screens.settings.LyricsSettings
+import com.j.m3play.ui.screens.settings.NetworkSettings
 import com.j.m3play.ui.screens.settings.DarkMode
 import com.j.m3play.ui.screens.settings.DiscordLoginScreen
 import com.j.m3play.ui.screens.settings.DiscordSettings
 import com.j.m3play.ui.screens.settings.DebugSettings
+import com.j.m3play.ui.screens.settings.FontSettings
 import com.j.m3play.ui.screens.settings.IntegrationScreen
 import com.j.m3play.ui.screens.settings.LastFMSettings
 import com.j.m3play.ui.screens.settings.MusicTogetherScreen
@@ -116,9 +138,6 @@ fun NavGraphBuilder.navigationBuilder(
         LibraryScreen(navController)
     }
     
-    // ----------------------------------------------------
-    // FIXED: Passed pureBlack to SearchScreen
-    // ----------------------------------------------------
     composable(Screens.Search.route) {
         val (pureBlackEnabled) = rememberPreference(PureBlackKey, defaultValue = false)
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
@@ -195,9 +214,6 @@ fun NavGraphBuilder.navigationBuilder(
             fadeOut(tween(200))
         },
     ) {
-        // ----------------------------------------------------
-        // FIXED: Passed pureBlack to OnlineSearchResult
-        // ----------------------------------------------------
         val (pureBlackEnabled) = rememberPreference(PureBlackKey, defaultValue = false)
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
         val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -350,8 +366,40 @@ fun NavGraphBuilder.navigationBuilder(
     composable("settings/appearance/theme_creator") {
         ThemeCreatorScreen(navController)
     }
+    
+    // 👇 YAHAN PE AAGAYA TUMHARA MISSING ROUTE 👇
+    composable("settings/appearance/font") {
+        FontSettings() 
+    }
+    composable("settings/appearance/player_style") {
+        PlayerStyleSettings(navController, scrollBehavior)
+    }
+    composable("settings/appearance/artwork") {
+        ArtworkSettings(navController, scrollBehavior)
+    }
+    composable("settings/appearance/mini_player") {
+        MiniPlayerSettings(navController, scrollBehavior)
+    }
+    composable("settings/widgets") {
+        WidgetsSettings(navController, scrollBehavior)
+    }
+    composable("settings/widgets/{widgetType}") { backStackEntry ->
+        val widgetType = backStackEntry.arguments?.getString("widgetType").orEmpty()
+        WidgetDetailSettings(navController, scrollBehavior, widgetType)
+    }
+    // 👆======================================👆
+
+    composable("settings/lyrics") {
+        LyricsSettings(navController, scrollBehavior)
+    }
+    composable("settings/android_auto") {
+        AndroidAutoSettings(navController)
+    }
     composable("settings/content") {
         ContentSettings(navController, scrollBehavior)
+    }
+    composable("settings/network") {
+        NetworkSettings(navController, scrollBehavior)
     }
     composable("settings/player") {
         PlayerSettings(navController, scrollBehavior)
@@ -375,7 +423,7 @@ fun NavGraphBuilder.navigationBuilder(
         MusicTogetherScreen(navController, scrollBehavior)
     }
     composable("settings/lastfm") {
-        LastFMSettings(navController, scrollBehavior)
+        LastFMSettings(navController)
     }
     composable("settings/discord/experimental") {
         com.j.m3play.ui.screens.settings.DiscordExperimental(navController)
@@ -394,6 +442,9 @@ fun NavGraphBuilder.navigationBuilder(
     }
     composable("settings/about") {
         AboutScreen(navController, scrollBehavior)
+    }
+    composable("settings/donate") {
+        DonationScreen(navController, scrollBehavior)
     }
     composable("settings/po_token") {
         PoTokenScreen(navController, scrollBehavior)

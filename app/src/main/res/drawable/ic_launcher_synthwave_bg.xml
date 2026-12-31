@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="0"
+                android:endX="54"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#0E0424" />
+                <item android:offset="0.55" android:color="#2A0845" />
+                <item android:offset="1.0" android:color="#4B0E5E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Neon horizon grid -->
+    <path
+        android:pathData="M0,66 L108,66 M0,74 L108,74 M0,84 L108,84 M0,96 L108,96 M54,66 L54,108 M38,66 L18,108 M70,66 L90,108"
+        android:strokeColor="#40FF2E93"
+        android:strokeWidth="1.0" />
+    <!-- Synthwave central glow -->
+    <path android:pathData="M54,50 m-28,0 a28,28 0 1,0 56,0 a28,28 0 1,0 -56,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="28">
+                <item android:offset="0.0" android:color="#55FF2E93" />
+                <item android:offset="0.6" android:color="#2800F5FF" />
+                <item android:offset="1.0" android:color="#000E0424" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

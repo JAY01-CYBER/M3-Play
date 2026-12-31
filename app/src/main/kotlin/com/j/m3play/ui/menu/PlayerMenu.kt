@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -6,6 +14,30 @@
  */
 
 package com.j.m3play.ui.menu
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+
+import androidx.compose.material3.OutlinedButton
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
+import com.j.m3play.ui.component.openCastPicker
+
+import com.j.m3play.ui.component.LocalMenuState
+
+import com.j.m3play.constants.EnableGoogleCastKey
+
+import com.j.m3play.BuildConfig
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
 
 import android.content.Intent
 import android.content.res.Configuration
@@ -96,6 +128,7 @@ import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.j.m3play.ui.component.M3PlaySlider
 import com.j.m3play.innertube.YouTube
 import com.j.m3play.innertube.models.WatchEndpoint
 import com.j.m3play.LocalDatabase
@@ -154,6 +187,11 @@ fun PlayerMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val menuState = LocalMenuState.current
+    val (enableGoogleCast) = rememberPreference(EnableGoogleCastKey, defaultValue = true)
+    val castHandler = playerConnection.service.castConnectionHandler
+    val isCasting by (castHandler?.isCasting ?: remember { kotlinx.coroutines.flow.MutableStateFlow(false) }).collectAsState()
+    val castDeviceName by (castHandler?.castDeviceName ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
     
     // Duplicate fix: Fetching queue state and current item index to avoid duplicates
@@ -379,7 +417,11 @@ fun PlayerMenu(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.now_playing),
+                    text = if (isCasting) {
+                        stringResource(R.string.casting_to_device, castDeviceName ?: stringResource(R.string.cast_device))
+                    } else {
+                        stringResource(R.string.now_playing)
+                    },
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -410,9 +452,16 @@ fun PlayerMenu(
     if (isQueueTrigger != true) {
         Spacer(modifier = Modifier.height(12.dp))
 
+        val castVolume by (castHandler?.castVolume ?: remember { kotlinx.coroutines.flow.MutableStateFlow(1f) }).collectAsState()
         PlayerVolumeCard(
-            volume = playerVolume.value,
-            onVolumeChange = { playerConnection.service.playerVolume.value = it },
+            volume = if (isCasting) castVolume else playerVolume.value,
+            onVolumeChange = {
+                if (isCasting) {
+                    castHandler?.setVolume(it)
+                } else {
+                    playerConnection.service.playerVolume.value = it
+                }
+            },
         )
     }
 
@@ -433,7 +482,7 @@ fun PlayerMenu(
     ) {
         item {
             NewActionGrid(
-                actions = listOf(
+                actions = listOfNotNull(
                     NewAction(
                         icon = {
                             Icon(
@@ -533,7 +582,24 @@ fun PlayerMenu(
                             playerBottomSheetState.snapTo(playerBottomSheetState.collapsedBound)
                             navController.navigate("settings/music_together")
                         }
-                    )
+                    ),
+                    if (BuildConfig.CAST_AVAILABLE && enableGoogleCast) {
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(if (isCasting) R.drawable.cast_connected else R.drawable.cast),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = if (isCasting) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            text = stringResource(if (isCasting) R.string.casting else R.string.cast_to),
+                            onClick = {
+                                onDismiss()
+                                openCastPicker(menuState, castHandler)
+                            },
+                        )
+                    } else null
                 ),
                 modifier = Modifier.padding(vertical = 4.dp)
             )
@@ -546,10 +612,10 @@ fun PlayerMenu(
             MenuSurfaceSection(modifier = Modifier.padding(vertical = 6.dp)) {
                 Column {
                     ListItem(
-                        headlineContent = { Text(text = "Play next") },
+                        headlineContent = { Text(text = stringResource(R.string.play_next)) },
                         supportingContent = {
                             Text(
-                                text = "Play next in the queue",
+                                text = stringResource(R.string.play_next_in_queue),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -566,11 +632,11 @@ fun PlayerMenu(
                             if (existingIndex != -1) {
                                 // Agar gaana pehle se queue me hai to dubara add nahi karenge, bas jagah change karenge
                                 if (existingIndex == currentIndex) {
-                                    Toast.makeText(context, "Already playing", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.already_playing), Toast.LENGTH_SHORT).show()
                                 } else {
                                     val targetIndex = if (existingIndex < currentIndex) currentIndex else currentIndex + 1
                                     playerConnection.player.moveMediaItem(existingIndex, targetIndex)
-                                    Toast.makeText(context, "Moved to Play Next", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.moved_to_play_next), Toast.LENGTH_SHORT).show()
                                 }
                             } else {
                                 // Agar queue me nahi hai to normally add karenge
@@ -603,10 +669,10 @@ fun PlayerMenu(
                     )
 
                     ListItem(
-                        headlineContent = { Text(text = "Add to queue") },
+                        headlineContent = { Text(text = stringResource(R.string.add_to_queue)) },
                         supportingContent = {
                             Text(
-                                text = "Add to the end of the queue",
+                                text = stringResource(R.string.add_to_end_of_queue),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -623,14 +689,14 @@ fun PlayerMenu(
                             if (existingIndex != -1) {
                                 // Agar gaana pehle se queue me hai to usko queue ke end me move kar denge
                                 if (existingIndex == currentIndex) {
-                                    Toast.makeText(context, "Already playing", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, context.getString(R.string.already_playing), Toast.LENGTH_SHORT).show()
                                 } else {
                                     val targetIndex = queueWindows.size - 1
                                     if (existingIndex != targetIndex) {
                                         playerConnection.player.moveMediaItem(existingIndex, targetIndex)
-                                        Toast.makeText(context, "Moved to end of queue", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.moved_to_end_of_queue), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "Already at end of queue", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, context.getString(R.string.already_at_end_of_queue), Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             } else {
@@ -839,10 +905,10 @@ fun PlayerMenu(
             MenuSurfaceSection(modifier = Modifier.padding(vertical = 6.dp)) {
                 Column {
                     ListItem(
-                        headlineContent = { Text(text = "Refetch") },
+                        headlineContent = { Text(text = stringResource(R.string.refetch)) },
                         supportingContent = {
                             Text(
-                                text = "Refresh metadata from YouTube Music",
+                                text = stringResource(R.string.refresh_metadata_ytm),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -854,7 +920,7 @@ fun PlayerMenu(
                             )
                         },
                         modifier = Modifier.clickable {
-                            Toast.makeText(context, "Refetching...", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.refetching), Toast.LENGTH_SHORT).show()
                             // Yahan apna refetch logic add karein, example:
                             // coroutineScope.launch(Dispatchers.IO) { YouTube.getMetadata(mediaMetadata.id) }
                             onDismiss()
@@ -1019,7 +1085,7 @@ private fun VolumeSliderL(
     }
 
     Slider(
-        value = sliderValue,
+        state = com.j.m3play.ui.component.rememberPlayerSliderState(sliderValue),
         onValueChange = { updated ->
             isDragging = true
             val coerced = updated.coerceIn(0f, 1f)
@@ -1027,7 +1093,6 @@ private fun VolumeSliderL(
             onValueChange(coerced)
         },
         onValueChangeFinished = { isDragging = false },
-        valueRange = 0f..1f,
         modifier = modifier.height(36.dp),
         thumb = {
             Box(
@@ -1051,6 +1116,7 @@ private fun VolumeSliderL(
 @Composable
 fun TempoPitchDialog(onDismiss: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
+    val tempoHaptic = LocalHapticFeedback.current
     val initialSpeed = remember { playerConnection.player.playbackParameters.speed }
     val initialPitch = remember { playerConnection.player.playbackParameters.pitch }
 
@@ -1076,36 +1142,23 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
             )
     }
 
-    AlertDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.tempo_and_pitch))
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    tempo = 1f
-                    pitch = 1f
-                    applyPlaybackParameters(tempo, pitch)
-                },
-            ) {
-                Text(stringResource(R.string.reset))
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-            ) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        text = {
-            Column(
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+    ) {
+        Text(
+            text = stringResource(R.string.tempo_and_pitch),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Column(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                    .padding(vertical = 8.dp),
             ) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1124,11 +1177,18 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                     )
 
-                    Text(
-                        text = "x${formatMultiplier(tempo)}",
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.End,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = "x${formatMultiplier(tempo)}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
                 }
 
                 Row(
@@ -1149,7 +1209,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                         )
                     }
 
-                    Slider(
+                    M3PlaySlider(
                         value = multiplierToSlider(tempo),
                         onValueChange = { slider ->
                             val updated = sliderToMultiplier(slider).quantize(0.01f)
@@ -1187,14 +1247,37 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                     val presets = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
                     presets.forEach { preset ->
                         val selected = abs(tempo - preset) < 0.005f
-                        FilterChip(
-                            selected = selected,
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val pillScale by animateFloatAsState(
+                            targetValue = if (pressed) 0.90f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium,
+                            ),
+                            label = "tempo_preset_$preset",
+                        )
+                        Surface(
                             onClick = {
+                                tempoHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 tempo = preset
                                 applyPlaybackParameters(tempo, pitch)
                             },
-                            label = { Text("x${formatMultiplier(preset)}") },
-                        )
+                            interactionSource = interaction,
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.scale(pillScale),
+                        ) {
+                            Text(
+                                text = "x${formatMultiplier(preset)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
 
@@ -1254,7 +1337,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                 when (pitchMode) {
                     PitchMode.Semitones -> {
                         val currentSemitones = pitchToSemitones(pitch)
-                        Slider(
+                        M3PlaySlider(
                             value = currentSemitones.toFloat(),
                             onValueChange = { slider ->
                                 val semitones = slider.roundToInt().coerceIn(-12, 12)
@@ -1311,7 +1394,7 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                                 )
                             }
 
-                            Slider(
+                            M3PlaySlider(
                                 value = multiplierToSlider(pitch),
                                 onValueChange = { slider ->
                                     val updated = sliderToMultiplier(slider).quantize(0.01f)
@@ -1362,8 +1445,33 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
                     }
                 }
             }
-        },
-    )
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = {
+                    tempo = 1f
+                    pitch = 1f
+                    applyPlaybackParameters(tempo, pitch)
+                },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.reset))
+            }
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(android.R.string.ok))
+            }
+        }
+    }
 }
 
 private enum class PitchMode {
@@ -1663,6 +1771,7 @@ fun EqualizerDialog(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 TopAppBar(
+                    modifier = Modifier.hazeTopBarGlass(null),
                     title = { Text(text = stringResource(R.string.equalizer)) },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
@@ -1689,11 +1798,7 @@ fun EqualizerDialog(
                         )
                         Spacer(Modifier.width(8.dp))
                     },
-                    colors =
-                        TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            scrolledContainerColor = MaterialTheme.colorScheme.surface,
-                        ),
+                    colors = hazeGlassTopBarColors()
                 )
 
                 Column(
@@ -1870,7 +1975,7 @@ fun EqualizerDialog(
                                     modifier = Modifier.width(64.dp),
                                 )
 
-                                Slider(
+                                M3PlaySlider(
                                     value = value.toFloat().coerceIn(minMb.toFloat(), maxMb.toFloat()),
                                     onValueChange = { newValue ->
                                         val coerced = newValue.toInt().coerceIn(minMb, maxMb)
@@ -2028,7 +2133,7 @@ private fun EqToggleSliderRow(
 
         Spacer(Modifier.width(12.dp))
 
-        Slider(
+        M3PlaySlider(
             value = value.toFloat().coerceIn(valueRange.first.toFloat(), valueRange.last.toFloat()),
             onValueChange = { onValueChange(it.toInt().coerceIn(valueRange.first, valueRange.last)) },
             onValueChangeFinished = { onValueChangeFinished?.invoke() },

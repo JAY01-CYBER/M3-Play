@@ -1,3 +1,11 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.player
 
 import androidx.compose.animation.core.Spring
@@ -13,7 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import com.j.m3play.ui.component.M3PlaySlider
+import com.j.m3play.ui.theme.appBlur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -59,7 +68,7 @@ fun ApplePlayerStyle(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(radius = 80.dp) // Heavy blur for background gradient effect
+                .appBlur(radius = 80.dp) // Heavy blur for background gradient effect
         )
 
         // Dark overlay to ensure white text is always readable
@@ -171,7 +180,7 @@ fun ApplePlayerStyle(
             val safeDuration = if (duration > 0) duration.toFloat() else 1f
             val safePosition = position.toFloat().coerceIn(0f, safeDuration)
 
-            Slider(
+            M3PlaySlider(
                 value = safePosition,
                 valueRange = 0f..safeDuration,
                 onValueChange = { onSeekChange(it.toLong()) },

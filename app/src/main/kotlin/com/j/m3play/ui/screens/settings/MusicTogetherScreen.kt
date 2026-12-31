@@ -1,116 +1,52 @@
-/*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │  Style: ANDROID 17 (Ultra-Rounded, M3)     │
- * ╰────────────────────────────────────────────╯
- */
-
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.content.Intent
-import android.os.Build
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.LargeTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.TopAppBarScrollBehavior
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import kotlinx.coroutines.flow.MutableStateFlow
 import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
-import com.j.m3play.constants.TogetherAllowGuestsToAddTracksKey
-import com.j.m3play.constants.TogetherAllowGuestsToControlPlaybackKey
-import com.j.m3play.constants.TogetherDefaultPortKey
-import com.j.m3play.constants.TogetherDisplayNameKey
-import com.j.m3play.constants.TogetherLastJoinLinkKey
-import com.j.m3play.constants.TogetherRequireHostApprovalToJoinKey
-import com.j.m3play.constants.TogetherWelcomeShownKey
+import com.j.m3play.constants.*
 import com.j.m3play.together.TogetherLink
 import com.j.m3play.together.TogetherRole
 import com.j.m3play.together.TogetherRoomSettings
 import com.j.m3play.together.TogetherSessionState
-import com.j.m3play.ui.component.IconButton as AtIconButton
+import com.j.m3play.ui.component.EnumDialog
+import com.j.m3play.ui.component.IconButton
+import com.j.m3play.ui.component.Material3SettingsGroup
+import com.j.m3play.ui.component.Material3SettingsItem
 import com.j.m3play.ui.component.TextFieldDialog
 import com.j.m3play.ui.utils.backToMain
 import com.j.m3play.utils.rememberPreference
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,6 +55,7 @@ fun MusicTogetherScreen(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val context = LocalContext.current
+    val withLocalNetworkAccess = rememberLocalNetworkAccess()
     val playerConnection = LocalPlayerConnection.current
 
     val (welcomeShown, setWelcomeShown) = rememberPreference(TogetherWelcomeShownKey, false)
@@ -135,1537 +72,460 @@ fun MusicTogetherScreen(
         )
     }
 
-    val (displayName, setDisplayName) =
-        rememberPreference(
-            TogetherDisplayNameKey,
-            defaultValue = Build.MODEL?.takeIf { it.isNotBlank() } ?: context.getString(R.string.app_name),
-        )
-    val (port, setPort) = rememberPreference(TogetherDefaultPortKey, defaultValue = 42117)
-    val (allowAddTracks, setAllowAddTracksRaw) = rememberPreference(TogetherAllowGuestsToAddTracksKey, defaultValue = true)
-    val (allowControlPlayback, setAllowControlPlaybackRaw) = rememberPreference(TogetherAllowGuestsToControlPlaybackKey, defaultValue = false)
-    val (requireApproval, setRequireApprovalRaw) = rememberPreference(TogetherRequireHostApprovalToJoinKey, defaultValue = false)
-    val (lastJoinLink, setLastJoinLink) = rememberPreference(TogetherLastJoinLinkKey, defaultValue = "")
+    val (displayName, setDisplayName) = rememberPreference(TogetherDisplayNameKey, android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "User")
+    val (port, setPort) = rememberPreference(TogetherDefaultPortKey, 42117)
+    val (allowAddTracks, setAllowAddTracksRaw) = rememberPreference(TogetherAllowGuestsToAddTracksKey, true)
+    val (allowControlPlayback, setAllowControlPlaybackRaw) = rememberPreference(TogetherAllowGuestsToControlPlaybackKey, false)
+    val (requireApproval, setRequireApprovalRaw) = rememberPreference(TogetherRequireHostApprovalToJoinKey, false)
+    val (lastJoinLink, setLastJoinLink) = rememberPreference(TogetherLastJoinLinkKey, "")
 
-    val sessionStateFlow =
-        remember(playerConnection) {
-            playerConnection?.service?.togetherSessionState ?: MutableStateFlow(TogetherSessionState.Idle)
-        }
+    val sessionStateFlow = remember(playerConnection) { playerConnection?.service?.togetherSessionState ?: MutableStateFlow(TogetherSessionState.Idle) }
     val sessionState by sessionStateFlow.collectAsState()
 
     val isHosting = sessionState is TogetherSessionState.Hosting || sessionState is TogetherSessionState.HostingOnline
     val isJoining = sessionState is TogetherSessionState.Joining || sessionState is TogetherSessionState.JoiningOnline
-    val isHostRole =
-        when (val state = sessionState) {
-            is TogetherSessionState.Hosting,
-            is TogetherSessionState.HostingOnline,
-                -> true
-            is TogetherSessionState.Joined -> state.role is TogetherRole.Host
-            else -> false
-        }
-    val isCreatingSessionLoading =
-        when (val state = sessionState) {
-            is TogetherSessionState.Hosting -> state.roomState == null
-            is TogetherSessionState.HostingOnline -> state.roomState == null
-            else -> false
-        }
-    val isJoinedAsGuest =
-        when (val state = sessionState) {
-            is TogetherSessionState.Joined -> state.role is TogetherRole.Guest
-            else -> false
-        }
-    val isWaitingApproval =
-        when (val state = sessionState) {
-            is TogetherSessionState.Joined -> {
-                state.role is TogetherRole.Guest &&
-                    state.roomState.participants
-                        .firstOrNull { it.id == state.selfParticipantId }
-                        ?.isPending == true
-            }
-            else -> false
-        }
+    val isHostRole = when (val state = sessionState) {
+        is TogetherSessionState.Hosting, is TogetherSessionState.HostingOnline -> true
+        is TogetherSessionState.Joined -> state.role is TogetherRole.Host
+        else -> false
+    }
+    val isCreatingSessionLoading = when (val state = sessionState) {
+        is TogetherSessionState.Hosting -> state.roomState == null
+        is TogetherSessionState.HostingOnline -> state.roomState == null
+        else -> false
+    }
+    val isJoinedAsGuest = sessionState is TogetherSessionState.Joined && (sessionState as TogetherSessionState.Joined).role is TogetherRole.Guest
+    val isWaitingApproval = isJoinedAsGuest && (sessionState as TogetherSessionState.Joined).roomState.participants.firstOrNull { it.id == (sessionState as TogetherSessionState.Joined).selfParticipantId }?.isPending == true
     val isJoinedAsAcceptedGuest = isJoinedAsGuest && !isWaitingApproval
     val disableJoinUi = isHostRole || isCreatingSessionLoading || isJoinedAsGuest
 
     var showNameDialog by rememberSaveable { mutableStateOf(false) }
     var showPortDialog by rememberSaveable { mutableStateOf(false) }
     var showJoinDialog by rememberSaveable { mutableStateOf(false) }
+    var showHostModeDialog by rememberSaveable { mutableStateOf(false) }
+    var showJoinModeDialog by rememberSaveable { mutableStateOf(false) }
+
+    var hostModeOnline by rememberSaveable { mutableStateOf(false) }
+    var joinModeOnline by rememberSaveable { mutableStateOf(false) }
+    var joinInput by rememberSaveable { mutableStateOf(lastJoinLink) }
+
+    val canJoin = remember(joinInput, joinModeOnline) {
+        if (joinModeOnline) joinInput.trim().isNotBlank() else TogetherLink.decode(joinInput) != null
+    }
 
     val hostingOnline = sessionState as? TogetherSessionState.HostingOnline
-    val onlineParticipants = hostingOnline?.roomState?.participants.orEmpty()
     var confirmKickParticipantId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmBanParticipantId by rememberSaveable { mutableStateOf<String?>(null) }
-    val confirmKickName = onlineParticipants.firstOrNull { it.id == confirmKickParticipantId }?.name
-    val confirmBanName = onlineParticipants.firstOrNull { it.id == confirmBanParticipantId }?.name
 
     LaunchedEffect(disableJoinUi, isJoining, isHosting) {
         if (disableJoinUi || isJoining || isHosting) showJoinDialog = false
     }
 
-    var hostModeOnline by rememberSaveable { mutableStateOf(false) }
-    var joinModeOnline by rememberSaveable { mutableStateOf(false) }
-
-    fun pushSettingsToActiveSession(
-        addTracks: Boolean = allowAddTracks,
-        controlPlayback: Boolean = allowControlPlayback,
-        approval: Boolean = requireApproval,
-    ) {
+    fun pushSettingsToActiveSession(addTracks: Boolean = allowAddTracks, controlPlayback: Boolean = allowControlPlayback, approval: Boolean = requireApproval) {
         if (isHosting) {
-            playerConnection?.service?.updateTogetherSettings(
-                TogetherRoomSettings(
-                    allowGuestsToAddTracks = addTracks,
-                    allowGuestsToControlPlayback = controlPlayback,
-                    requireHostApprovalToJoin = approval,
-                ),
-            )
+            playerConnection?.service?.updateTogetherSettings(TogetherRoomSettings(addTracks, controlPlayback, approval))
         }
-    }
-
-    val setAllowAddTracks: (Boolean) -> Unit = { value ->
-        setAllowAddTracksRaw(value)
-        pushSettingsToActiveSession(addTracks = value)
-    }
-    val setAllowControlPlayback: (Boolean) -> Unit = { value ->
-        setAllowControlPlaybackRaw(value)
-        pushSettingsToActiveSession(controlPlayback = value)
-    }
-    val setRequireApproval: (Boolean) -> Unit = { value ->
-        setRequireApprovalRaw(value)
-        pushSettingsToActiveSession(approval = value)
     }
 
     if (showNameDialog) {
         TextFieldDialog(
-            title = { Text(text = stringResource(R.string.together_display_name)) },
-            placeholder = { Text(text = stringResource(R.string.together_display_name_placeholder)) },
+            title = { Text(stringResource(R.string.display_name)) },
+            initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(displayName),
             isInputValid = { it.trim().isNotBlank() },
-            onDone = { setDisplayName(it.trim()) },
+            onDone = { setDisplayName(it.trim()); showNameDialog = false },
             onDismiss = { showNameDialog = false },
         )
     }
 
     if (showPortDialog) {
         TextFieldDialog(
-            title = { Text(text = stringResource(R.string.together_port)) },
-            placeholder = { Text(text = "42117") },
+            title = { Text(stringResource(R.string.port_number)) },
+            initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(port.toString()),
             isInputValid = { it.trim().toIntOrNull() in 1..65535 },
-            onDone = { setPort(it.trim().toInt()) },
+            onDone = { setPort(it.trim().toInt()); showPortDialog = false },
             onDismiss = { showPortDialog = false },
         )
     }
 
-    var joinInput by rememberSaveable { mutableStateOf(lastJoinLink) }
-    val canJoin =
-        remember(joinInput, joinModeOnline) {
-            if (joinModeOnline) joinInput.trim().isNotBlank() else TogetherLink.decode(joinInput) != null
-        }
-
     if (showJoinDialog) {
-        val placeholder =
-            if (joinModeOnline) {
-                stringResource(R.string.together_join_code_hint)
-            } else {
-                stringResource(R.string.together_join_link_hint)
-            }
         TextFieldDialog(
-            title = { Text(text = stringResource(R.string.join_session)) },
-            placeholder = { Text(text = placeholder) },
+            title = { Text(stringResource(R.string.join_session)) },
+            initialTextFieldValue = androidx.compose.ui.text.input.TextFieldValue(joinInput),
+            placeholder = { Text(if (joinModeOnline) "Enter Room Code" else "Enter LAN URL/Link") },
             singleLine = false,
-            maxLines = 8,
+            maxLines = 4,
             isInputValid = { if (joinModeOnline) it.trim().isNotBlank() else TogetherLink.decode(it) != null },
             onDone = { raw ->
                 val trimmed = raw.trim()
                 joinInput = trimmed
                 setLastJoinLink(trimmed)
-                if (joinModeOnline) {
-                    playerConnection?.service?.joinTogetherOnline(trimmed, displayName)
-                } else {
-                    playerConnection?.service?.joinTogether(trimmed, displayName)
-                }
+                if (joinModeOnline) playerConnection?.service?.joinTogetherOnline(trimmed, displayName)
+                else withLocalNetworkAccess { playerConnection?.service?.joinTogether(trimmed, displayName) }
+                showJoinDialog = false
             },
             onDismiss = { showJoinDialog = false },
         )
     }
 
-    if (confirmKickParticipantId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmKickParticipantId = null },
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(text = stringResource(R.string.together_kick)) },
-            text = {
-                Text(
-                    text = stringResource(R.string.together_kick_confirm, confirmKickName ?: stringResource(R.string.unknown)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val pid = confirmKickParticipantId ?: return@Button
-                        confirmKickParticipantId = null
-                        playerConnection?.service?.kickTogetherParticipant(pid)
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(text = stringResource(R.string.together_kick), fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { confirmKickParticipantId = null },
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Text(text = stringResource(R.string.dismiss))
-                }
-            },
+    if (showHostModeDialog) {
+        EnumDialog(
+            onDismiss = { showHostModeDialog = false },
+            onSelect = { hostModeOnline = it == "Online"; showHostModeDialog = false },
+            title = "Host Mode",
+            current = if (hostModeOnline) "Online" else "LAN",
+            values = listOf("LAN", "Online"),
+            valueText = { if (it == "LAN") "Local Wi-Fi (LAN)" else "Internet (Online)" }
         )
+    }
+
+    if (showJoinModeDialog) {
+        EnumDialog(
+            onDismiss = { showJoinModeDialog = false },
+            onSelect = { joinModeOnline = it == "Online"; showJoinModeDialog = false },
+            title = "Join Mode",
+            current = if (joinModeOnline) "Online" else "LAN",
+            values = listOf("LAN", "Online"),
+            valueText = { if (it == "LAN") "Via LAN Link" else "Via Room Code" }
+        )
+    }
+
+    if (confirmKickParticipantId != null) {
+        val name = hostingOnline?.roomState?.participants?.firstOrNull { it.id == confirmKickParticipantId }?.name
+        ExpressiveBottomSheet(onDismiss = { confirmKickParticipantId = null }) {
+            Text(stringResource(R.string.kick_participant), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.kick_participant_confirm, name ?: stringResource(R.string.this_user)), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TextButton(onClick = { confirmKickParticipantId = null }) { Text(stringResource(R.string.cancel_button)) }
+                Button(onClick = { playerConnection?.service?.kickTogetherParticipant(confirmKickParticipantId!!); confirmKickParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.together_kick)) }
+            }
+        }
     }
 
     if (confirmBanParticipantId != null) {
-        AlertDialog(
-            onDismissRequest = { confirmBanParticipantId = null },
-            shape = RoundedCornerShape(32.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(text = stringResource(R.string.together_ban)) },
-            text = {
-                Text(
-                    text = stringResource(R.string.together_ban_confirm, confirmBanName ?: stringResource(R.string.unknown)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val pid = confirmBanParticipantId ?: return@Button
-                        confirmBanParticipantId = null
-                        playerConnection?.service?.banTogetherParticipant(pid)
-                    },
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text(text = stringResource(R.string.together_ban), fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { confirmBanParticipantId = null },
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Text(text = stringResource(R.string.dismiss))
-                }
-            },
-        )
+        val name = hostingOnline?.roomState?.participants?.firstOrNull { it.id == confirmBanParticipantId }?.name
+        ExpressiveBottomSheet(onDismiss = { confirmBanParticipantId = null }) {
+            Text(stringResource(R.string.ban_participant), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.ban_participant_confirm, name ?: stringResource(R.string.this_user)), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                TextButton(onClick = { confirmBanParticipantId = null }) { Text(stringResource(R.string.cancel_button)) }
+                Button(onClick = { playerConnection?.service?.banTogetherParticipant(confirmBanParticipantId!!); confirmBanParticipantId = null }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.together_ban)) }
+            }
+        }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     Scaffold(
-        modifier = Modifier
-            .fillMaxSize()
-            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
-            LargeTopAppBar(
+            TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { Text(stringResource(R.string.music_together), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    AtIconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
+                    IconButton(onClick = navController::navigateUp, onLongClick = navController::backToMain) {
                         Icon(painterResource(R.drawable.arrow_back), null)
                     }
                 },
                 scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.largeTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                )
+                colors = hazeGlassTopBarColors()
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
     ) { paddingValues ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .verticalScroll(rememberScrollState()),
-        ) {
+        val bottomInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
-            StatusCard(
-                state = sessionState,
-                onCopyText = { labelRes, value ->
-                    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                    clipboard?.setPrimaryClip(
-                        android.content.ClipData.newPlainText(context.getString(labelRes), value),
-                    )
-                    Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
-                },
-                onShareLink = { link ->
-                    val share =
-                        Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, link)
-                        }
-                    context.startActivity(Intent.createChooser(share, null))
-                },
-                onLeave = { playerConnection?.service?.leaveTogether() },
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
-            )
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeTopBarSource(topBarHazeState)
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(top = paddingValues.calculateTopPadding() + 8.dp, bottom = bottomInsets + 80.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                StatusCard(
+                    state = sessionState,
+                    onCopyText = { _, value ->
+                        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Copied Text", value))
+                        Toast.makeText(context, context.getString(R.string.copied_exclamation), Toast.LENGTH_SHORT).show()
+                    },
+                    onShareLink = { link ->
+                        val share = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
+                        context.startActivity(Intent.createChooser(share, null))
+                    },
+                    onLeave = { playerConnection?.service?.leaveTogether() },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
 
             if (hostingOnline?.roomState != null && isHostRole) {
-                OnlineParticipantsCard(
-                    participants = hostingOnline.roomState.participants,
-                    hostApprovalEnabled = hostingOnline.settings.requireHostApprovalToJoin,
-                    onApprove = { participantId, approved ->
-                        playerConnection?.service?.approveTogetherParticipant(participantId, approved)
-                    },
-                    onKick = { participantId ->
-                        confirmKickParticipantId = participantId
-                    },
-                    onBan = { participantId ->
-                        confirmBanParticipantId = participantId
-                    },
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 12.dp),
-                )
+                item {
+                    OnlineParticipantsCard(
+                        participants = hostingOnline.roomState.participants,
+                        hostApprovalEnabled = hostingOnline.settings.requireHostApprovalToJoin,
+                        onApprove = { id, approved -> playerConnection?.service?.approveTogetherParticipant(id, approved) },
+                        onKick = { confirmKickParticipantId = it },
+                        onBan = { confirmBanParticipantId = it },
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    )
+                }
             }
 
             if (!isJoinedAsGuest) {
-                HostSectionCard(
-                    hostModeOnline = hostModeOnline,
-                    onHostModeChange = { hostModeOnline = it },
-                    displayName = displayName,
-                    port = port,
-                    allowAddTracks = allowAddTracks,
-                    allowControlPlayback = allowControlPlayback,
-                    requireApproval = requireApproval,
-                    onShowNameDialog = { showNameDialog = true },
-                    onShowPortDialog = { showPortDialog = true },
-                    onAllowAddTracksChange = setAllowAddTracks,
-                    onAllowControlPlaybackChange = setAllowControlPlayback,
-                    onRequireApprovalChange = setRequireApproval,
-                    isStartEnabled = !isCreatingSessionLoading && !isJoining && !isHosting && sessionState !is TogetherSessionState.Joined,
-                    isLoading = isCreatingSessionLoading,
-                    onStartSession = {
-                        val settings =
-                            TogetherRoomSettings(
-                                allowGuestsToAddTracks = allowAddTracks,
-                                allowGuestsToControlPlayback = allowControlPlayback,
-                                requireHostApprovalToJoin = requireApproval,
-                            )
-                        if (hostModeOnline) {
-                            playerConnection?.service?.startTogetherOnlineHost(
-                                displayName = displayName,
-                                settings = settings,
-                            )
-                        } else {
-                            playerConnection?.service?.startTogetherHost(
-                                port = port,
-                                displayName = displayName,
-                                settings = settings,
-                            )
+                item {
+                    val isStartEnabled = !isCreatingSessionLoading && !isJoining && !isHosting && sessionState !is TogetherSessionState.Joined
+                    
+                    Material3SettingsGroup(
+                        title = "Host a Session",
+                        items = buildList {
+                            add(Material3SettingsItem(
+                                icon = painterResource(R.drawable.wifi_proxy),
+                                title = { Text(stringResource(R.string.network_mode)) },
+                                description = { Text(if (hostModeOnline) "Online" else "LAN") },
+                                onClick = { showHostModeDialog = true }
+                            ))
+                            add(Material3SettingsItem(
+                                icon = painterResource(R.drawable.person),
+                                title = { Text(stringResource(R.string.display_name)) },
+                                description = { Text(displayName) },
+                                onClick = { showNameDialog = true }
+                            ))
+                            if (!hostModeOnline) {
+                                add(Material3SettingsItem(
+                                    icon = painterResource(R.drawable.link),
+                                    title = { Text(stringResource(R.string.port_number)) },
+                                    description = { Text(port.toString()) },
+                                    onClick = { showPortDialog = true }
+                                ))
+                            }
+                            add(Material3SettingsItem(
+                                icon = painterResource(R.drawable.playlist_add),
+                                title = { Text(stringResource(R.string.allow_guests_add_tracks)) },
+                                trailingContent = { Switch(checked = allowAddTracks, onCheckedChange = { v -> setAllowAddTracksRaw(v); pushSettingsToActiveSession(addTracks = v) }, thumbContent = { Icon(painterResource(if (allowAddTracks) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                                onClick = { val v = !allowAddTracks; setAllowAddTracksRaw(v); pushSettingsToActiveSession(addTracks = v) }
+                            ))
+                            add(Material3SettingsItem(
+                                icon = painterResource(R.drawable.play),
+                                title = { Text(stringResource(R.string.allow_guests_control_playback)) },
+                                trailingContent = { Switch(checked = allowControlPlayback, onCheckedChange = { v -> setAllowControlPlaybackRaw(v); pushSettingsToActiveSession(controlPlayback = v) }, thumbContent = { Icon(painterResource(if (allowControlPlayback) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                                onClick = { val v = !allowControlPlayback; setAllowControlPlaybackRaw(v); pushSettingsToActiveSession(controlPlayback = v) }
+                            ))
+                            add(Material3SettingsItem(
+                                icon = painterResource(R.drawable.lock),
+                                title = { Text(stringResource(R.string.require_approval_to_join)) },
+                                trailingContent = { Switch(checked = requireApproval, onCheckedChange = { v -> setRequireApprovalRaw(v); pushSettingsToActiveSession(approval = v) }, thumbContent = { Icon(painterResource(if (requireApproval) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                                onClick = { val v = !requireApproval; setRequireApprovalRaw(v); pushSettingsToActiveSession(approval = v) }
+                            ))
                         }
-                    },
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 12.dp),
-                )
+                    )
+
+                    Button(
+                        enabled = isStartEnabled,
+                        onClick = {
+                            val settings = TogetherRoomSettings(allowAddTracks, allowControlPlayback, requireApproval)
+                            if (hostModeOnline) playerConnection?.service?.startTogetherOnlineHost(displayName, settings)
+                            else withLocalNetworkAccess { playerConnection?.service?.startTogetherHost(port, displayName, settings) }
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp).height(56.dp),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        if (isCreatingSessionLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.loading_ellipsis), fontWeight = FontWeight.Bold)
+                        } else {
+                            Icon(painterResource(R.drawable.fire), null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.start_session), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
 
-            JoinSectionCard(
-                joinModeOnline = joinModeOnline,
-                onJoinModeChange = { joinModeOnline = it },
-                joinInput = joinInput,
-                canJoin = canJoin,
-                disableJoinUi = disableJoinUi,
-                isJoined = isJoinedAsAcceptedGuest,
-                isWaitingApproval = isWaitingApproval,
-                isJoining = isJoining,
-                onShowJoinDialog = { showJoinDialog = true },
-                onJoin = {
-                    val trimmed = joinInput.trim()
-                    setLastJoinLink(trimmed)
-                    if (joinModeOnline) {
-                        playerConnection?.service?.joinTogetherOnline(trimmed, displayName)
-                    } else {
-                        playerConnection?.service?.joinTogether(trimmed, displayName)
+            item {
+                Material3SettingsGroup(
+                    title = "Join a Session",
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.wifi_proxy),
+                            title = { Text(stringResource(R.string.connection_mode)) },
+                            description = { Text(if (joinModeOnline) "Join Code" else "LAN Link") },
+                            enabled = !disableJoinUi,
+                            onClick = { showJoinModeDialog = true }
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.input),
+                            title = { Text(stringResource(R.string.join_session)) },
+                            description = { Text(joinInput.trim().ifBlank { if (joinModeOnline) "Enter Join Code" else "Enter Join Link" }) },
+                            enabled = !disableJoinUi && !isJoining && !isJoinedAsAcceptedGuest && !isWaitingApproval,
+                            onClick = { showJoinDialog = true }
+                        )
+                    )
+                )
+
+                FilledTonalButton(
+                    enabled = canJoin && !disableJoinUi && !isJoining && !isJoinedAsAcceptedGuest && !isWaitingApproval,
+                    onClick = {
+                        val trimmed = joinInput.trim()
+                        setLastJoinLink(trimmed)
+                        if (joinModeOnline) playerConnection?.service?.joinTogetherOnline(trimmed, displayName)
+                        else withLocalNetworkAccess { playerConnection?.service?.joinTogether(trimmed, displayName) }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp).height(56.dp),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    when {
+                        isJoining -> {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.connecting_ellipsis), fontWeight = FontWeight.Bold)
+                        }
+                        isWaitingApproval -> {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.waiting_for_approval), fontWeight = FontWeight.Bold)
+                        }
+                        isJoinedAsAcceptedGuest -> {
+                            Icon(painterResource(R.drawable.check), null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.joined), fontWeight = FontWeight.Bold)
+                        }
+                        else -> {
+                            Icon(painterResource(R.drawable.join), null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.join), fontWeight = FontWeight.Bold)
+                        }
                     }
-                },
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 40.dp), // Extra padding bottom for easy scroll
-            )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun OnlineParticipantsCard(
+fun WelcomeDialog(onGotIt: (Boolean) -> Unit, onDismiss: () -> Unit) {
+    var dontShowAgain by remember { mutableStateOf(false) }
+    ExpressiveBottomSheet(onDismiss = onDismiss) {
+        Text(text = stringResource(R.string.music_together), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(stringResource(R.string.music_together_intro))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { dontShowAgain = !dontShowAgain }) {
+                    Checkbox(checked = dontShowAgain, onCheckedChange = { dontShowAgain = it })
+                    Text(stringResource(R.string.together_dont_show_again))
+                }
+            }
+        
+        Spacer(Modifier.height(20.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Button(onClick = { onGotIt(dontShowAgain) }) { Text(stringResource(R.string.got_it)) }
+        }
+    }
+}
+
+@Composable
+fun StatusCard(state: TogetherSessionState, onCopyText: (Int, String) -> Unit, onShareLink: (String) -> Unit, onLeave: () -> Unit, modifier: Modifier = Modifier) {
+    if (state is TogetherSessionState.Idle) return
+
+    val titleText = when (state) {
+        is TogetherSessionState.Hosting -> "Hosting on LAN"
+        is TogetherSessionState.HostingOnline -> "Hosting Online"
+        is TogetherSessionState.Joining -> "Joining on LAN"
+        is TogetherSessionState.JoiningOnline -> "Joining Online"
+        is TogetherSessionState.Joined -> if (state.role is TogetherRole.Host) "Active Hosting" else "Joined Session"
+        else -> "Unknown Status"
+    }
+
+    val color = when (state) {
+        is TogetherSessionState.Joined -> Color(0xFF43B581)
+        is TogetherSessionState.HostingOnline -> Color(0xFF43B581)
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        elevation = CardDefaults.cardElevation(0.dp)
+    ) {
+        Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Text(text = titleText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
+                if (state is TogetherSessionState.Joined || state is TogetherSessionState.HostingOnline) {
+                    Box(modifier = Modifier.size(12.dp).background(color, CircleShape))
+                }
+            }
+
+            if (state is TogetherSessionState.Hosting) {
+                Text(stringResource(R.string.session_started_wait), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (state is TogetherSessionState.HostingOnline) {
+                val code = (try {
+                    state.roomState?.javaClass?.getMethod("getJoinCode")?.invoke(state.roomState) as? String
+                } catch (e: Exception) { null }) ?: ""
+
+                if (code.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.room_code_label), style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.width(8.dp))
+                        Text(code, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold)
+                        IconButton(onClick = { onCopyText(0, code) }) { Icon(painterResource(R.drawable.copy), null) }
+                        IconButton(onClick = { onShareLink(code) }) { Icon(painterResource(R.drawable.share), null) }
+                    }
+                }
+            }
+            Button(onClick = onLeave, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.leave_session))
+            }
+        }
+    }
+}
+
+@Composable
+fun OnlineParticipantsCard(
     participants: List<com.j.m3play.together.TogetherParticipant>,
     hostApprovalEnabled: Boolean,
-    onApprove: (participantId: String, approved: Boolean) -> Unit,
-    onKick: (participantId: String) -> Unit,
-    onBan: (participantId: String) -> Unit,
-    modifier: Modifier = Modifier,
+    onApprove: (String, Boolean) -> Unit,
+    onKick: (String) -> Unit,
+    onBan: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
     ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f),
-                                ),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.list),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.together_participants),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.together_connected_count, participants.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            participants.forEachIndexed { index, participant ->
-                key(participant.id) {
-                    if (index != 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 76.dp, end = 18.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        val accent =
-                            if (participant.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(accent.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(if (participant.isHost) R.drawable.fire else R.drawable.person),
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(22.dp),
-                            )
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Participants (${participants.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            participants.forEach { p ->
+                val pRoleName = try { p.javaClass.getMethod("getRole").invoke(p)?.toString() } catch (e: Exception) { null }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                    if (p.isPending) {
+                        Row {
+                            IconButton(onClick = { onApprove(p.id, true) }) { Icon(painterResource(R.drawable.check), null, tint = Color(0xFF43B581)) }
+                            IconButton(onClick = { onApprove(p.id, false) }) { Icon(painterResource(R.drawable.close), null, tint = MaterialTheme.colorScheme.error) }
                         }
-
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = participant.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val subtitle =
-                                when {
-                                    participant.isHost -> stringResource(R.string.together_role_host)
-                                    participant.isPending && hostApprovalEnabled -> stringResource(R.string.together_pending_approval)
-                                    else -> stringResource(R.string.together_role_guest)
-                                }
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        if (!participant.isHost) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (participant.isPending && hostApprovalEnabled) {
-                                    AtIconButton(
-                                        onClick = { onApprove(participant.id, true) },
-                                        onLongClick = {},
-                                    ) {
-                                        Icon(painterResource(R.drawable.check), null)
-                                    }
-                                    AtIconButton(
-                                        onClick = { onApprove(participant.id, false) },
-                                        onLongClick = {},
-                                    ) {
-                                        Icon(painterResource(R.drawable.close), null)
-                                    }
-                                }
-
-                                AtIconButton(
-                                    onClick = { onKick(participant.id) },
-                                    onLongClick = {},
-                                ) {
-                                    Icon(painterResource(R.drawable.kick), null)
-                                }
-                                AtIconButton(
-                                    onClick = { onBan(participant.id) },
-                                    onLongClick = {},
-                                ) {
-                                    Icon(painterResource(R.drawable.block), null)
-                                }
+                    } else if (pRoleName != "Host") {
+                        var expanded by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.more_vert), null) }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.together_kick)) }, onClick = { expanded = false; onKick(p.id) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.together_ban)) }, onClick = { expanded = false; onBan(p.id) })
                             }
                         }
+                    } else {
+                        Text(stringResource(R.string.together_role_host), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun WelcomeDialog(
-    onGotIt: (dontShowAgain: Boolean) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var dontShowAgain by rememberSaveable { mutableStateOf(true) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(32.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.2f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                ),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.fire),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.together_welcome_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = stringResource(R.string.together_welcome_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        InstructionRow(
-                            icon = R.drawable.fire,
-                            accentColor = MaterialTheme.colorScheme.primary,
-                            title = stringResource(R.string.together_welcome_host_title),
-                            body = stringResource(R.string.together_welcome_host_body),
-                        )
-                        InstructionRow(
-                            icon = R.drawable.link,
-                            accentColor = MaterialTheme.colorScheme.tertiary,
-                            title = stringResource(R.string.together_welcome_join_title),
-                            body = stringResource(R.string.together_welcome_join_body),
-                        )
-                        InstructionRow(
-                            icon = R.drawable.lock,
-                            accentColor = MaterialTheme.colorScheme.secondary,
-                            title = stringResource(R.string.together_welcome_permissions_title),
-                            body = stringResource(R.string.together_welcome_permissions_body),
-                        )
-                    }
-                }
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .toggleable(
-                                value = dontShowAgain,
-                                role = Role.Checkbox,
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onValueChange = { dontShowAgain = it },
-                            )
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Checkbox(
-                        checked = dontShowAgain,
-                        onCheckedChange = null,
-                    )
-                    Text(
-                        text = stringResource(R.string.together_dont_show_again),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onGotIt(dontShowAgain) },
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                ),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.check),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.got_it),
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        },
-    )
-}
-
-@Composable
-private fun InstructionRow(
-    icon: Int,
-    accentColor: androidx.compose.ui.graphics.Color,
-    title: String,
-    body: String,
-) {
-    Row(
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(accentColor.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun HostSectionCard(
-    hostModeOnline: Boolean,
-    onHostModeChange: (Boolean) -> Unit,
-    displayName: String,
-    port: Int,
-    allowAddTracks: Boolean,
-    allowControlPlayback: Boolean,
-    requireApproval: Boolean,
-    onShowNameDialog: () -> Unit,
-    onShowPortDialog: () -> Unit,
-    onAllowAddTracksChange: (Boolean) -> Unit,
-    onAllowControlPlaybackChange: (Boolean) -> Unit,
-    onRequireApprovalChange: (Boolean) -> Unit,
-    isStartEnabled: Boolean,
-    isLoading: Boolean,
-    onStartSession: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                                ),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.fire),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.together_host_section),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.together_display_name),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 4.dp),
-            ) {
-                SegmentedButton(
-                    selected = !hostModeOnline,
-                    onClick = { onHostModeChange(false) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = {},
-                ) {
-                    Text(text = stringResource(R.string.together_lan))
-                }
-                SegmentedButton(
-                    selected = hostModeOnline,
-                    onClick = { onHostModeChange(true) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = {},
-                ) {
-                    Text(text = stringResource(R.string.together_online))
-                }
-            }
-
-            SettingsItemRow(
-                icon = R.drawable.person,
-                title = stringResource(R.string.together_display_name),
-                subtitle = displayName,
-                onClick = onShowNameDialog,
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 76.dp, end = 18.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-            )
-
-            AnimatedVisibility(
-                visible = !hostModeOnline,
-                enter = fadeIn(tween(200)) + expandVertically(tween(250)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
-            ) {
-                Column {
-                    SettingsItemRow(
-                        icon = R.drawable.link,
-                        title = stringResource(R.string.together_port),
-                        subtitle = port.toString(),
-                        onClick = onShowPortDialog,
-                    )
-
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 76.dp, end = 18.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                    )
-                }
-            }
-
-            ToggleRow(
-                icon = R.drawable.playlist_add,
-                title = stringResource(R.string.together_allow_guests_add),
-                checked = allowAddTracks,
-                onCheckedChange = onAllowAddTracksChange,
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 76.dp, end = 18.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-            )
-
-            ToggleRow(
-                icon = R.drawable.play,
-                title = stringResource(R.string.together_allow_guests_control),
-                checked = allowControlPlayback,
-                onCheckedChange = onAllowControlPlaybackChange,
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 76.dp, end = 18.dp),
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-            )
-
-            ToggleRow(
-                icon = R.drawable.lock,
-                title = stringResource(R.string.together_require_approval),
-                checked = requireApproval,
-                onCheckedChange = onRequireApprovalChange,
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed) 0.97f else 1f,
-                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                label = "host_btn_scale",
-            )
-
-            Button(
-                enabled = isStartEnabled,
-                onClick = onStartSession,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 10.dp)
-                    .scale(scale),
-                shape = RoundedCornerShape(18.dp),
-                interactionSource = interactionSource,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                ),
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.loading),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.fire),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.start_session),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun JoinSectionCard(
-    joinModeOnline: Boolean,
-    onJoinModeChange: (Boolean) -> Unit,
-    joinInput: String,
-    canJoin: Boolean,
-    disableJoinUi: Boolean,
-    isJoined: Boolean,
-    isWaitingApproval: Boolean,
-    isJoining: Boolean,
-    onShowJoinDialog: () -> Unit,
-    onJoin: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
-                                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.08f),
-                                ),
-                            ),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.multi_user),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.together_join_section),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.join_session),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            SingleChoiceSegmentedButtonRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 4.dp),
-            ) {
-                SegmentedButton(
-                    selected = !joinModeOnline,
-                    enabled = !disableJoinUi,
-                    onClick = { onJoinModeChange(false) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    icon = {},
-                ) {
-                    Text(text = stringResource(R.string.together_join_link))
-                }
-                SegmentedButton(
-                    selected = joinModeOnline,
-                    enabled = !disableJoinUi,
-                    onClick = { onJoinModeChange(true) },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    icon = {},
-                ) {
-                    Text(text = stringResource(R.string.together_join_code))
-                }
-            }
-
-            val hint =
-                if (joinModeOnline) stringResource(R.string.together_join_code_hint)
-                else stringResource(R.string.together_join_link_hint)
-
-            SettingsItemRow(
-                icon = R.drawable.input,
-                title = stringResource(R.string.join_session),
-                subtitle = joinInput.trim().ifBlank { hint },
-                subtitleMaxLines = 2,
-                onClick = if (!disableJoinUi && !isJoining && !isJoined && !isWaitingApproval) onShowJoinDialog else null,
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            val scale by animateFloatAsState(
-                targetValue = if (isPressed) 0.97f else 1f,
-                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                label = "join_btn_scale",
-            )
-
-            FilledTonalButton(
-                enabled = canJoin && !disableJoinUi && !isJoining && !isJoined && !isWaitingApproval,
-                onClick = onJoin,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 10.dp)
-                    .scale(scale),
-                shape = RoundedCornerShape(18.dp),
-                interactionSource = interactionSource,
-            ) {
-                if (isJoining) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.connecting),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else if (isWaitingApproval) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.together_waiting_approval),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else if (isJoined) {
-                    Icon(
-                        painter = painterResource(R.drawable.check),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.joined),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.join),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.join),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsItemRow(
-    icon: Int,
-    title: String,
-    subtitle: String,
-    subtitleMaxLines: Int = 1,
-    onClick: (() -> Unit)? = null,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val alpha by animateFloatAsState(
-        targetValue = if (isPressed) 0.7f else 1f,
-        animationSpec = tween(100),
-        label = "item_alpha",
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = onClick,
-                    )
-                } else {
-                    Modifier
-                },
-            )
-            .graphicsLayer { this.alpha = alpha }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                modifier = Modifier.size(22.dp),
-            )
-        }
-
-        Spacer(Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = subtitleMaxLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        if (onClick != null) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                painter = painterResource(R.drawable.navigate_next),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    icon: Int,
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                modifier = Modifier.size(22.dp),
-            )
-        }
-
-        Spacer(Modifier.width(16.dp))
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            thumbContent = {
-                Icon(
-                    painter = painterResource(
-                        id = if (checked) R.drawable.check else R.drawable.close,
-                    ),
-                    contentDescription = null,
-                    modifier = Modifier.size(SwitchDefaults.IconSize),
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun StatusCard(
-    state: TogetherSessionState,
-    onCopyText: (Int, String) -> Unit,
-    onShareLink: (String) -> Unit,
-    onLeave: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val isActive = state !is TogetherSessionState.Idle
-    val isError = state is TogetherSessionState.Error
-    val isWaitingApproval =
-        when (state) {
-            is TogetherSessionState.Joined -> {
-                state.role is TogetherRole.Guest &&
-                    state.roomState.participants
-                        .firstOrNull { it.id == state.selfParticipantId }
-                        ?.isPending == true
-            }
-            else -> false
-        }
-    val statusColor = when {
-        isError -> MaterialTheme.colorScheme.error
-        isActive -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = if (isActive && !isError) {
-                            listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                            )
-                        } else if (isError) {
-                            listOf(
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                            )
-                        } else {
-                            listOf(
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                                MaterialTheme.colorScheme.surfaceContainerHigh,
-                            )
-                        },
-                    ),
-                )
-                .padding(18.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(
-                                        statusColor.copy(alpha = 0.18f),
-                                        statusColor.copy(alpha = 0.08f),
-                                    ),
-                                ),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(
-                                if (isError) R.drawable.error else R.drawable.fire,
-                            ),
-                            contentDescription = null,
-                            tint = statusColor,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.together_status),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = statusColor,
-                            )
-                            if (isActive && !isError) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
-                                )
-                            }
-                        }
-                        Text(
-                            text = when (state) {
-                                TogetherSessionState.Idle -> stringResource(R.string.together_idle)
-                                is TogetherSessionState.Hosting -> stringResource(R.string.together_hosting)
-                                is TogetherSessionState.HostingOnline -> stringResource(R.string.together_hosting)
-                                is TogetherSessionState.Joining -> stringResource(R.string.together_joining)
-                                is TogetherSessionState.JoiningOnline -> stringResource(R.string.together_joining)
-                                is TogetherSessionState.Joined ->
-                                    if (isWaitingApproval) {
-                                        stringResource(R.string.together_waiting_approval)
-                                    } else {
-                                        stringResource(R.string.together_connected)
-                                    }
-                                is TogetherSessionState.Error ->
-                                    if (state.message == stringResource(R.string.together_host_left_session)) {
-                                        state.message
-                                    } else {
-                                        stringResource(R.string.together_error_state)
-                                    }
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    if (isActive) {
-                        FilledTonalButton(
-                            onClick = onLeave,
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.leave),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.leave),
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-
-                when (state) {
-                    is TogetherSessionState.Hosting -> {
-                        SessionInfoCard(
-                            label = stringResource(R.string.session_link),
-                            value = state.joinLink,
-                            maxLines = 3,
-                            onCopy = { onCopyText(R.string.session_link, state.joinLink) },
-                            onShare = { onShareLink(state.joinLink) },
-                        )
-                    }
-
-                    is TogetherSessionState.HostingOnline -> {
-                        SessionInfoCard(
-                            label = stringResource(R.string.session_code),
-                            value = state.code,
-                            maxLines = 2,
-                            onCopy = { onCopyText(R.string.session_code, state.code) },
-                            onShare = { onShareLink(state.code) },
-                        )
-                    }
-
-                    is TogetherSessionState.Joined -> {
-                        if (!isWaitingApproval) {
-                            ParticipantsCard(participants = state.roomState.participants.map { it.name })
-                        }
-                    }
-
-                    is TogetherSessionState.Error -> {
-                        Card(
-                            shape = RoundedCornerShape(24.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                        ) {
-                            Text(
-                                text = state.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(14.dp),
-                            )
-                        }
-                    }
-
-                    else -> Unit
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SessionInfoCard(
-    label: String,
-    value: String,
-    maxLines: Int,
-    onCopy: () -> Unit,
-    onShare: () -> Unit,
-) {
-    Card(
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = maxLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton(
-                    onClick = onCopy,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.copy),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.copy_link))
-                }
-                TextButton(
-                    onClick = onShare,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.share),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.share))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ParticipantsCard(
-    participants: List<String>,
-) {
-    Card(
-        shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.person),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    text = stringResource(R.string.participants),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Text(
-                text = participants.joinToString(separator = " · "),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

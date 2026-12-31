@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,12 @@
  */
 
 package com.j.m3play.ui.screens.artist
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -117,8 +131,11 @@ fun ArtistItemsScreen(
         }
     }
 
+    val topBarHazeState = rememberHazeState()
+
     if (itemsPage?.items?.firstOrNull() is SongItem) {
         LazyColumn(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState),
             state = lazyListState,
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
@@ -217,6 +234,7 @@ fun ArtistItemsScreen(
         }
     } else {
         LazyVerticalGrid(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState),
             state = lazyGridState,
             columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -296,6 +314,7 @@ fun ArtistItemsScreen(
     }
 
     TopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = { Text(title) },
         navigationIcon = {
             IconButton(
@@ -343,5 +362,6 @@ fun ArtistItemsScreen(
                 }
             }
         },
+        colors = hazeGlassTopBarColors()
     )
 }

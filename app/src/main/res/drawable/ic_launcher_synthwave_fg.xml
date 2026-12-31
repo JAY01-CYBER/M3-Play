@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Neon Magenta outer bloom -->
+    <path
+        android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z"
+        android:strokeColor="#66FF2E93"
+        android:strokeWidth="7.5"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Neon Cyan-to-Hot-Pink Music Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#00F5FF" />
+                <item android:offset="0.52" android:color="#A855F7" />
+                <item android:offset="1.0" android:color="#FF2E93" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Inner electric rim highlight -->
+    <path
+        android:pathData="M57,30.5 L71,30.5 M57,30.5 L57,68"
+        android:strokeColor="#AAFFFFFF"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round" />
+
+    <!-- Retro stars -->
+    <path android:pathData="M33,36 a1.3,1.3 0 1,0 2.6,0 a1.3,1.3 0 1,0 -2.6,0" android:fillColor="#00F5FF" />
+    <path android:pathData="M74,56 a1.4,1.4 0 1,0 2.8,0 a1.4,1.4 0 1,0 -2.8,0" android:fillColor="#FF5CAD" />
+    <path android:pathData="M38,48 a1.0,1.0 0 1,0 2.0,0 a1.0,1.0 0 1,0 -2.0,0" android:fillColor="#FFFFFF" />
+</vector>

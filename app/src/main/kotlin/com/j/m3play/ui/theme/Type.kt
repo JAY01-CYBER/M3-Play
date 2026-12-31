@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Theme Engine
  *
  * Dynamic color & visual system
@@ -22,7 +30,7 @@ import com.j.m3play.R
 // https://m3.material.io/styles/typography/type-scale-tokens
 // Note: M3 Expressive might introduce subtle changes or new roles.
 // Referencing standard M3 roles for now, adjust if Expressive spec differs significantly.
-private fun buildTypography(fontFamily: FontFamily) =
+internal fun buildTypography(fontFamily: FontFamily) =
     Typography(
         displayLarge = TextStyle(
             fontFamily = fontFamily,
@@ -47,14 +55,14 @@ private fun buildTypography(fontFamily: FontFamily) =
         ),
         headlineLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 32.sp,
+            fontWeight = FontWeight.Bold,
+            fontSize = 34.sp,
             lineHeight = 40.sp,
             letterSpacing = 0.sp
         ),
         headlineMedium = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
             lineHeight = 36.sp,
             letterSpacing = 0.sp
@@ -68,7 +76,7 @@ private fun buildTypography(fontFamily: FontFamily) =
         ),
         titleLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Normal, // M3 uses Normal, M2 used Medium
+            fontWeight = FontWeight.SemiBold,
             fontSize = 22.sp,
             lineHeight = 28.sp,
             letterSpacing = 0.sp
@@ -92,7 +100,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             fontWeight = FontWeight.Normal,
             fontSize = 16.sp,
             lineHeight = 24.sp,
-            letterSpacing = 0.5.sp // M3 uses 0.5, M2 used 0.15
+            letterSpacing = 0.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = fontFamily,

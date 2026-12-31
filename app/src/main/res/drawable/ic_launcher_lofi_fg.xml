@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Warm Lo-Fi Retro Sun Circle -->
+    <path android:pathData="M54,53 m-24,0 a24,24 0 1,0 48,0 a24,24 0 1,0 -48,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="29"
+                android:endX="54"
+                android:endY="77">
+                <item android:offset="0.0" android:color="#CCFFE09E" />
+                <item android:offset="0.6" android:color="#BBFF8B7B" />
+                <item android:offset="1.0" android:color="#99C84B7A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Retro horizontal sunset stripes across lower sun -->
+    <path
+        android:pathData="M31,61 L77,61 M34,66.5 L74,66.5 M39,71.5 L69,71.5"
+        android:strokeColor="#553C1E4D"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round" />
+
+    <!-- Soft warm shadow behind note -->
+    <path
+        android:pathData="M56.5,29.5 L56.5,63 C54.3,61.5 51.5,60.7 48.5,60.7 C41.7,60.7 36.3,65.9 36.3,72.3 C36.3,78.7 41.7,83.9 48.5,83.9 C55.3,83.9 60.9,78.7 60.9,72.3 L60.9,41.5 L74.5,41.5 L74.5,29.5 Z"
+        android:fillColor="#442E1C4A" />
+
+    <!-- Crisp Cozy Cream-to-Peach Music Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FFFDF5" />
+                <item android:offset="0.65" android:color="#FFE8D6" />
+                <item android:offset="1.0" android:color="#FFC3A0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Twilight crescent moon accent -->
+    <path
+        android:pathData="M34,34 C31.8,35.2 31.2,38 32.8,39.8 C34.2,41.4 36.8,41.2 38,39.6 C36.2,40 34.4,38.8 34,37 C33.8,35.8 33.8,34.8 34,34 Z"
+        android:fillColor="#FFF3D6" />
+</vector>

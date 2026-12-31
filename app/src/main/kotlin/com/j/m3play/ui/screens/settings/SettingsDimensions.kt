@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -15,18 +23,18 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.dp
 
 object SettingsDimensions {
-    val GroupCardCornerRadius = 28.dp 
+    val GroupCardCornerRadius = 26.dp 
     val QuickActionCardCornerRadius = 24.dp
     val IntegrationPillCornerRadius = 100.dp 
     val BannerCardCornerRadius = 28.dp
     val HeroCardCornerRadius = 32.dp
-    val RowIconCornerRadius = 16.dp 
+    val RowIconCornerRadius = 14.dp 
 
     val ScreenHorizontalPadding = 16.dp
     val CardInternalPadding = 16.dp
-    val SectionSpacing = 16.dp 
-    val RowVerticalPadding = 16.dp
-    val RowHorizontalPadding = 20.dp 
+    val SectionSpacing = 18.dp 
+    val RowVerticalPadding = 15.dp
+    val RowHorizontalPadding = 18.dp 
 
     val RowIconSize = 42.dp
     val RowIconInnerSize = 22.dp
@@ -40,7 +48,7 @@ object SettingsDimensions {
     val BannerIconInnerSize = 24.dp
     val ChevronSize = 20.dp
 
-    val DividerThickness = 1.dp
+    val DividerThickness = 0.7.dp
     val DividerStartIndent = 72.dp 
 
     val SectionHeaderBottomPadding = 8.dp

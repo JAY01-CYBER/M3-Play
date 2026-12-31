@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,54 @@
  */
 
 package com.j.m3play.ui.player
+
+import androidx.compose.ui.draw.clipToBounds
+
+import com.j.m3play.constants.ArtworkSource
+
+import kotlin.math.max
+
+import android.graphics.Bitmap
+
+import java.util.concurrent.TimeUnit
+
+import com.j.m3play.utils.YouTubeCanvasClipMuxer
+
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+
+import androidx.media3.exoplayer.DefaultLoadControl
+
+import androidx.compose.runtime.rememberUpdatedState
+
+import android.net.Uri
+
+import com.j.m3play.utils.StreamClientUtils
+
+import kotlin.random.Random
+
+import android.util.Log
+
+import com.j.m3play.utils.MetrolistArtworkService
+
+import com.j.m3play.utils.ArtworkFetchConfig
+
+import com.j.m3play.constants.YouTubeCanvasQualityKey
+
+import com.j.m3play.constants.YouTubeCanvasQuality
+
+import com.j.m3play.constants.EnableAnimatedCoversKey
+
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+
+import com.j.m3play.constants.ArtworkSourcesOrderKey
+
+import com.j.m3play.constants.ArtworkSourcesEnabledKey
+
+import com.j.m3play.constants.AnimatedCoverResolutionKey
+
+import com.j.m3play.constants.AnimatedCoverResolution
+
+import androidx.compose.runtime.key
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -235,7 +291,7 @@ private fun getMediaItems(
 private fun getTextColor(playerBackground: PlayerBackgroundStyle): Color {
     return when (playerBackground) {
         PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.onBackground
-        PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.COLORING, PlayerBackgroundStyle.GLOW, PlayerBackgroundStyle.GLOW_ANIMATED, PlayerBackgroundStyle.CUSTOM -> Color.White
+        PlayerBackgroundStyle.GRADIENT, PlayerBackgroundStyle.COLORING, PlayerBackgroundStyle.GLOW, PlayerBackgroundStyle.GLOW_ANIMATED -> Color.White
         else -> Color.White
     }
 }
@@ -285,6 +341,13 @@ object CanvasArtworkPlaybackCache {
             }
         }
         schedulePersist()
+    }
+
+    @Synchronized
+    fun remove(mediaId: String) {
+        if (map.remove(mediaId) != null) {
+            schedulePersist()
+        }
     }
 
     @Synchronized
@@ -386,11 +449,37 @@ fun Thumbnail(
     val hidePlayerThumbnail by rememberPreference(HidePlayerThumbnailKey, false)
     val cropThumbnailToSquare by rememberPreference(CropThumbnailToSquareKey, false)
     val archiveTuneCanvasEnabled by rememberPreference(M3PlayCanvasKey, false)
+    val animatedCoversEnabled by rememberPreference(EnableAnimatedCoversKey, false)
+    val disableAnimatedOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+    val animatedCoverResolution by rememberEnumPreference(AnimatedCoverResolutionKey, AnimatedCoverResolution.HIGH_1080)
+    val artworkSourcesOrderCsv by rememberPreference(ArtworkSourcesOrderKey, MetrolistArtworkService.DEFAULT_SOURCE_ORDER)
+    val artworkSourcesEnabledCsv by rememberPreference(ArtworkSourcesEnabledKey, MetrolistArtworkService.DEFAULT_SOURCES_ENABLED)
+    val youtubeCanvasQuality by rememberEnumPreference(YouTubeCanvasQualityKey, YouTubeCanvasQuality.P1080)
+    val thumbnailArtworkConfig = remember(
+        animatedCoversEnabled,
+        disableAnimatedOnMobileData,
+        animatedCoverResolution,
+        artworkSourcesEnabledCsv,
+        youtubeCanvasQuality,
+    ) {
+        val enabled = MetrolistArtworkService.parseEnabledSources(artworkSourcesEnabledCsv)
+        val allowAppleCoverInCard = animatedCoversEnabled && ArtworkSource.APPLE_MUSIC in enabled
+        ArtworkFetchConfig(
+            canvasEnabled = false,
+            animatedCoversEnabled = allowAppleCoverInCard,
+            disableOnMobileData = disableAnimatedOnMobileData,
+            animatedCoverResolution = animatedCoverResolution,
+            sourceOrder = if (allowAppleCoverInCard) listOf(ArtworkSource.APPLE_MUSIC) else emptyList(),
+            enabledSources = if (allowAppleCoverInCard) setOf(ArtworkSource.APPLE_MUSIC) else emptySet(),
+            youtubeCanvasQuality = youtubeCanvasQuality,
+        )
+    }
     
-    val playerBackground by rememberEnumPreference(
+    val rawPlayerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
         defaultValue = PlayerBackgroundStyle.DEFAULT
     )
+    val playerBackground = if (rawPlayerBackground == PlayerBackgroundStyle.LIQUID_GLASS) PlayerBackgroundStyle.DEFAULT else rawPlayerBackground
     val (thumbnailCornerRadius, _) = rememberPreference(
         key = ThumbnailCornerRadiusKey,
         defaultValue = 16f
@@ -457,18 +546,25 @@ fun Thumbnail(
 
     Box(
         modifier = modifier
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     ) {
         AnimatedVisibility(
             visible = error != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .padding(32.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
                 .align(Alignment.Center),
         ) {
             error?.let { playbackError ->
-                Text("Error Loading Media", color = Color.Red)
+                PlaybackError(
+                    error = playbackError,
+                    retry = {
+                        playerConnection.player.prepare()
+                        playerConnection.player.play()
+                    },
+                    mediaTitle = mediaMetadata?.title,
+                    mediaId = mediaMetadata?.id,
+                )
             }
         }
 
@@ -483,15 +579,8 @@ fun Thumbnail(
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = if (isLandscape) Arrangement.Center else Arrangement.Top
+                verticalArrangement = Arrangement.Center
             ) {
-                if (!isLandscape) {
-                    ThumbnailHeader(
-                        queueTitle = queueTitle,
-                        albumTitle = mediaMetadata?.album?.title,
-                        textColor = textBackgroundColor
-                    )
-                }
                 
                 BoxWithConstraints(
                     contentAlignment = Alignment.Center,
@@ -551,7 +640,12 @@ fun Thumbnail(
                                 isLandscape = isLandscape,
                                 currentMediaId = mediaMetadata?.id,
                                 currentMediaThumbnail = mediaMetadata?.thumbnailUrl,
-                                archiveTuneCanvasEnabled = archiveTuneCanvasEnabled
+                                archiveTuneCanvasEnabled = archiveTuneCanvasEnabled,
+                                artworkConfig = thumbnailArtworkConfig,
+                                disableAnimatedOnMobileData = disableAnimatedOnMobileData,
+                                currentMediaTitle = mediaMetadata?.title,
+                                currentMediaArtist = mediaMetadata?.artists?.joinToString(", ") { it.name },
+                                currentMediaAlbum = mediaMetadata?.album?.title,
                             )
                         }
                     }
@@ -577,50 +671,6 @@ fun Thumbnail(
     }
 }
 
-@Composable
-private fun ThumbnailHeader(
-    queueTitle: String?,
-    albumTitle: String?,
-    textColor: Color,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(horizontal = 48.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.now_playing),
-                style = MaterialTheme.typography.titleMedium,
-                color = textColor
-            )
-            val playingFrom = albumTitle ?: queueTitle ?: ""
-            AnimatedVisibility(
-                visible = playingFrom.isNotBlank(),
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = playingFrom,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = textColor.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee()
-                    )
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ThumbnailItem(
@@ -636,7 +686,12 @@ private fun ThumbnailItem(
     isLandscape: Boolean = false,
     currentMediaId: String? = null,
     currentMediaThumbnail: String? = null,
-    archiveTuneCanvasEnabled: Boolean
+    archiveTuneCanvasEnabled: Boolean,
+    artworkConfig: ArtworkFetchConfig? = null,
+    disableAnimatedOnMobileData: Boolean = false,
+    currentMediaTitle: String? = null,
+    currentMediaArtist: String? = null,
+    currentMediaAlbum: String? = null,
 ) {
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val incrementalSeekSkipEnabled by rememberPreference(SeekExtraSeconds, defaultValue = false)
@@ -688,10 +743,32 @@ private fun ThumbnailItem(
             },
         contentAlignment = Alignment.Center
     ) {
+        val playerSharedScope = LocalPlayerArtworkSharedScope.current
+        val playerAnimScope = LocalPlayerArtworkAnimatedScope.current
+        val albumArtShape = RoundedCornerShape(dimensions.cornerRadius)
+        val usePlayerSharedArt =
+            item.mediaId == currentMediaId &&
+                playerSharedScope != null &&
+                playerAnimScope != null
+
         Box(
             modifier = Modifier
+                .then(
+                    if (usePlayerSharedArt) {
+                        with(playerSharedScope!!) {
+                            Modifier.sharedElement(
+                                sharedContentState = rememberSharedContentState(key = PLAYER_ALBUM_ART_SHARED_KEY),
+                                animatedVisibilityScope = playerAnimScope!!,
+                                boundsTransform = PlayerAlbumArtBoundsTransform,
+                                clipInOverlayDuringTransition = OverlayClip(albumArtShape),
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
                 .size(dimensions.thumbnailSize)
-                .clip(RoundedCornerShape(dimensions.cornerRadius))
+                .clip(albumArtShape)
         ) {
             if (hidePlayerThumbnail) {
                 HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
@@ -703,7 +780,7 @@ private fun ThumbnailItem(
                 }
 
                 var imageModifier: Modifier = Modifier
-                if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                if (!usePlayerSharedArt && sharedTransitionScope != null && animatedVisibilityScope != null) {
                     with(sharedTransitionScope) {
                         imageModifier = Modifier.sharedElement(
                             sharedContentState = rememberSharedContentState(key = "image_${item.mediaId}"),
@@ -720,54 +797,56 @@ private fun ThumbnailItem(
                 )
             }
             
-            val shouldAnimateCanvas = archiveTuneCanvasEnabled && item.mediaId.isNotBlank() && item.mediaId == currentMediaId
-            
-            if (shouldAnimateCanvas) {
-                var canvasArtwork by remember(item.mediaId) { mutableStateOf<CanvasArtwork?>(null) }
-                var canvasFetchInFlight by remember(item.mediaId) { mutableStateOf(false) }
+            val effectiveArtworkConfig = artworkConfig ?: remember(archiveTuneCanvasEnabled, disableAnimatedOnMobileData) {
+                ArtworkFetchConfig(
+                    canvasEnabled = archiveTuneCanvasEnabled,
+                    animatedCoversEnabled = false,
+                    disableOnMobileData = disableAnimatedOnMobileData,
+                    animatedCoverResolution = AnimatedCoverResolution.HIGH_1080,
+                    sourceOrder = MetrolistArtworkService.parseSourceOrder(MetrolistArtworkService.DEFAULT_SOURCE_ORDER),
+                    enabledSources = MetrolistArtworkService.parseEnabledSources(MetrolistArtworkService.DEFAULT_SOURCES_ENABLED),
+                    youtubeCanvasQuality = YouTubeCanvasQuality.P1080,
+                )
+            }
+            val shouldAnimateCanvas = effectiveArtworkConfig.isAnyEnabled && item.mediaId.isNotBlank() && item.mediaId == currentMediaId
 
-                LaunchedEffect(item.mediaId) {
-                    CanvasArtworkPlaybackCache.get(item.mediaId)?.let { cached ->
-                        canvasArtwork = cached
+            if (shouldAnimateCanvas) {
+                var canvasArtwork by remember(item.mediaId, effectiveArtworkConfig.cacheKey, disableAnimatedOnMobileData) {
+                    mutableStateOf<CanvasArtwork?>(null)
+                }
+
+                LaunchedEffect(
+                    item.mediaId,
+                    currentMediaTitle,
+                    currentMediaArtist,
+                    currentMediaAlbum,
+                    effectiveArtworkConfig.cacheKey,
+                    disableAnimatedOnMobileData,
+                ) {
+                    if (disableAnimatedOnMobileData && MetrolistArtworkService.isOnMobileData(context)) {
+                        canvasArtwork = null
                         return@LaunchedEffect
                     }
+                    val songTitleRaw = currentMediaTitle?.takeIf { it.isNotBlank() }
+                        ?: item.mediaMetadata.title?.toString().orEmpty()
+                    val artistNameRaw = currentMediaArtist?.takeIf { it.isNotBlank() }
+                        ?: item.mediaMetadata.artist?.toString().orEmpty()
+                    val albumNameRaw = currentMediaAlbum?.takeIf { it.isNotBlank() }
+                        ?: item.mediaMetadata.albumTitle?.toString()
 
-                    if (canvasFetchInFlight) return@LaunchedEffect
-                    canvasFetchInFlight = true
-
-                    val fetched = withContext(Dispatchers.IO) {
-                        val songTitleRaw = item.mediaMetadata.title?.toString() ?: ""
-                        val artistNameRaw = item.mediaMetadata.artist?.toString() ?: ""
-                        val albumNameRaw = item.mediaMetadata.albumTitle?.toString() ?: ""
-                        
-                        val songTitle = normalizeCanvasSongTitle(songTitleRaw)
-                        val artistName = normalizeCanvasArtistName(artistNameRaw)
-                        
-                        var result: CanvasArtwork? = null
-
-                        if (albumNameRaw.isNotBlank()) {
-                            result = MonochromeAlbumCanvas.getByAlbumArtist(
-                                album = albumNameRaw,
-                                artist = artistName
-                            )?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
-                        }
-                        
-                        if (result == null) {
-                            result = MonochromeApiCanvas.getBySongArtist(
-                                song = songTitle,
-                                artist = artistName,
-                                album = albumNameRaw.takeIf { it.isNotBlank() }
-                            )?.takeIf { !it.animated.isNullOrBlank() || !it.videoUrl.isNullOrBlank() }
-                        }
-
-                        result
-                    }
-                    
+                    val fetched = MetrolistArtworkService.resolveTrackArtwork(
+                        context = context,
+                        mediaId = item.mediaId,
+                        songTitle = songTitleRaw,
+                        artistName = artistNameRaw,
+                        albumName = albumNameRaw,
+                        preferTall = false,
+                        config = effectiveArtworkConfig,
+                    )
                     canvasArtwork = fetched
                     if (fetched != null) {
                         CanvasArtworkPlaybackCache.put(item.mediaId, fetched)
                     }
-                    canvasFetchInFlight = false
                 }
 
                 canvasArtwork?.let { artwork ->
@@ -809,11 +888,7 @@ private fun ThumbnailImage(
     cropArtwork: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val highResUri = remember(artworkUri) {
-        artworkUri?.replace(Regex("=[wh]\\d+-[wh]\\d+.*"), "=w1080-h1080-l90-rj")
-            ?.replace(Regex("-[wh]\\d+-[wh]\\d+.*"), "-w1080-h1080-l90-rj")
-            ?.replace(Regex("=s\\d+.*"), "=s1080-l90-rj")
-    }
+    val highResUri = remember(artworkUri) { highResArtworkUrl(artworkUri) }
 
     Box(
         modifier = modifier
@@ -853,44 +928,68 @@ private fun SeekEffectOverlay(
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-private fun CanvasArtworkPlayer(
+internal fun CanvasArtworkPlayer(
     primaryUrl: String?,
     fallbackUrl: String?,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    onVideoReadyChanged: (Boolean) -> Unit = {},
 ) {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
     val primary = primaryUrl?.takeIf { it.isNotBlank() }
     val fallback = fallbackUrl?.takeIf { it.isNotBlank() }
     val initial = primary ?: fallback ?: return
     var currentUrl by remember(initial) { mutableStateOf(initial) }
     var isVideoReady by remember(initial) { mutableStateOf(false) }
+    var textureViewRef by remember(initial) { mutableStateOf<android.view.TextureView?>(null) }
+    val currentIsPlaying by rememberUpdatedState(isPlaying)
+    LaunchedEffect(initial, isVideoReady) { onVideoReadyChanged(isVideoReady) }
 
-    val okHttpClient = remember {
-        OkHttpClient.Builder()
-            .proxy(YouTube.proxy)
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val host = request.url.host
-                val isYouTubeMediaHost = host.endsWith("googlevideo.com") || host.endsWith("googleusercontent.com") || host.endsWith("youtube.com") || host.endsWith("ytimg.com")
-                if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-                val userAgent = YouTubeClient.MOBILE.userAgent
-                chain.proceed(request.newBuilder().header("User-Agent", userAgent).build())
-            }
-            .build()
+    val okHttpClient = remember(YouTube.streamProxy, YouTube.proxy) {
+        getSharedCanvasOkHttpClient()
     }
-
-    val mediaSourceFactory = remember(okHttpClient) {
-        DefaultMediaSourceFactory(DefaultDataSource.Factory(context, OkHttpDataSource.Factory(okHttpClient)))
+    val okHttpDataSourceFactory = remember(okHttpClient) {
+        OkHttpDataSource.Factory(okHttpClient)
+    }
+    val isYouTubeInitial = initial.contains("googlevideo.com", ignoreCase = true)
+    val mediaSourceFactory = remember(context, okHttpClient, okHttpDataSourceFactory, isYouTubeInitial) {
+        if (isYouTubeInitial) {
+            DefaultMediaSourceFactory(DefaultDataSource.Factory(context, okHttpDataSourceFactory))
+        } else {
+            CanvasCacheManager.getMediaSourceFactory(context, okHttpClient)
+        }
     }
 
     val exoPlayer = remember(initial) {
-        ExoPlayer.Builder(context).setMediaSourceFactory(mediaSourceFactory).build().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), false)
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = isPlaying
+        val trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
         }
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(4_000, 15_000, 400, 900)
+            .setTargetBufferBytes(8 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
+            .build()
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .setLoadControl(loadControl)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build()
+            .apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(C.USAGE_MEDIA)
+                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                        .build(),
+                    false,
+                )
+                videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = isPlaying
+            }
     }
 
     LaunchedEffect(isPlaying) { exoPlayer.playWhenReady = isPlaying }
@@ -898,10 +997,19 @@ private fun CanvasArtworkPlayer(
     DisposableEffect(exoPlayer, primary, fallback) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                val next = if (currentUrl == primary) fallback else null
-                if (!next.isNullOrBlank()) { currentUrl = next; isVideoReady = false }
+                Log.w("SpotifyCanvas", "CanvasArtworkPlayer error (${error.errorCodeName}) for $currentUrl", error)
+                val next = if (currentUrl == primary && fallback != primary) fallback else null
+                if (!next.isNullOrBlank()) {
+                    currentUrl = next
+                    isVideoReady = false
+                }
             }
             override fun onRenderedFirstFrame() { isVideoReady = true }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && exoPlayer.videoSize.width > 0) {
+                    isVideoReady = true
+                }
+            }
         }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
@@ -909,43 +1017,227 @@ private fun CanvasArtworkPlayer(
 
     LaunchedEffect(currentUrl, exoPlayer) {
         val normalized = currentUrl.trim()
-        val mimeType = if (normalized.lowercase().contains("mp4")) MimeTypes.VIDEO_MP4 else MimeTypes.APPLICATION_M3U8
+        val lowerUrl = normalized.lowercase()
+        val isYouTubeVideo = lowerUrl.contains("googlevideo.com")
+
+        isVideoReady = false
         exoPlayer.stop()
-        exoPlayer.setMediaItem(MediaItem.Builder().setUri(normalized).setMimeType(mimeType).build())
-        exoPlayer.prepare()
-        exoPlayer.playWhenReady = isPlaying
+
+        if (isYouTubeVideo) {
+            val cachedFile = withContext(Dispatchers.IO) {
+                YouTubeCanvasClipMuxer.getCachedClipFile(context, normalized)
+            }
+            if (cachedFile != null && cachedFile.exists() && cachedFile.length() > 0L) {
+                exoPlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(cachedFile)))
+                exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = currentIsPlaying
+            } else {
+                // Start playback IMMEDIATELY on a smooth 12s highlight window (no waiting for mux),
+                // while muxing the 4x 3s highlight clips in the background and swapping seamlessly when ready.
+                val durMs = YouTubeCanvasClipMuxer.parseDurationMsFromUrl(normalized)
+                val immediateItem = MediaItem.Builder().setUri(normalized).apply {
+                    if (durMs != null && durMs > 28_000L) {
+                        val startMs = (durMs * 0.24).toLong()
+                        val endMs = (startMs + 12_000L).coerceAtMost(durMs - 2_000L)
+                        if (endMs > startMs + 3_000L) {
+                            setClippingConfiguration(
+                                MediaItem.ClippingConfiguration.Builder()
+                                    .setStartPositionMs(startMs)
+                                    .setEndPositionMs(endMs)
+                                    .build()
+                            )
+                        }
+                    }
+                }.build()
+                exoPlayer.setMediaItem(immediateItem)
+                exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+                exoPlayer.prepare()
+                exoPlayer.playWhenReady = currentIsPlaying
+
+                launch {
+                    val preparedFile = YouTubeCanvasClipMuxer.prepareClips(
+                        context = context,
+                        url = normalized,
+                        dataSourceFactory = okHttpDataSourceFactory,
+                    )
+                    if (preparedFile != null && preparedFile.exists() && preparedFile.length() > 0L) {
+                        exoPlayer.setMediaItem(MediaItem.fromUri(Uri.fromFile(preparedFile)))
+                        exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = currentIsPlaying
+                    }
+                }
+            }
+        } else {
+            val mimeType = if (lowerUrl.contains(".m3u8")) MimeTypes.APPLICATION_M3U8 else null
+            val mediaItem = MediaItem.Builder().setUri(normalized).apply {
+                if (mimeType != null) setMimeType(mimeType)
+            }.build()
+            exoPlayer.setMediaItem(mediaItem)
+            exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+            exoPlayer.prepare()
+            exoPlayer.playWhenReady = currentIsPlaying
+        }
+    }
+
+    // Metrolist-style baked-in cinema letterbox detection: smoothly zooms out black bars
+    // on widescreen YouTube music videos (e.g. 21:9 encoded in 16:9) without distorting normal videos.
+    LaunchedEffect(currentUrl, textureViewRef, isVideoReady, isPlaying) {
+        val tv = textureViewRef ?: return@LaunchedEffect
+        val isYouTubeVideo = currentUrl.trim().lowercase().contains("googlevideo.com")
+        if (!isYouTubeVideo || !isVideoReady) {
+            tv.animate().cancel()
+            tv.scaleX = 1f
+            tv.scaleY = 1f
+            return@LaunchedEffect
+        }
+        var appliedZoom = tv.scaleX.takeIf { it in 1f..1.6f } ?: 1f
+        val sampleDelays = longArrayOf(120L, 480L, 900L, 2_000L)
+        var step = 0
+        while (true) {
+            delay(sampleDelays[step.coerceAtMost(sampleDelays.lastIndex)])
+            step++
+            if (!isPlaying || !tv.isAvailable || tv.width <= 0 || tv.height <= 0) continue
+            val sample = runCatching { tv.getBitmap(48, 48) }.getOrNull() ?: continue
+            val detected = try {
+                detectCanvasLetterboxZoom(sample)
+            } finally {
+                sample.recycle()
+            }
+            if (detected != null && abs(detected - appliedZoom) > 0.04f) {
+                appliedZoom = detected
+                tv.pivotX = tv.width / 2f
+                tv.pivotY = tv.height / 2f
+                tv.animate()
+                    .scaleX(appliedZoom)
+                    .scaleY(appliedZoom)
+                    .setDuration(220L)
+                    .start()
+            }
+        }
     }
 
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
 
-    val alpha by animateFloatAsState(targetValue = if (isVideoReady) 1f else 0f, animationSpec = tween(300), label = "")
+    val alpha by animateFloatAsState(
+        targetValue = if (isVideoReady) 1f else 0f,
+        animationSpec = tween(260),
+        label = "",
+    )
 
-    AndroidView(
-        factory = { viewContext ->
-            PlayerView(viewContext).apply {
-                layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                player = exoPlayer
-                useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM 
-                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-
+    key(exoPlayer) {
+        AndroidView(
+            factory = { viewContext ->
                 val textureView = android.view.TextureView(viewContext).apply {
                     layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                    isOpaque = false 
+                    isOpaque = false
                 }
+                textureViewRef = textureView
+                PlayerView(viewContext).apply {
+                    layoutParams = android.view.ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+                    player = exoPlayer
+                    useController = false
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    clipChildren = true
+                    clipToPadding = true
+                    clipToOutline = true
+                    outlineProvider = android.view.ViewOutlineProvider.BOUNDS
 
-                val surfaceParent = this.videoSurfaceView?.parent as? android.view.ViewGroup
-                if (surfaceParent != null) {
-                    val index = surfaceParent.indexOfChild(this.videoSurfaceView)
-                    surfaceParent.removeView(this.videoSurfaceView)
-                    surfaceParent.addView(textureView, index)
+                    val surfaceParent = this.videoSurfaceView?.parent as? android.view.ViewGroup
+                    if (surfaceParent != null) {
+                        surfaceParent.clipChildren = true
+                        surfaceParent.clipToPadding = true
+                        val index = surfaceParent.indexOfChild(this.videoSurfaceView)
+                        surfaceParent.removeView(this.videoSurfaceView)
+                        surfaceParent.addView(textureView, index)
+                    }
+                    tag = textureView
+                    exoPlayer.setVideoTextureView(textureView)
                 }
-                exoPlayer.setVideoTextureView(textureView)
-            }
-        },
-        update = { view -> if (view.player !== exoPlayer) view.player = exoPlayer },
-        modifier = modifier.alpha(alpha).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen },
-    )
+            },
+            update = { view ->
+                if (view.player !== exoPlayer) {
+                    view.player = exoPlayer
+                    (view.tag as? android.view.TextureView)?.let { tv ->
+                        textureViewRef = tv
+                        exoPlayer.setVideoTextureView(tv)
+                    }
+                }
+            },
+            modifier = modifier.clipToBounds().alpha(alpha),
+        )
+    }
+}
+
+private fun detectCanvasLetterboxZoom(bitmap: Bitmap): Float? {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 8 || h < 12) return null
+
+    fun isDarkRow(y: Int): Boolean {
+        var darkCount = 0
+        for (x in 0 until w) {
+            val px = bitmap.getPixel(x, y)
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            val maxCh = max(r, max(g, b))
+            val luma = (r * 77 + g * 150 + b * 29) shr 8
+            if (luma <= 18 && maxCh <= 28) darkCount++
+        }
+        return darkCount >= (w * 9) / 10
+    }
+
+    var topBars = 0
+    while (topBars < h / 2 && isDarkRow(topBars)) topBars++
+
+    var bottomBars = 0
+    while (bottomBars < h / 2 && isDarkRow(h - 1 - bottomBars)) bottomBars++
+
+    val totalDarkFrac = (topBars + bottomBars).toFloat() / h.toFloat()
+    // Ignore near-black transition frames so we don't falsely zoom during fade-to-black scenes.
+    if (totalDarkFrac > 0.56f) return null
+
+    val maxBarFrac = max(topBars, bottomBars).toFloat() / h.toFloat()
+    if (maxBarFrac < 0.035f) return 1f
+
+    val contentFrac = (1f - 2f * maxBarFrac).coerceAtLeast(0.55f)
+    return ((1f / contentFrac) * 1.04f).coerceIn(1f, 1.55f)
+}
+
+@Volatile
+private var sharedCanvasOkHttpPair: Pair<java.net.Proxy?, OkHttpClient>? = null
+
+private fun getSharedCanvasOkHttpClient(): OkHttpClient {
+    val activeProxy = YouTube.streamProxy ?: YouTube.proxy
+    sharedCanvasOkHttpPair?.let { (proxy, client) ->
+        if (proxy == activeProxy) return client
+    }
+    val client = OkHttpClient.Builder()
+        .proxy(activeProxy)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            val request = chain.request()
+            val host = request.url.host
+            val isYouTubeMediaHost = host.endsWith("googlevideo.com") ||
+                host.endsWith("googleusercontent.com") ||
+                host.endsWith("youtube.com") ||
+                host.endsWith("ytimg.com")
+            if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
+            val clientParam = request.url.queryParameter("c")?.trim().orEmpty()
+            val userAgent = StreamClientUtils.resolveUserAgent(clientParam)
+            val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
+            val builder = request.newBuilder().header("User-Agent", userAgent)
+            originReferer.origin?.let { builder.header("Origin", it) }
+            originReferer.referer?.let { builder.header("Referer", it) }
+            chain.proceed(builder.build())
+        }
+        .build()
+    sharedCanvasOkHttpPair = activeProxy to client
+    return client
 }
 
 private fun normalizeCanvasSongTitle(raw: String): String = raw.replace(Regex("\\s*\\[[^]]*]"), "").replace(Regex("\\s*\\((?:feat\\.?|ft\\.?|featuring|with)\\b[^)]*\\)", RegexOption.IGNORE_CASE), "").replace(Regex("\\s*\\((?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)[^)]*\\)", RegexOption.IGNORE_CASE), "").replace(Regex("\\s*-\\s*(?:official\\s*)?(?:music\\s*)?(?:video|mv|lyrics?|audio|visualizer|live|remaster(?:ed)?|version|edit|mix|remix)\\b.*$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+"), " ").trim().trim('-').trim()

@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -26,8 +34,12 @@ import java.util.logging.Logger
 /**
  * Modified by Koiverse
  */
-open class KizzyRPC(private val token: String, private val injectedLogger: KizzyLogger? = null) {
-    private val kizzyRepository = KizzyRepository()
+open class KizzyRPC(rawToken: String, private val injectedLogger: KizzyLogger? = null) {
+    private val token = rawToken.trim().removeSurrounding("\"")
+    init {
+        KizzyRepository.setGlobalToken(token)
+    }
+    private val kizzyRepository = KizzyRepository(tokenProvider = { token })
     private val discordWebSocket = DiscordWebSocket(token)
     private var platform: String? = null
     private val logTag = "RPC"
@@ -271,12 +283,15 @@ open class KizzyRPC(private val token: String, private val injectedLogger: Kizzy
     companion object {
         suspend fun getUserInfo(token: String): Result<UserInfo> = runCatching {
             val client = HttpClient()
-            val response = client.get("https://discord.com/api/v9/users/@me") {
-                header("Authorization", token)
+            val clean = token.trim().removeSurrounding("\"")
+            val authHeader = if (clean.startsWith("Bearer ", ignoreCase = true) || clean.count { it == '.' } >= 2) clean else "Bearer $clean"
+            val response = client.get("https://discord.com/api/v10/users/@me") {
+                header("Authorization", authHeader)
             }.bodyAsText()
             val json = JSONObject(response)
             val username = json.getString("username")
-            val name = json.optString("global_name", username)
+            val rawGlobal = if (json.isNull("global_name")) "" else json.optString("global_name", "")
+            val name = rawGlobal.ifBlank { username }
             client.close()
             UserInfo(username, name)
         }

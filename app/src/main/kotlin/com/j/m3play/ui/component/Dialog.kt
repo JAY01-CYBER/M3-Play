@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Component Module
  *
  * Reusable UI building block
@@ -7,6 +15,22 @@
 
 package com.j.m3play.ui.component
 
+import dev.chrisbanes.haze.HazePerformanceMode
+
+import com.j.m3play.ui.theme.LocalBlurEnabled
+
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.font.FontWeight
+
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+
+import androidx.compose.ui.graphics.luminance
+import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.blur.materials.HazeMaterials
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeInput
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,6 +95,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
@@ -89,6 +114,48 @@ import com.j.m3play.ui.screens.settings.AccountSettings
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalContext
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExpressiveBottomSheet(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    skipPartiallyExpanded: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = containerColor,
+        contentColor = contentColor,
+        dragHandle = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BottomSheetDefaults.DragHandle(
+                    width = 40.dp,
+                    height = 4.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                )
+            }
+        }
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            content = content
+        )
+    }
+}
+
 @Composable
 fun DefaultDialog(
     onDismiss: () -> Unit,
@@ -100,82 +167,64 @@ fun DefaultDialog(
     contentScrollable: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp)
-                .imePadding()
-                .navigationBarsPadding(),
-            contentAlignment = Alignment.Center,
+        val bodyModifier =
+            if (contentScrollable) {
+                Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier
+            }
+
+        Column(
+            horizontalAlignment = horizontalAlignment,
+            modifier = bodyModifier.fillMaxWidth(),
         ) {
-            Surface(
-                modifier = Modifier.heightIn(max = maxHeight),
-                shape = AlertDialogDefaults.shape,
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
-            ) {
-                Column(
-                    modifier = modifier.padding(24.dp),
-                ) {
-                    val bodyModifier =
-                        if (contentScrollable) {
-                            Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
-                        } else {
-                            Modifier
-                        }
-
-                    Column(
-                        horizontalAlignment = horizontalAlignment,
-                        modifier = bodyModifier,
+            if (icon != null) {
+                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.iconContentColor) {
+                    Box(
+                        Modifier.align(Alignment.CenterHorizontally)
                     ) {
-                        if (icon != null) {
-                            CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.iconContentColor) {
-                                Box(
-                                    Modifier.align(Alignment.CenterHorizontally)
-                                ) {
-                                    icon()
-                                }
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-                        }
-                        if (title != null) {
-                            CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
-                                ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
-                                    Box(
-                                        Modifier.align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally)
-                                    ) {
-                                        title()
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.height(16.dp))
-                        }
-
-                        content()
+                        icon()
                     }
+                }
 
-                    if (buttons != null) {
-                        Spacer(Modifier.height(24.dp))
-
-                        Row(
-                            modifier = Modifier.align(Alignment.End)
+                Spacer(Modifier.height(16.dp))
+            }
+            if (title != null) {
+                CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
+                    ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                        Box(
+                            Modifier.align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally)
                         ) {
-                            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
-                                ProvideTextStyle(
-                                    value = MaterialTheme.typography.labelLarge
-                                ) {
-                                    buttons()
-                                }
-                            }
+                            title()
                         }
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+            }
+
+            content()
+        }
+
+        if (buttons != null) {
+            Spacer(Modifier.height(24.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    ProvideTextStyle(
+                        value = MaterialTheme.typography.labelLarge
+                    ) {
+                        buttons()
                     }
                 }
             }
@@ -187,7 +236,8 @@ fun DefaultDialog(
 fun AccountSettingsDialog(
     navController: NavController,
     onDismiss: () -> Unit,
-    latestVersionName: String
+    latestVersionName: String,
+    hazeState: HazeState
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -207,14 +257,16 @@ fun AccountSettingsDialog(
                 },
             contentAlignment = Alignment.TopCenter
         ) {
+            val dialogShape = RoundedCornerShape(28.dp)
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 72.dp, start = 16.dp, end = 16.dp)
-                    .clip(RoundedCornerShape(28.dp)),
-                shape = MaterialTheme.shapes.large,
+                    .padding(top = 72.dp, start = 16.dp, end = 16.dp),
+                shape = dialogShape,
                 color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp
+                tonalElevation = 0.dp,
+                shadowElevation = 12.dp
             ) {
                 AccountSettings(
                     navController = navController,
@@ -237,66 +289,57 @@ fun ActionPromptDialog(
     onCancel: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit = {}
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
     ) {
-        Surface(
-            modifier = Modifier.padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
+        if (titleBar != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    // title
-                    if (titleBar != null) {
-                        Row {
-                            titleBar()
-                        }
-                    } else if (title != null) {
-                        Text(
-                            text = title,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 1,
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                    }
+                titleBar()
+            }
+            Spacer(Modifier.height(14.dp))
+        } else if (title != null) {
+            Text(
+                text = title,
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(14.dp))
+        }
 
-                    content() // body
-                }
+        content()
 
-                Row(
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (onReset != null) {
-                        Row(modifier = Modifier.weight(1f)) {
-                            TextButton(
-                                onClick = { onReset() },
-                            ) {
-                                Text(stringResource(R.string.reset))
-                            }
-                        }
-                    }
+        Spacer(Modifier.height(18.dp))
 
-                    if (onCancel != null) {
-                        TextButton(
-                            onClick = { onCancel() }
-                        ) {
-                            Text(stringResource(android.R.string.cancel))
-                        }
-                    }
-
-                    TextButton(
-                        onClick = { onConfirm() }
-                    ) {
-                        Text(stringResource(android.R.string.ok))
+        Row(
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (onReset != null) {
+                Row(modifier = Modifier.weight(1f)) {
+                    TextButton(onClick = { onReset() }) {
+                        Text(stringResource(R.string.reset))
                     }
                 }
+            }
+
+            if (onCancel != null) {
+                TextButton(onClick = { onCancel() }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+
+            Button(
+                onClick = { onConfirm() },
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Text(stringResource(android.R.string.ok))
             }
         }
     }
@@ -308,23 +351,16 @@ fun ListDialog(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
     ) {
-        Surface(
-            modifier = Modifier.padding(24.dp),
-            shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation,
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = modifier.padding(vertical = 24.dp),
-            ) {
-                LazyColumn(content = content)
-            }
-        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 460.dp),
+            content = content
+        )
     }
 }
 

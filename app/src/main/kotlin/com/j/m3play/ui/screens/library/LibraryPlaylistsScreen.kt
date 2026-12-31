@@ -1,4 +1,22 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.library
+
+import com.j.m3play.ui.component.PlaylistPlatformSectionHeader
+
+import com.j.m3play.ui.component.PlaylistPlatformFilterBar
+
+import com.j.m3play.backup.PlaylistSourceStore
+
+import com.j.m3play.backup.PlaylistSource
+
+import com.j.m3play.ui.component.ExpressivePullToRefreshIndicator
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -33,7 +51,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -164,6 +181,22 @@ fun LibraryPlaylistsScreen(
     val canEnterReorderMode = sortType == PlaylistSortType.CUSTOM && selectedTagIds.isEmpty()
     var reorderEnabled by rememberSaveable { mutableStateOf(false) }
     val canReorderPlaylists = canEnterReorderMode && reorderEnabled
+    LaunchedEffect(Unit) { PlaylistSourceStore.init(context) }
+    val sourceMap by PlaylistSourceStore.sources.collectAsState()
+    var selectedSourceKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlistsBySource =
+        remember(visiblePlaylists, sourceMap) {
+            visiblePlaylists.groupBy { PlaylistSourceStore.resolve(it, sourceMap) }
+        }
+    val activeSources =
+        remember(playlistsBySource) {
+            PlaylistSource.entries.filter { playlistsBySource[it].orEmpty().isNotEmpty() }
+        }
+    val selectedSource =
+        remember(selectedSourceKey, activeSources) {
+            PlaylistSource.fromKey(selectedSourceKey)?.takeIf { it in activeSources }
+        }
+    val showSourceSections = !canReorderPlaylists && activeSources.any { it != PlaylistSource.LOCAL }
     
     val listHeaderItems = 4 
     val mutableVisiblePlaylists = remember { mutableStateListOf<Playlist>() }
@@ -299,9 +332,9 @@ fun LibraryPlaylistsScreen(
             
             item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                    Text("Playlists", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                    Text(stringResource(R.string.playlists), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                     Spacer(Modifier.height(4.dp))
-                    Text("All your playlists, organized for you", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.all_your_playlists_organized), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             
@@ -324,16 +357,27 @@ fun LibraryPlaylistsScreen(
                 }
             }
 
+            if (showSourceSections) {
+                item(key = "platform_filter_bar", contentType = CONTENT_TYPE_HEADER) {
+                    PlaylistPlatformFilterBar(
+                        activeSources = activeSources,
+                        counts = activeSources.associateWith { playlistsBySource[it].orEmpty().size },
+                        selectedSource = selectedSource,
+                        onSelect = { selectedSourceKey = it?.key },
+                    )
+                }
+            }
+
             if (canReorderPlaylists) {
                 itemsIndexed(items = mutableVisiblePlaylists, key = { _, item -> item.id }, contentType = { _, _ -> CONTENT_TYPE_PLAYLIST }) { _, playlist ->
                     ReorderableItem(state = reorderableState, key = playlist.id) {
                         LibraryPlaylistListItem(
-                            navController = navController, 
-                            menuState = menuState, 
-                            coroutineScope = coroutineScope, 
-                            playlist = playlist, 
-                            showDragHandle = true, 
-                            dragHandleModifier = Modifier.draggableHandle(), 
+                            navController = navController,
+                            menuState = menuState,
+                            coroutineScope = coroutineScope,
+                            playlist = playlist,
+                            showDragHandle = true,
+                            dragHandleModifier = Modifier.draggableHandle(),
                             modifier = Modifier
                                 .animateItem()
                                 .fillMaxWidth()
@@ -341,13 +385,35 @@ fun LibraryPlaylistsScreen(
                         )
                     }
                 }
+            } else if (showSourceSections) {
+                val sourcesToShow = if (selectedSource != null) listOf(selectedSource) else activeSources
+                sourcesToShow.forEach { source ->
+                    val group = playlistsBySource[source].orEmpty()
+                    if (group.isNotEmpty()) {
+                        item(key = "pl_section_${source.key}", contentType = CONTENT_TYPE_HEADER) {
+                            PlaylistPlatformSectionHeader(source = source, count = group.size)
+                        }
+                        items(items = group, key = { "${source.key}_${it.id}" }, contentType = { CONTENT_TYPE_PLAYLIST }) { playlist ->
+                            LibraryPlaylistListItem(
+                                navController = navController,
+                                menuState = menuState,
+                                coroutineScope = coroutineScope,
+                                playlist = playlist,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
             } else {
                 items(items = visiblePlaylists, key = { it.id }, contentType = { CONTENT_TYPE_PLAYLIST }) { playlist ->
                     LibraryPlaylistListItem(
-                        navController = navController, 
-                        menuState = menuState, 
-                        coroutineScope = coroutineScope, 
-                        playlist = playlist, 
+                        navController = navController,
+                        menuState = menuState,
+                        coroutineScope = coroutineScope,
+                        playlist = playlist,
                         modifier = Modifier
                             .animateItem()
                             .fillMaxWidth()
@@ -358,7 +424,7 @@ fun LibraryPlaylistsScreen(
 
             if (spotifyPlaylists.isNotEmpty()) {
                 item(key = "spotify_header", contentType = CONTENT_TYPE_HEADER) {
-                    Text("Spotify Playlist", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp))
+                    Text(stringResource(R.string.spotify_playlist), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp))
                 }
                 items(spotifyPlaylists, key = { "sp_${it.id}" }) { sp ->
                     ListItem(
@@ -377,6 +443,6 @@ fun LibraryPlaylistsScreen(
             item { Spacer(modifier = Modifier.height(100.dp)) }
         }
 
-        PullToRefreshDefaults.Indicator(isRefreshing = isRefreshing, state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter).padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()))
+        ExpressivePullToRefreshIndicator(isRefreshing = isRefreshing, state = pullRefreshState, modifier = Modifier.align(Alignment.TopCenter).padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()))
     }
 }

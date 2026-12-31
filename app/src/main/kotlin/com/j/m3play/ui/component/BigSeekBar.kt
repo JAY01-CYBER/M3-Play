@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Component Module
  *
  * Reusable UI building block
@@ -31,10 +39,8 @@ fun BigSeekBar(
     steps: Int = 19,
 ) {
     Slider(
-        value = progressProvider(),
+        state = rememberPlayerSliderState(progressProvider(), steps = steps),
         onValueChange = onProgressChange,
-        valueRange = 0f..1f,
-        steps = steps,
         colors = SliderDefaults.colors(
             activeTrackColor = color,
             activeTickColor = color,

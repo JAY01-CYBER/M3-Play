@@ -1,41 +1,35 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
 package com.j.m3play.ui.screens.settings
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -43,9 +37,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.j.m3play.R
 import com.j.m3play.LocalPlayerAwareWindowInsets
+import com.j.m3play.ui.component.Material3SettingsGroup
+import com.j.m3play.ui.component.Material3SettingsItem
 
 data class SettingsContentState(
     val groups: List<SettingsGroup>,
@@ -59,7 +54,6 @@ data class SettingsContentState(
     val onUpdateClick: () -> Unit,
 )
 
-// MD3 प्रीमियम इनलाइन सर्च बार (गोल पिल-शेप)
 @Composable
 fun PixelSettingsSearchBar(
     query: String,
@@ -95,7 +89,7 @@ fun PixelSettingsSearchBar(
                 }
             }
         },
-        shape = RoundedCornerShape(50), // Fully rounded like a pill
+        shape = RoundedCornerShape(50), 
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
@@ -114,88 +108,6 @@ fun PixelSettingsSearchBar(
 }
 
 @Composable
-fun PixelSettingsGroupCard(group: SettingsGroup, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(
-            text = group.title.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 1.2.sp,
-            modifier = Modifier.padding(start = 16.dp, top = 28.dp, bottom = 10.dp)
-        )
-
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            // animateContentSize() से सर्च करने पर कार्ड्स झटके से नहीं बल्कि बहुत स्मूदली सिकुड़ेंगे
-            modifier = Modifier.fillMaxWidth().animateContentSize(animationSpec = tween(400))
-        ) {
-            Column {
-                group.items.forEachIndexed { index, item ->
-                    PixelSettingsListItem(item = item)
-
-                    if (index < group.items.size - 1) {
-                        HorizontalDivider(
-                            thickness = 0.8.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            modifier = Modifier.padding(start = 76.dp, end = 16.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun PixelSettingsListItem(item: SettingsItem, modifier: Modifier = Modifier) {
-    val iconTint = if (item.accentColor != Color.Unspecified) item.accentColor else MaterialTheme.colorScheme.primary
-    val iconBackground = iconTint.copy(alpha = 0.15f)
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = item.onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .background(color = iconBackground, shape = CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                painter = item.icon,
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        
-        Spacer(modifier = Modifier.width(16.dp))
-        
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (item.subtitle != null) {
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = item.subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun AdaptiveSettingsLayout(
     state: SettingsContentState,
     query: String,
@@ -204,7 +116,7 @@ fun AdaptiveSettingsLayout(
     listState: LazyListState = rememberLazyListState(),
     topPadding: Dp = 0.dp,
 ) {
-    // पुराना LaunchedEffect और AnimatedVisibility (खराब एनिमेशन) हटा दिया गया है!
+    val bottomInsets = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
     LazyColumn(
         state = listState,
@@ -212,13 +124,21 @@ fun AdaptiveSettingsLayout(
             .fillMaxSize()
             .windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    WindowInsetsSides.Horizontal
                 )
             ),
-        contentPadding = PaddingValues(top = topPadding, bottom = 48.dp),
+        contentPadding = PaddingValues(top = topPadding, bottom = bottomInsets + 48.dp),
     ) {
-        
-        // 1. सबसे ऊपर सर्च बार
+        item(key = "settings_page_header") {
+            Text(
+                text = stringResource(R.string.settings),
+                style = MaterialTheme.typography.displaySmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 26.dp)
+            )
+        }
+
         item(key = "search_bar") {
             Spacer(modifier = Modifier.height(8.dp))
             PixelSettingsSearchBar(query = query, onQueryChange = onQueryChange)
@@ -253,7 +173,19 @@ fun AdaptiveSettingsLayout(
         } else {
             if (state.internalGroup != null && state.internalGroup.items.isNotEmpty()) {
                 item(key = "internalSearchResults") {
-                    PixelSettingsGroupCard(group = state.internalGroup)
+                    Material3SettingsGroup(
+                        title = state.internalGroup.title,
+                        items = state.internalGroup.items.map { item ->
+                            Material3SettingsItem(
+                                icon = painterResource(R.drawable.experiment),
+                                title = { Text(item.title) },
+                                description = item.subtitle?.let { { Text(it) } },
+                                showBadge = item.showUpdateIndicator,
+                                showChevron = true,
+                                onClick = item.onClick
+                            )
+                        }
+                    )
                 }
             }
 
@@ -262,7 +194,19 @@ fun AdaptiveSettingsLayout(
                 key = { state.groups[it].title },
             ) { index ->
                 val group = state.groups[index]
-                PixelSettingsGroupCard(group = group)
+                Material3SettingsGroup(
+                    title = group.title,
+                    items = group.items.map { item ->
+                        Material3SettingsItem(
+                            icon = item.icon,
+                            title = { Text(item.title) },
+                            description = item.subtitle?.let { { Text(it) } },
+                            showBadge = item.showUpdateIndicator,
+                            showChevron = true,
+                            onClick = item.onClick
+                        )
+                    }
+                )
             }
         }
     }

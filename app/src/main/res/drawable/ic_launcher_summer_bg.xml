@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="16"
+                android:startY="0"
+                android:endX="92"
+                android:endY="108">
+                <item android:offset="0.0" android:color="#FFB347" />
+                <item android:offset="0.52" android:color="#FF5E62" />
+                <item android:offset="1.0" android:color="#B71D5C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Glowing sunset sun behind note -->
+    <path android:pathData="M54,54 m-30,0 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54"
+                android:centerY="50"
+                android:gradientRadius="30">
+                <item android:offset="0.0" android:color="#CCFFE066" />
+                <item android:offset="0.55" android:color="#66FF9F43" />
+                <item android:offset="1.0" android:color="#00FF5E62" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

@@ -1,10 +1,3 @@
-/*
- * M3Play Utility Module
- *
- * Internal helper functions
- * Signature: M3PLAY::UTILITY::V1
- */
-
 package com.j.m3play.utils
 
 import androidx.datastore.preferences.core.edit
@@ -30,12 +23,19 @@ data class GitCommit(
     val url: String
 )
 
+data class ReleaseAsset(
+    val name: String,
+    val downloadUrl: String,
+    val size: Long = 0L,
+)
+
 data class ReleaseInfo(
     val tagName: String,
     val name: String,
     val body: String?,
     val publishedAt: String,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val assets: List<ReleaseAsset> = emptyList()
 )
 
 private data class ReleasesNetworkResult(
@@ -47,8 +47,7 @@ private data class ReleasesNetworkResult(
 object Updater {
     private val client = HttpClient()
 
-    // Testing ke liye cache off rakha hai
-    private const val ReleaseCacheCheckIntervalMs: Long = 0L
+    private const val RELEASE_CACHE_CHECK_INTERVAL_MS = 0L
 
     var lastCheckTime = -1L
         private set
@@ -57,160 +56,127 @@ object Updater {
         val major: Int,
         val minor: Int,
         val patch: Int,
-        val preRelease: List<PreReleaseIdentifier>,
+        val preRelease: List<String>,
     ) : Comparable<SemVer> {
         override fun compareTo(other: SemVer): Int {
-            val majorCompare = major.compareTo(other.major)
-            if (majorCompare != 0) return majorCompare
+            compareValuesBy(this, other, SemVer::major, SemVer::minor, SemVer::patch).let {
+                if (it != 0) return it
+            }
 
-            val minorCompare = minor.compareTo(other.minor)
-            if (minorCompare != 0) return minorCompare
+            val aStable = preRelease.isEmpty()
+            val bStable = other.preRelease.isEmpty()
+            if (aStable != bStable) return if (aStable) 1 else -1
 
-            val patchCompare = patch.compareTo(other.patch)
-            if (patchCompare != 0) return patchCompare
+            val count = minOf(preRelease.size, other.preRelease.size)
+            for (i in 0 until count) {
+                val a = preRelease[i]
+                val b = other.preRelease[i]
+                val aNum = a.toLongOrNull()
+                val bNum = b.toLongOrNull()
 
-            val thisIsStable = preRelease.isEmpty()
-            val otherIsStable = other.preRelease.isEmpty()
-            if (thisIsStable && !otherIsStable) return 1
-            if (!thisIsStable && otherIsStable) return -1
-
-            val maxIndex = minOf(preRelease.size, other.preRelease.size)
-            for (i in 0 until maxIndex) {
-                val c = preRelease[i].compareTo(other.preRelease[i])
+                val c = when {
+                    aNum != null && bNum != null -> aNum.compareTo(bNum)
+                    aNum != null -> -1
+                    bNum != null -> 1
+                    else -> a.compareTo(b)
+                }
                 if (c != 0) return c
             }
             return preRelease.size.compareTo(other.preRelease.size)
         }
 
         fun normalizedName(): String =
-            if (preRelease.isEmpty()) {
-                "$major.$minor.$patch"
-            } else {
-                "$major.$minor.$patch-" + preRelease.joinToString(".") { it.raw }
-            }
-    }
-
-    private sealed interface PreReleaseIdentifier : Comparable<PreReleaseIdentifier> {
-        val raw: String
-    }
-
-    private data class NumericIdentifier(
-        override val raw: String,
-        val value: Long,
-    ) : PreReleaseIdentifier {
-        override fun compareTo(other: PreReleaseIdentifier): Int =
-            when (other) {
-                is NumericIdentifier -> value.compareTo(other.value)
-                is AlphaIdentifier -> -1
-            }
-    }
-
-    private data class AlphaIdentifier(
-        override val raw: String,
-    ) : PreReleaseIdentifier {
-        override fun compareTo(other: PreReleaseIdentifier): Int =
-            when (other) {
-                is NumericIdentifier -> 1
-                is AlphaIdentifier -> raw.compareTo(other.raw)
+            buildString {
+                append(major).append('.').append(minor).append('.').append(patch)
+                if (preRelease.isNotEmpty()) {
+                    append('-').append(preRelease.joinToString("."))
+                }
             }
     }
 
     private val semVerRegex =
         Regex("""(?i)\bv?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?\b""")
 
-    private fun parseSemVerOrNull(text: String): SemVer? {
-        val match = semVerRegex.find(text) ?: return null
-        val major = match.groupValues.getOrNull(1)?.toIntOrNull() ?: return null
-        val minor = match.groupValues.getOrNull(2)?.toIntOrNull() ?: return null
-        val patch = match.groupValues.getOrNull(3)?.toIntOrNull() ?: return null
-
-        val preReleaseText = match.groupValues.getOrNull(4)?.takeIf { it.isNotBlank() }
-        val preRelease =
-            preReleaseText
+    private fun parseSemVerOrNull(value: String): SemVer? {
+        val match = semVerRegex.find(value) ?: return null
+        return SemVer(
+            major = match.groupValues[1].toIntOrNull() ?: return null,
+            minor = match.groupValues[2].toIntOrNull() ?: return null,
+            patch = match.groupValues[3].toIntOrNull() ?: return null,
+            preRelease = match.groupValues[4]
+                .takeIf { it.isNotBlank() }
                 ?.split('.')
                 ?.filter { it.isNotBlank() }
-                ?.map { identifier ->
-                    if (identifier.all { it.isDigit() }) {
-                        NumericIdentifier(raw = identifier, value = identifier.toLong())
-                    } else {
-                        AlphaIdentifier(raw = identifier)
-                    }
-                }
                 ?: emptyList()
-
-        return SemVer(
-            major = major,
-            minor = minor,
-            patch = patch,
-            preRelease = preRelease,
         )
     }
 
-    private fun parseReleaseSemVerOrNull(release: ReleaseInfo): SemVer? =
-        parseSemVerOrNull(release.tagName) ?: parseSemVerOrNull(release.name)
+    private fun parseReleaseVersion(release: ReleaseInfo): SemVer? =
+        parseSemVerOrNull(release.tagName)
+            ?: parseSemVerOrNull(release.name)
 
     internal fun isSameVersion(a: String, b: String): Boolean {
-        val aSemVer = parseSemVerOrNull(a)
-        val bSemVer = parseSemVerOrNull(b)
-        return if (aSemVer != null && bSemVer != null) {
-            aSemVer.major == bSemVer.major &&
-                aSemVer.minor == bSemVer.minor &&
-                aSemVer.patch == bSemVer.patch &&
-                aSemVer.preRelease == bSemVer.preRelease
-        } else {
-            a.trim().removePrefix("v") == b.trim().removePrefix("v")
-        }
+        val av = parseSemVerOrNull(a)
+        val bv = parseSemVerOrNull(b)
+        return if (av != null && bv != null) av == bv
+        else a.trim().removePrefix("v") == b.trim().removePrefix("v")
+    }
+
+    internal fun isUpdateAvailable(remoteVersion: String, installedVersion: String): Boolean {
+        val remote = parseSemVerOrNull(remoteVersion) ?: return false
+        val installed = parseSemVerOrNull(installedVersion) ?: return false
+        return remote > installed
     }
 
     internal fun findLatestRelease(releases: List<ReleaseInfo>): ReleaseInfo? {
-        if (releases.isEmpty()) return null
-
-        val validReleases = releases.filter {
-            it.tagName.isNotBlank() || it.name.isNotBlank()
+        val parsed = releases.mapNotNull { release ->
+            parseReleaseVersion(release)?.let { version -> version to release }
         }
-
-        if (validReleases.isEmpty()) return null
-
-        val parsed =
-            validReleases.mapNotNull { release ->
-                parseReleaseSemVerOrNull(release)?.let { version -> version to release }
-            }
-
-        if (parsed.isEmpty()) {
-            return validReleases.firstOrNull()
-        }
+        if (parsed.isEmpty()) return null
 
         val stable = parsed.filter { it.first.preRelease.isEmpty() }
-        val candidates = stable.ifEmpty { parsed }
+        val candidates = if (stable.isNotEmpty()) stable else parsed
 
-        return candidates.maxWithOrNull(compareBy({ it.first }, { it.second.publishedAt }))?.second
+        return candidates.maxWithOrNull(
+            compareBy<Pair<SemVer, ReleaseInfo>>({ it.first }, { it.second.publishedAt })
+        )?.second
     }
 
-    private fun preferredReleaseVersionNameOrNull(release: ReleaseInfo): String? =
-        parseReleaseSemVerOrNull(release)?.normalizedName()
-
     private fun parseReleasesJson(json: String): List<ReleaseInfo> {
-        val jsonArray = JSONArray(json)
-        val releases = ArrayList<ReleaseInfo>(jsonArray.length())
+        val array = JSONArray(json)
+        val releases = ArrayList<ReleaseInfo>(array.length())
 
-        for (i in 0 until jsonArray.length()) {
-            val item = jsonArray.getJSONObject(i)
-
-            val isDraft = item.optBoolean("draft", false)
-            val isPreRelease = item.optBoolean("prerelease", false)
-
-            if (!isDraft && !isPreRelease) {
-                releases.add(
-                    ReleaseInfo(
-                        tagName = item.optString("tag_name", ""),
-                        name = item.optString("name", ""),
-                        body = if (item.has("body")) item.optString("body") else null,
-                        publishedAt = item.optString("published_at", ""),
-                        htmlUrl = item.optString("html_url", "")
-                    )
-                )
+        for (i in 0 until array.length()) {
+            val item = array.getJSONObject(i)
+            if (item.optBoolean("draft", false) || item.optBoolean("prerelease", false)) {
+                continue
             }
+
+            val assetsJson = item.optJSONArray("assets")
+            val assets = buildList {
+                if (assetsJson != null) {
+                    for (j in 0 until assetsJson.length()) {
+                        val asset = assetsJson.optJSONObject(j) ?: continue
+                        val name = asset.optString("name", "")
+                        val url = asset.optString("browser_download_url", "")
+                        val size = asset.optLong("size", 0L)
+                        if (name.isNotBlank() && url.isNotBlank()) {
+                            add(ReleaseAsset(name, url, size))
+                        }
+                    }
+                }
+            }
+
+            releases += ReleaseInfo(
+                tagName = item.optString("tag_name", ""),
+                name = item.optString("name", ""),
+                body = if (item.has("body")) item.optString("body") else null,
+                publishedAt = item.optString("published_at", ""),
+                htmlUrl = item.optString("html_url", ""),
+                assets = assets
+            )
         }
+
         return releases
     }
 
@@ -221,7 +187,7 @@ object Updater {
             latest.name,
             latest.publishedAt,
             latest.body.orEmpty(),
-            latest.htmlUrl,
+            latest.htmlUrl
         ).joinToString("||")
     }
 
@@ -240,23 +206,11 @@ object Updater {
                 }
             }
 
-        val etag = response.headers["ETag"]
-
-        return when (response.status) {
-            HttpStatusCode.NotModified ->
-                ReleasesNetworkResult(
-                    status = response.status,
-                    body = null,
-                    etag = cachedEtag ?: etag,
-                )
-
-            else ->
-                ReleasesNetworkResult(
-                    status = response.status,
-                    body = response.bodyAsText(),
-                    etag = etag,
-                )
-        }
+        return ReleasesNetworkResult(
+            status = response.status,
+            body = if (response.status == HttpStatusCode.NotModified) null else response.bodyAsText(),
+            etag = response.headers["ETag"] ?: cachedEtag
+        )
     }
 
     suspend fun getCachedReleases(): List<ReleaseInfo> {
@@ -267,151 +221,161 @@ object Updater {
             ?: emptyList()
     }
 
+    suspend fun getLatestReleaseInfo(): Result<ReleaseInfo> = runCatching {
+        val releases = getAllReleases(forceRefresh = true).getOrThrow()
+        findLatestRelease(releases) ?: error("No stable GitHub release found")
+    }
+
+    internal fun releaseVersionName(release: ReleaseInfo): String =
+        parseReleaseVersion(release)?.normalizedName()
+            ?: release.name.ifBlank { release.tagName }
+
     suspend fun getLatestVersionName(): Result<String> =
-        getLatestReleaseInfo().map { latest ->
-            preferredReleaseVersionNameOrNull(latest) ?: latest.name.ifBlank { latest.tagName }
-        }
+        getLatestReleaseInfo().map(::releaseVersionName)
 
     suspend fun getLatestReleaseNotes(): Result<String?> =
         getLatestReleaseInfo().map { it.body }
 
-    suspend fun getLatestReleaseInfo(): Result<ReleaseInfo> =
-        runCatching {
-            val releases = getAllReleases(forceRefresh = true).getOrThrow()
-            val latest = findLatestRelease(releases)
-                ?: throw IllegalStateException("No releases found")
-            lastCheckTime = System.currentTimeMillis()
-            latest
+    fun getAssetFileName(): String {
+        if (BuildConfig.VARIANT == "izzy") return "M3Play-izzy.apk"
+        val isGms = BuildConfig.CAST_AVAILABLE
+        return when (BuildConfig.ARCHITECTURE.lowercase()) {
+            "arm64", "arm64-v8a" -> if (isGms) "app-gms-arm64-release.apk" else "app-foss-arm64-release.apk"
+            "armeabi", "armeabi-v7a" -> if (isGms) "app-gms-armeabi-release.apk" else "app-foss-armeabi-release.apk"
+            "x86" -> if (isGms) "app-gms-x86-release.apk" else "app-foss-x86-release.apk"
+            "x86_64", "x86-64" -> if (isGms) "app-gms-x86_64-release.apk" else "app-foss-x86_64-release.apk"
+            else -> if (isGms) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
         }
+    }
+
+    fun getMatchingAsset(release: ReleaseInfo): ReleaseAsset? {
+        if (!BuildConfig.UPDATER_AVAILABLE) return null
+        val isGms = BuildConfig.CAST_AVAILABLE
+        val target = getAssetFileName()
+        val universalFallback = if (isGms) "M3Play-with-Google-Cast.apk" else "M3Play.apk"
+        return release.assets.firstOrNull {
+            it.name.equals(target, ignoreCase = true)
+        }
+            ?: release.assets.firstOrNull {
+                it.name.equals(universalFallback, ignoreCase = true)
+            }
+            ?: if (!isGms) {
+                release.assets.firstOrNull {
+                    it.name.equals("M3Play.apk", ignoreCase = true)
+                }
+            } else {
+                null
+            }
+    }
+
+    fun getDownloadUrl(release: ReleaseInfo): String? = getMatchingAsset(release)?.downloadUrl
+
+    // Kept non-suspending for existing callers such as AccountSettings.
+    // GitHub's /releases/latest/download/ endpoint redirects to the actual asset.
+    fun getLatestDownloadUrl(): String {
+        val baseUrl = "https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/"
+        return baseUrl + getAssetFileName()
+    }
 
     suspend fun getCommitHistory(
         count: Int = 20,
         branch: String = "main",
-    ): Result<List<GitCommit>> =
-        runCatching {
-            val response =
-                client.get("https://api.github.com/repos/JAY01-CYBER/M3-Play/commits?sha=$branch&per_page=$count")
-                    .bodyAsText()
+    ): Result<List<GitCommit>> = runCatching {
+        val response = client
+            .get("https://api.github.com/repos/JAY01-CYBER/M3-Play/commits?sha=$branch&per_page=$count")
+            .bodyAsText()
 
-            val jsonArray = JSONArray(response)
-            val commits = mutableListOf<GitCommit>()
-
-            for (i in 0 until jsonArray.length()) {
-                val commitObj = jsonArray.getJSONObject(i)
-                val commit = commitObj.getJSONObject("commit")
-                val authorObj = commit.optJSONObject("author")
-
-                commits.add(
+        val array = JSONArray(response)
+        buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.getJSONObject(i)
+                val commit = obj.getJSONObject("commit")
+                val author = commit.optJSONObject("author")
+                add(
                     GitCommit(
-                        sha = commitObj.optString("sha", "").take(7),
-                        message = commit.optString("message", "").lines().firstOrNull() ?: "",
-                        author = authorObj?.optString("name", "Unknown") ?: "Unknown",
-                        date = authorObj?.optString("date", "") ?: "",
-                        url = commitObj.optString("html_url", "")
+                        sha = obj.optString("sha", "").take(7),
+                        message = commit.optString("message", "").lineSequence().firstOrNull().orEmpty(),
+                        author = author?.optString("name", "Unknown") ?: "Unknown",
+                        date = author?.optString("date", "").orEmpty(),
+                        url = obj.optString("html_url", "")
                     )
                 )
             }
-
-            commits
-        }
-
-    fun getLatestDownloadUrl(): String {
-        val baseUrl = "https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/"
-        val architecture = BuildConfig.ARCHITECTURE.lowercase()
-
-        return if (architecture == "universal") {
-            baseUrl + "app-universal-release.apk"
-        } else {
-            baseUrl + "app-${architecture}-release.apk"
         }
     }
 
     suspend fun getAllReleases(
         perPage: Int = 30,
         forceRefresh: Boolean = false,
-    ): Result<List<ReleaseInfo>> =
-        runCatching {
-            val now = System.currentTimeMillis()
-            val cachedJson = App.instance.dataStore.getAsync(GitHubReleasesJsonKey)
-            val cachedEtag = App.instance.dataStore.getAsync(GitHubReleasesEtagKey)
-            val lastCheckedAt = App.instance.dataStore.getAsync(GitHubReleasesLastCheckedAtKey, 0L)
-            val cachedFingerprint = App.instance.dataStore.getAsync(GitHubReleasesFingerprintKey)
+    ): Result<List<ReleaseInfo>> = runCatching {
+        val now = System.currentTimeMillis()
+        val cachedJson = App.instance.dataStore.getAsync(GitHubReleasesJsonKey)
+        val cachedEtag = App.instance.dataStore.getAsync(GitHubReleasesEtagKey)
+        val lastCheckedAt = App.instance.dataStore.getAsync(GitHubReleasesLastCheckedAtKey, 0L)
+        val cachedFingerprint = App.instance.dataStore.getAsync(GitHubReleasesFingerprintKey)
 
-            val cachedReleases =
-                cachedJson
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { runCatching { parseReleasesJson(it) }.getOrNull() }
+        val cachedReleases = cachedJson
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { parseReleasesJson(it) }.getOrNull() }
 
-            val shouldCheckNetwork =
-                forceRefresh || cachedJson.isNullOrBlank() || (now - lastCheckedAt) >= ReleaseCacheCheckIntervalMs
+        val shouldCheckNetwork =
+            forceRefresh ||
+                cachedJson.isNullOrBlank() ||
+                now - lastCheckedAt >= RELEASE_CACHE_CHECK_INTERVAL_MS
 
-            if (!shouldCheckNetwork) {
+        if (!shouldCheckNetwork) {
+            lastCheckTime = now
+            return@runCatching cachedReleases.orEmpty()
+        }
+
+        val network = runCatching {
+            fetchReleasesNetwork(perPage, cachedEtag)
+        }.getOrNull()
+
+        if (network == null) {
+            if (cachedReleases != null) {
                 lastCheckTime = now
-                return@runCatching cachedReleases ?: emptyList()
+                return@runCatching cachedReleases
+            }
+            error("Failed to fetch GitHub releases")
+        }
+
+        when {
+            network.status == HttpStatusCode.NotModified -> {
+                App.instance.dataStore.edit { settings ->
+                    settings[GitHubReleasesLastCheckedAtKey] = now
+                    network.etag?.let { settings[GitHubReleasesEtagKey] = it }
+                }
+                lastCheckTime = now
+                cachedReleases ?: error("GitHub release cache is empty")
             }
 
-            val networkResult = runCatching {
-                fetchReleasesNetwork(
-                    perPage = perPage,
-                    cachedEtag = cachedEtag,
-                )
-            }.getOrNull()
+            network.status.value in 200..299 && !network.body.isNullOrBlank() -> {
+                val body = network.body
+                val releases = parseReleasesJson(body)
+                val fingerprint = getTopReleaseFingerprint(releases)
 
-            if (networkResult == null) {
-                val fallback = cachedReleases
-                if (fallback != null) {
-                    lastCheckTime = now
-                    return@runCatching fallback
+                App.instance.dataStore.edit { settings ->
+                    settings[GitHubReleasesLastCheckedAtKey] = now
+                    network.etag?.let { settings[GitHubReleasesEtagKey] = it }
+                    settings[GitHubReleasesJsonKey] = body
+                    if (cachedJson != body || cachedFingerprint != fingerprint) {
+                        settings[GitHubReleasesFingerprintKey] = fingerprint
+                    }
                 }
-                throw IllegalStateException("Failed to fetch releases")
+
+                lastCheckTime = now
+                releases
             }
 
-            when {
-                networkResult.status == HttpStatusCode.NotModified -> {
-                    App.instance.dataStore.edit { settings ->
-                        settings[GitHubReleasesLastCheckedAtKey] = now
-                        networkResult.etag?.let { settings[GitHubReleasesEtagKey] = it }
-                    }
-
-                    val fallback = cachedReleases
-                    if (fallback != null) {
-                        lastCheckTime = now
-                        return@runCatching fallback
-                    }
-
-                    throw IllegalStateException("Release cache is empty")
-                }
-
-                networkResult.status.value in 200..299 && !networkResult.body.isNullOrBlank() -> {
-                    val networkBody = networkResult.body
-                    val releases = parseReleasesJson(networkBody)
-                    val newFingerprint = getTopReleaseFingerprint(releases)
-                    val hasPayloadChanged = cachedJson != networkBody
-                    val hasTopReleaseChanged = cachedFingerprint != newFingerprint
-
-                    App.instance.dataStore.edit { settings ->
-                        settings[GitHubReleasesLastCheckedAtKey] = now
-                        networkResult.etag?.let { settings[GitHubReleasesEtagKey] = it }
-
-                        if (hasPayloadChanged || hasTopReleaseChanged || cachedJson.isNullOrBlank()) {
-                            settings[GitHubReleasesJsonKey] = networkBody
-                            settings[GitHubReleasesFingerprintKey] = newFingerprint
-                        }
-                    }
-
+            else -> {
+                if (cachedReleases != null) {
                     lastCheckTime = now
-                    releases
-                }
-
-                else -> {
-                    val fallback = cachedReleases
-                    if (fallback != null) {
-                        lastCheckTime = now
-                        fallback
-                    } else {
-                        throw IllegalStateException("Failed to fetch releases: HTTP ${networkResult.status.value}")
-                    }
+                    cachedReleases
+                } else {
+                    error("GitHub releases request failed: HTTP ${network.status.value}")
                 }
             }
         }
+    }
 }

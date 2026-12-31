@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,19 @@
  */
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.extensions.togglePlayPause
+import com.j.m3play.innertube.models.SongItem
+import com.j.m3play.innertube.models.WatchEndpoint
+import com.j.m3play.models.toMediaMetadata
+import com.j.m3play.playback.queues.YouTubeQueue
+import com.j.m3play.ui.menu.YouTubeSongMenu
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
  
  import androidx.compose.foundation.ExperimentalFoundationApi
  import androidx.compose.foundation.combinedClickable
@@ -67,7 +88,10 @@ package com.j.m3play.ui.screens
  
      val coroutineScope = rememberCoroutineScope()
  
+    val topBarHazeState = rememberHazeState()
+
      LazyVerticalGrid(
+        modifier = Modifier.hazeTopBarSource(topBarHazeState),
          columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
          contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
      ) {
@@ -85,12 +109,21 @@ package com.j.m3play.ui.screens
                          .combinedClickable(
                              onClick = {
                                  when (item) {
+                                     is SongItem -> {
+                                         if (item.id == mediaMetadata?.id) {
+                                             playerConnection.player.togglePlayPause()
+                                         } else {
+                                             playerConnection.playQueue(
+                                                 YouTubeQueue(
+                                                     item.endpoint ?: WatchEndpoint(videoId = item.id),
+                                                     item.toMediaMetadata(),
+                                                 )
+                                             )
+                                         }
+                                     }
                                      is AlbumItem -> navController.navigate("album/${item.id}")
                                      is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
                                      is ArtistItem -> navController.navigate("artist/${item.id}")
-                                     else -> {
-                                         // Do nothing
-                                     }
                                  }
                              },
                              onLongClick = {
@@ -118,8 +151,12 @@ package com.j.m3play.ui.screens
                                              )
                                          }
  
-                                         else -> {
-                                             // Do nothing
+                                         is SongItem -> {
+                                             YouTubeSongMenu(
+                                                 song = item,
+                                                 navController = navController,
+                                                 onDismiss = menuState::dismiss
+                                             )
                                          }
                                      }
                                  }
@@ -139,6 +176,7 @@ package com.j.m3play.ui.screens
      }
  
      TopAppBar(
+         modifier = Modifier.hazeTopBarGlass(topBarHazeState),
          title = { Text(title ?: "") },
          navigationIcon = {
              IconButton(
@@ -151,5 +189,7 @@ package com.j.m3play.ui.screens
                  )
              }
          }
+     ,
+         colors = hazeGlassTopBarColors()
      )
  }

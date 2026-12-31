@@ -1,14 +1,22 @@
 package com.j.m3play.ui.screens.settings
 
+import androidx.compose.ui.res.stringResource
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
+
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,10 +30,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
+import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
 import com.j.m3play.constants.ShowSpotifyPlaylistsKey
 import com.j.m3play.spotify.SpotifyAccountViewModel
-import com.j.m3play.spotify.SpotifyAuth
+import com.j.m3play.ui.component.IconButton
+import com.j.m3play.ui.component.Material3SettingsGroup
+import com.j.m3play.ui.component.Material3SettingsItem
 import com.j.m3play.utils.rememberPreference
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -34,99 +45,126 @@ fun SpotifyLoginScreen(
     navController: NavController,
     viewModel: SpotifyAccountViewModel = hiltViewModel()
 ) {
-    //  Naya ArchiveTune Architecture UI State 
     val spotifyState by viewModel.uiState.collectAsState()
     val (showPlaylists, onShowPlaylistsChange) = rememberPreference(ShowSpotifyPlaylistsKey, true)
-
     var showWebViewSheet by remember { mutableStateOf(false) }
+
+    val topBarHazeState = rememberHazeState()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Spotify Integration", fontWeight = FontWeight.Bold) },
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
+                title = { Text(stringResource(R.string.spotify_integration), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigateUp() }) {
+                    IconButton(
+                        onClick = { navController.navigateUp() },
+                        onLongClick = { navController.navigateUp() }
+                    ) {
                         Icon(painterResource(R.drawable.arrow_back), contentDescription = "Back")
                     }
-                }
+                },
+                colors = hazeGlassTopBarColors()
             )
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.surface
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp),
+                .hazeTopBarSource(topBarHazeState)
+                .verticalScroll(rememberScrollState())
+                .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Spacer(modifier = Modifier.height(paddingValues.calculateTopPadding()))
             if (spotifyState.isAuthenticated) {
-                // CONNECTED STATE 
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AsyncImage(
-                            model = spotifyState.accountAvatarUrl,
-                            contentDescription = "Profile",
-                            modifier = Modifier.size(56.dp).clip(CircleShape),
-                            contentScale = ContentScale.Crop
+                Material3SettingsGroup(
+                    title = "Account",
+                    items = listOf(
+                        Material3SettingsItem(
+                            leadingContent = {
+                                AsyncImage(
+                                    model = spotifyState.accountAvatarUrl,
+                                    contentDescription = "Profile",
+                                    modifier = Modifier.size(42.dp).clip(CircleShape),
+                                    contentScale = ContentScale.Crop
+                                )
+                            },
+                            title = { Text(spotifyState.accountName.ifBlank { "Spotify User" }) },
+                            description = { Text(stringResource(R.string.connected_via_spotify)) },
+                            trailingContent = {
+                                FilledTonalButton(
+                                    onClick = { viewModel.logout() },
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text("Logout", fontWeight = FontWeight.Bold)
+                                }
+                            }
                         )
-                        Spacer(Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Connected as", style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                text = spotifyState.accountName.ifBlank { "Spotify User" },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Button(
-                            onClick = { viewModel.logout() },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        ) {
-                            Text("Logout")
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Show Spotify Playlists", style = MaterialTheme.typography.titleMedium)
-                        Text("Display your playlists in the Library", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = showPlaylists,
-                        onCheckedChange = onShowPlaylistsChange
                     )
-                }
+                )
+
+                Material3SettingsGroup(
+                    title = "Options",
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.library_music),
+                            title = { Text(stringResource(R.string.show_spotify_playlists)) },
+                            description = { Text(stringResource(R.string.display_playlists_in_library)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = showPlaylists,
+                                    onCheckedChange = onShowPlaylistsChange,
+                                    thumbContent = {
+                                        Icon(painterResource(if (showPlaylists) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize))
+                                    }
+                                )
+                            },
+                            onClick = { onShowPlaylistsChange(!showPlaylists) }
+                        )
+                    )
+                )
             } else {
-                //  LOGIN STATE 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(32.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Connect your Spotify Account", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("Login securely through Spotify to access your playlists. Your credentials are not stored in this app.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-
+                    Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Icon(
+                            painterResource(R.drawable.library_music),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Text(
+                            "Connect your Spotify Account",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            "Login securely through Spotify to access your playlists. Your credentials are not stored in this app.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
                         Button(
                             onClick = { showWebViewSheet = true },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            modifier = Modifier.fillMaxWidth().height(56.dp),
                             enabled = !spotifyState.isLoading,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(20.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onPrimaryContainer, contentColor = MaterialTheme.colorScheme.primaryContainer)
                         ) {
                             if (spotifyState.isLoading) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.primaryContainer)
                             } else {
-                                Text("Login to Spotify", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.login_to_spotify), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -140,7 +178,7 @@ fun SpotifyLoginScreen(
             onDismiss = { showWebViewSheet = false },
             onCookiesCaptured = { spDc, spKey ->
                 showWebViewSheet = false
-                viewModel.connectWithCookies(spDc, spKey) // Login ab ye function handle karega
+                viewModel.connectWithCookies(spDc, spKey)
             }
         )
     }
@@ -149,136 +187,44 @@ fun SpotifyLoginScreen(
 @SuppressLint("SetJavaScriptEnabled")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SpotifyLoginSheet(
+fun SpotifyLoginSheet(
     onDismiss: () -> Unit,
-    onCookiesCaptured: (spDc: String, spKey: String) -> Unit,
+    onCookiesCaptured: (String, String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var captured by remember { mutableStateOf(false) }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            webView?.stopLoading()
-            webView?.loadUrl("about:blank")
-            webView?.destroy()
-            webView = null
-        }
-    }
 
     ModalBottomSheet(
-        modifier = Modifier.fillMaxHeight(0.9f),
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Spotify Login",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "Please log in to your account. This window will close automatically.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
             AndroidView(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(MaterialTheme.shapes.large),
+                modifier = Modifier.fillMaxSize(),
                 factory = { context ->
                     WebView(context).apply {
-                        val cookieManager = CookieManager.getInstance()
-                        cookieManager.setAcceptCookie(true)
-                        cookieManager.setAcceptThirdPartyCookies(this, true)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
-                        settings.setSupportZoom(true)
-                        settings.builtInZoomControls = true
-                        settings.displayZoomControls = false
-                        settings.userAgentString = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                        CookieManager.getInstance().removeAllCookies(null)
                         
                         webViewClient = object : WebViewClient() {
-                            private fun captureCookies(url: String?): Boolean {
-                                if (captured) return true
-                                val cookies = readSpotifyCookies(cookieManager, url)
-                                val spDc = cookies["sp_dc"].orEmpty()
-                                if (spDc.isBlank()) return false
-                                captured = true
-                                cookieManager.flush()
-                                onCookiesCaptured(spDc, cookies["sp_key"].orEmpty())
-                                return true
-                            }
-
-                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                return captureCookies(request.url?.toString())
-                            }
-
-                            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                                captureCookies(url)
-                            }
-
                             override fun onPageFinished(view: WebView, url: String?) {
-                                captureCookies(url)
+                                val cookies = CookieManager.getInstance().getCookie(url)
+                                if (cookies != null && cookies.contains("sp_dc") && cookies.contains("sp_key")) {
+                                    val spDc = cookies.split(";").firstOrNull { it.trim().startsWith("sp_dc=") }?.substringAfter("=") ?: ""
+                                    val spKey = cookies.split(";").firstOrNull { it.trim().startsWith("sp_key=") }?.substringAfter("=") ?: ""
+                                    
+                                    if (spDc.isNotBlank() && spKey.isNotBlank()) {
+                                        onCookiesCaptured(spDc, spKey)
+                                    }
+                                }
                             }
                         }
-                        webView = this
-                        
-                        cookieManager.removeAllCookies(null)
-                        cookieManager.flush()
-                        
-                        loadUrl(SpotifyAuth.LOGIN_URL)
+                        loadUrl("https://accounts.spotify.com/en/login")
                     }
-                },
-                update = { view -> webView = view }
+                }
             )
         }
     }
-}
-
-private fun readSpotifyCookies(cookieManager: CookieManager, currentUrl: String?): Map<String, String> {
-    val urls = linkedSetOf(
-        "https://open.spotify.com",
-        "https://accounts.spotify.com",
-        "https://spotify.com",
-    )
-    currentUrl?.toSpotifyCookieOrigin()?.let(urls::add)
-    val cookies = linkedMapOf<String, String>()
-    cookieManager.flush()
-    urls.forEach { url ->
-        cookieManager.getCookie(url)
-            ?.split(";")
-            ?.map(String::trim)
-            ?.filter(String::isNotBlank)
-            ?.forEach { part ->
-                val separator = part.indexOf('=')
-                if (separator <= 0) return@forEach
-                val key = part.substring(0, separator).trim()
-                val value = part.substring(separator + 1).trim()
-                if (key.isNotBlank()) {
-                    cookies[key] = value
-                }
-            }
-    }
-    return cookies
-}
-
-private fun String.toSpotifyCookieOrigin(): String? {
-    val uri = runCatching { Uri.parse(this) }.getOrNull() ?: return null
-    val host = uri.host?.lowercase() ?: return null
-    if (host != "spotify.com" && !host.endsWith(".spotify.com")) return null
-    val scheme = uri.scheme
-        ?.takeIf { it.equals("https", ignoreCase = true) || it.equals("http", ignoreCase = true) }
-        ?: "https"
-    return "$scheme://$host"
 }

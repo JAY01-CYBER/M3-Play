@@ -1,8 +1,17 @@
-
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
 
 @file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package com.j.m3play.ui.component
+
+import com.j.m3play.ui.utils.animatedCurrentSongArtworkShape
+import com.j.m3play.ui.utils.artistArtworkShape
 
 import android.annotation.SuppressLint
 import android.widget.Toast
@@ -73,7 +82,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.blur
+import com.j.m3play.ui.theme.appBlur
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -162,19 +171,19 @@ inline fun ListItem(
 ) {
     val titleColor =
         if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurface
         }
     val subtitleContentColor =
         if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f)
+            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         }
     val trailingContentColor =
         if (isActive) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.colorScheme.onPrimaryContainer
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         }
@@ -187,8 +196,8 @@ inline fun ListItem(
             .padding(horizontal = 8.dp)
             .then(
                 if (isActive) Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
                 else Modifier
             )
     ) {
@@ -240,7 +249,7 @@ fun ListItem(
         if (!subtitle.isNullOrEmpty()) {
             Text(
                 text = subtitle,
-                color = if (isActive) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isActive) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -386,7 +395,10 @@ fun SongListItem(
                     isSelected = isSelected,
                     isActive = isActive,
                     isPlaying = isPlaying,
-                    shape = RoundedCornerShape(ThumbnailCornerRadius),
+                    shape = animatedCurrentSongArtworkShape(
+                        isCurrent = isActive,
+                        inactiveShape = RoundedCornerShape(ThumbnailCornerRadius),
+                    ),
                     placeholderIconRes = if (showSongIconPlaceholder) R.drawable.music_note else null,
                     modifier = Modifier.size(ListThumbnailSize)
                 )
@@ -461,7 +473,10 @@ fun SongGridItem(
             thumbnailUrl = song.song.thumbnailUrl,
             isActive = isActive,
             isPlaying = isPlaying,
-            shape = RoundedCornerShape(GridThumbnailCornerRadius),
+            shape = animatedCurrentSongArtworkShape(
+                isCurrent = isActive,
+                inactiveShape = RoundedCornerShape(GridThumbnailCornerRadius),
+            ),
             modifier = Modifier.size(GridThumbnailHeight)
         )
         if (!isActive) {
@@ -502,7 +517,7 @@ fun ArtistListItem(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(ListThumbnailSize)
-                .clip(CircleShape),
+                .clip(artistArtworkShape(artist.artist.id)),
         )
     },
     trailingContent = trailingContent,
@@ -530,7 +545,7 @@ fun ArtistGridItem(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .clip(artistArtworkShape(artist.artist.id))
         )
     },
     fillMaxWidth = fillMaxWidth,
@@ -1057,7 +1072,7 @@ fun LibraryAlbumSpotlightCard(
         shape = shape,
         colors = CardDefaults.cardColors(
             containerColor = if (isActive) {
-                MaterialTheme.colorScheme.secondaryContainer
+                MaterialTheme.colorScheme.primaryContainer
             } else {
                 MaterialTheme.colorScheme.surfaceContainerLow
             },
@@ -1111,7 +1126,7 @@ fun LibraryAlbumSpotlightCard(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (isActive) {
-                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f)
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
@@ -1242,7 +1257,7 @@ fun MediaMetadataListItem(
                 isActive = isActive,
                 isPlaying = isPlaying,
                 shouldLoadImage = shouldLoadImage,
-                shape = RoundedCornerShape(ThumbnailCornerRadius),
+                shape = animatedCurrentSongArtworkShape(isCurrent = isActive, inactiveShape = RoundedCornerShape(ThumbnailCornerRadius)),
                 modifier = Modifier.size(ListThumbnailSize)
             )
         },
@@ -1307,7 +1322,14 @@ fun YouTubeListItem(
                     isSelected = isSelected,
                     isActive = isActive,
                     isPlaying = isPlaying,
-                    shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
+                    shape = when (item) {
+                        is ArtistItem -> artistArtworkShape(item.id)
+                        is SongItem -> animatedCurrentSongArtworkShape(
+                            isCurrent = isActive,
+                            inactiveShape = RoundedCornerShape(ThumbnailCornerRadius),
+                        )
+                        else -> RoundedCornerShape(ThumbnailCornerRadius)
+                    },
                     modifier = Modifier.size(ListThumbnailSize)
                 )
             },
@@ -1388,7 +1410,14 @@ fun YouTubeGridItem(
     thumbnailContent = {
         val database = LocalDatabase.current
         val playerConnection = LocalPlayerConnection.current ?: return@GridItem
-        val shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(GridThumbnailCornerRadius)
+        val shape = when (item) {
+            is ArtistItem -> artistArtworkShape(item.id)
+            is SongItem -> animatedCurrentSongArtworkShape(
+                isCurrent = isActive,
+                inactiveShape = RoundedCornerShape(GridThumbnailCornerRadius),
+            )
+            else -> RoundedCornerShape(GridThumbnailCornerRadius)
+        }
 
         ItemThumbnail(
             thumbnailUrl = item.thumbnail,
@@ -1448,7 +1477,7 @@ fun LocalSongsGrid(
             thumbnailUrl = thumbnailUrl,
             isActive = isActive,
             isPlaying = isPlaying,
-            shape = RoundedCornerShape(GridThumbnailCornerRadius),
+            shape = animatedCurrentSongArtworkShape(isCurrent = isActive, inactiveShape = RoundedCornerShape(GridThumbnailCornerRadius)),
             modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
             showCenterPlay = true,
             playButtonVisible = false
@@ -1477,7 +1506,7 @@ fun LocalArtistsGrid(
             thumbnailUrl = thumbnailUrl,
             isActive = false,
             isPlaying = false,
-            shape = CircleShape,
+            shape = artistArtworkShape(title),
             modifier = if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier,
             showCenterPlay = false,
             playButtonVisible = false
@@ -1563,9 +1592,14 @@ fun ItemThumbnail(
             }
 
             if (shouldLoadImage && !thumbnailUrl.isNullOrBlank()) {
-                val request = remember(thumbnailUrl, widthPx, heightPx) {
+                val targetBucket = when (maxOf(widthPx ?: 0, heightPx ?: 0)) {
+                    in 1..220 -> 240
+                    in 221..380 -> 400
+                    else -> 544
+                }
+                val request = remember(thumbnailUrl, widthPx, heightPx, targetBucket) {
                     ImageRequest.Builder(context)
-                        .data(thumbnailUrl?.resize(544, 544))
+                        .data(thumbnailUrl?.resize(targetBucket, targetBucket))
                         .allowHardware(true)
                         .apply {
                             if (widthPx != null && heightPx != null) {
@@ -1625,7 +1659,7 @@ fun ItemThumbnail(
             playWhenReady = isPlaying,
             color = if (albumIndex != null) {
                 if (isActive) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
+                    MaterialTheme.colorScheme.onPrimaryContainer
                 } else {
                     MaterialTheme.colorScheme.onSurface
                 }
@@ -1670,9 +1704,14 @@ fun LocalThumbnail(
         val shouldApplySquareCrop = cropThumbnailToSquare && isYouTubeThumb && kotlin.math.abs(thumbnailRatio - 1f) < 0.001f
         val widthPx = if (maxWidth == Dp.Infinity) null else with(density) { maxWidth.roundToPx().coerceAtLeast(1) }
         val heightPx = if (maxHeight == Dp.Infinity) null else with(density) { maxHeight.roundToPx().coerceAtLeast(1) }
-        val request = remember(thumbnailUrl, widthPx, heightPx) {
+        val targetBucket = when (maxOf(widthPx ?: 0, heightPx ?: 0)) {
+            in 1..220 -> 240
+            in 221..380 -> 400
+            else -> 544
+        }
+        val request = remember(thumbnailUrl, widthPx, heightPx, targetBucket) {
             ImageRequest.Builder(context)
-                .data(thumbnailUrl)
+                .data(thumbnailUrl?.resize(targetBucket, targetBucket))
                 .allowHardware(true)
                 .apply {
                     if (widthPx != null && heightPx != null) {

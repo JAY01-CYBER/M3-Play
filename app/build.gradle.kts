@@ -17,14 +17,15 @@ if (localPropertiesFile.exists()) {
 
 android {
     namespace = "com.j.m3play"
-    compileSdk = 36
+    compileSdk = 37
+
 
     defaultConfig {
         applicationId = "com.j.m3play"
         minSdk = 26
         targetSdk = 36
-        versionCode = 143
-        versionName = "3.1.0"
+        versionCode = 145
+        versionName = "3.2.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -33,20 +34,19 @@ android {
             localProperties.getProperty("LASTFM_API_KEY")
                 ?: System.getenv("LASTFM_API_KEY")
                 ?: ""
+        // Private credentials must never be embedded in an APK. Use a trusted backend proxy.
+        buildConfigField("String", "LASTFM_API_KEY", "\"$lastfmApiKey\"")
         val lastfmSecret =
             localProperties.getProperty("LASTFM_SECRET")
                 ?: System.getenv("LASTFM_SECRET")
                 ?: ""
-        buildConfigField("String", "LASTFM_API_KEY", "\"$lastfmApiKey\"")
         buildConfigField("String", "LASTFM_SECRET", "\"$lastfmSecret\"")
 
-        val togetherBearerToken =
-            localProperties.getProperty("TOGETHER_BEARER_TOKEN")
-                ?: System.getenv("TOGETHER_BEARER_TOKEN")
-                ?: ""
-        buildConfigField("String", "TOGETHER_BEARER_TOKEN", "\"$togetherBearerToken\"")
+        // Keep private provider keys on a backend; an APK cannot protect them.
+        buildConfigField("String", "PAXSENIX_API_KEY", "\"\"")
 
-        // === FOOLPROOF SPOTIFY SECRETS LOGIC ===
+        buildConfigField("String", "TOGETHER_BEARER_TOKEN", "\"\"")
+
         var spotifyId = System.getenv("SPOTIFY_CLIENT_ID")
         if (spotifyId.isNullOrEmpty()) {
             spotifyId = localProperties.getProperty("SPOTIFY_CLIENT_ID")
@@ -55,24 +55,38 @@ android {
             spotifyId = "" 
         }
 
-        var spotifySecret = System.getenv("SPOTIFY_CLIENT_SECRET")
-        if (spotifySecret.isNullOrEmpty()) {
-            spotifySecret = localProperties.getProperty("SPOTIFY_CLIENT_SECRET")
-        }
-        if (spotifySecret.isNullOrEmpty()) {
-            spotifySecret = "" 
-        }
-
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"$spotifyId\"")
-        buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"$spotifySecret\"")
+        // Spotify Android/public clients must use PKCE, not a bundled client secret.
+        buildConfigField("String", "SPOTIFY_CLIENT_SECRET", "\"\"")
+        buildConfigField("Long", "DISCORD_APP_ID", "1582016652357410889L")
     }
 
-    flavorDimensions += "abi"
+    flavorDimensions += listOf("variant", "abi")
     productFlavors {
+        create("foss") {
+            dimension = "variant"
+            isDefault = true
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+            buildConfigField("String", "VARIANT", "\"foss\"")
+        }
+        create("gms") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "true")
+            buildConfigField("String", "VARIANT", "\"gms\"")
+        }
+        create("izzy") {
+            dimension = "variant"
+            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
+            buildConfigField("Boolean", "UPDATER_AVAILABLE", "false")
+            buildConfigField("String", "VARIANT", "\"izzy\"")
+        }
         create("universal") {
             dimension = "abi"
+            isDefault = true
             ndk {
-                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86_64")
             }
             buildConfigField("String", "ARCHITECTURE", "\"universal\"")
         }
@@ -131,6 +145,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        prefab = true
     }
 
     dependenciesInfo {
@@ -151,7 +166,7 @@ android {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = false
+            useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "**/libandroidx.graphics.path.so",
                 "**/libdatastore_shared_counter.so"
@@ -162,6 +177,10 @@ android {
             excludes += "META-INF/NOTICE.md"
             excludes += "META-INF/CONTRIBUTORS.md"
             excludes += "META-INF/LICENSE.md"
+            excludes += "META-INF/*.version"
+            excludes += "META-INF/maven/**"
+            excludes += "META-INF/proguard/**"
+            excludes += "DebugProbesKt.bin"
         }
     }
 }
@@ -175,21 +194,30 @@ ksp {
 }
 
 dependencies {
+    implementation(project(":zemercipher"))
+    implementation("io.github.kyant0:backdrop:2.0.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.10.0")
+    
+    // HAZE DEPENDENCIES - ONLY OFFICIAL MODULES
+    implementation(libs.haze)
+    implementation(libs.haze.blur)
+    implementation(libs.haze.blur.materials)
+    implementation(libs.haze.blur.material3)
+    implementation(libs.haze.glass)
+    implementation(libs.haze.glass.material3)
+    
     implementation(libs.guava)
     implementation(libs.coroutines.guava)
     implementation(libs.concurrent.futures)
-    implementation("com.google.code.gson:gson:2.10.1")
-
-    // RETROFIT DEPENDENCIES (Added here)
-    implementation("com.squareup.retrofit2:retrofit:2.9.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
-
+    implementation(libs.gson)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
     implementation(libs.activity)
+    implementation("androidx.browser:browser:1.8.0")
     implementation(libs.navigation)
     implementation(libs.hilt.navigation)
     implementation(libs.datastore)
     implementation(libs.work.runtime)
-
     implementation(libs.compose.runtime)
     implementation(libs.compose.foundation)
     implementation(libs.compose.ui)
@@ -199,21 +227,16 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.compose.animation)
     implementation(libs.compose.reorderable)
-
     implementation(libs.viewmodel)
     implementation(libs.viewmodel.compose)
-
     implementation(libs.material3)
-    implementation("androidx.compose.material:material-icons-extended:1.6.7")
+    implementation(libs.graphics.shapes)
+    implementation(libs.material.icons)
     implementation(libs.palette)
+    implementation(libs.kmpalette.core)
     implementation(libs.multiplatform.markdown)
-
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
-    implementation("io.coil-kt:coil-compose:2.6.0")
-
-
-
     implementation(libs.shimmer)
 
     implementation(libs.media3)
@@ -221,15 +244,18 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.okhttp)
     implementation("androidx.media3:media3-ui:${libs.versions.media3.get()}")
-    implementation(libs.squigglyslider)
+    implementation("androidx.media3:media3-inspector:${libs.versions.media3.get()}")
+
+    // Google Cast - only included in GMS flavor (not available in FOSS/Izzy builds)
+    "gmsImplementation"(libs.media3.cast)
+    "gmsImplementation"(libs.mediarouter)
+    "gmsImplementation"(libs.cast.framework)
 
     implementation(libs.room.runtime)
     implementation(libs.kuromoji.ipadic)
     ksp(libs.room.compiler)
     implementation(libs.room.ktx)
-
     implementation(libs.apache.lang3)
-
     implementation(libs.hilt)
     implementation(libs.jsoup)
     implementation(libs.re2j)
@@ -242,50 +268,43 @@ dependencies {
     implementation(project(":betterlyrics"))
     implementation(project(":kizzy"))
     implementation(project(":simpmusic"))
+    implementation("com.google.oboe:oboe:1.8.1")
     implementation(project(":canvas"))
     implementation(project(":shazamkit"))
     implementation(project(":youlyplus"))
     implementation(project(":paxsenix"))
-    implementation("com.github.Kyant0:m3color:2025.4")
+    implementation(libs.materialKolor)
     implementation(libs.compose.cloudy)
-    implementation("com.airbnb.android:lottie-compose:6.4.0")
-
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.cio)
     implementation(libs.ktor.client.okhttp)
-    implementation("io.ktor:ktor-client-content-negotiation:2.3.11")
+    implementation(libs.ktor.client.content.negotiation)
     implementation(libs.ktor.serialization.json)
     implementation(libs.ktor.client.websockets)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.server.content.negotiation)
-
     coreLibraryDesugaring(libs.desugaring)
-
     implementation(libs.timber)
     testImplementation(libs.junit)
     implementation("com.github.therealbush:translator:1.1.1")
-    implementation("androidx.lifecycle:lifecycle-process:2.10.0")
-    implementation("androidx.compose.material3.adaptive:adaptive:1.2.0")
-    implementation("androidx.compose.animation:animation:1.7.5")
+    implementation(libs.lifecycle.process)
+    implementation(libs.material.adaptive)
+    implementation(libs.compose.animation.core)
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_21)
-        freeCompilerArgs.add("-Xannotation-default-target=param-property")
-        
-        // Yahan par humne Material 3 aur Foundation API ke sabhi warnings ko suppress kar diya hai
         freeCompilerArgs.addAll(
             "-opt-in=kotlin.RequiresOptIn",
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
             "-opt-in=androidx.compose.material3.ExperimentalMaterial3ExpressiveApi",
             "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
-            "-opt-in=androidx.compose.animation.ExperimentalSharedTransitionApi",
-            "-Xcontext-parameters"
+            "-opt-in=androidx.compose.animation.ExperimentalSharedTransitionApi"
         )
-        suppressWarnings.set(true)
+        suppressWarnings.set(false)
     }
 }
 

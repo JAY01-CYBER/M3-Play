@@ -1,16 +1,37 @@
-/*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │  Style: ANDROID 17 (Ultra-Rounded, M3)     │
- * ╰────────────────────────────────────────────╯
- */
-
 package com.j.m3play.ui.screens.settings
 
+import kotlinx.coroutines.launch
+
+import kotlinx.coroutines.Dispatchers
+
+import com.j.m3play.ui.component.TextFieldDialog
+
+import com.j.m3play.ui.component.InfoLabel
+
+import com.j.m3play.ui.component.DefaultDialog
+
+import com.j.m3play.LocalDatabase
+
+import androidx.compose.ui.text.input.TextFieldValue
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.material3.TextButton
+
+import androidx.compose.material3.Checkbox
+
+import android.widget.Toast
+
+import android.content.Context
+
+import android.content.ClipboardManager
+
+import android.content.ClipData
+
+import androidx.compose.material3.MaterialShapes
+import com.j.m3play.ui.utils.toPolygonShape
+
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -23,58 +44,44 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -82,6 +89,7 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.j.m3play.App.Companion.forgetAccount
 import com.j.m3play.BuildConfig
+import com.j.m3play.LocalPlayerAwareWindowInsets
 import com.j.m3play.R
 import com.j.m3play.constants.AccountChannelHandleKey
 import com.j.m3play.constants.AccountEmailKey
@@ -89,22 +97,17 @@ import com.j.m3play.constants.AccountNameKey
 import com.j.m3play.constants.DataSyncIdKey
 import com.j.m3play.constants.InnerTubeCookieKey
 import com.j.m3play.constants.PoTokenKey
-import com.j.m3play.constants.SelectedYtmPlaylistsKey
 import com.j.m3play.constants.UseLoginForBrowse
 import com.j.m3play.constants.VisitorDataKey
 import com.j.m3play.constants.YtmSyncKey
 import com.j.m3play.innertube.YouTube
-import com.j.m3play.innertube.utils.completed
 import com.j.m3play.innertube.utils.parseCookieString
-import com.j.m3play.ui.component.InfoLabel
-import com.j.m3play.ui.component.TextFieldDialog
+import com.j.m3play.ui.component.Material3SettingsGroup
+import com.j.m3play.ui.component.Material3SettingsItem
 import com.j.m3play.ui.screens.buildLoginRoute
 import com.j.m3play.utils.Updater
-import com.j.m3play.utils.dataStore
 import com.j.m3play.utils.rememberPreference
 import com.j.m3play.viewmodels.HomeViewModel
-import kotlinx.coroutines.launch
-import androidx.datastore.preferences.core.edit
 
 @Composable
 fun AccountSettings(
@@ -113,7 +116,6 @@ fun AccountSettings(
     latestVersionName: String
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
 
     val (accountNamePref, onAccountNameChange) = rememberPreference(AccountNameKey, "")
     val (accountEmail, onAccountEmailChange) = rememberPreference(AccountEmailKey, "")
@@ -135,12 +137,186 @@ fun AccountSettings(
     var showTokenEditor by remember { mutableStateOf(false) }
     var showPlaylistDialog by remember { mutableStateOf(false) }
 
-    val hasUpdate = !Updater.isSameVersion(latestVersionName, BuildConfig.VERSION_NAME)
+    val database = LocalDatabase.current
+    val coroutineScope = rememberCoroutineScope()
+    val hasUpdate = BuildConfig.UPDATER_AVAILABLE && Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
+
+    if (showTokenEditor) {
+        val formattedToken = remember(
+            innerTubeCookie,
+            visitorData,
+            dataSyncId,
+            poToken,
+            accountNamePref,
+            accountEmail,
+            accountChannelHandle
+        ) {
+            """
+            ***INNERTUBE COOKIE*** =$innerTubeCookie
+            ***VISITOR DATA*** =$visitorData
+            ***DATASYNC ID*** =$dataSyncId
+            ***PO TOKEN*** =$poToken
+            ***ACCOUNT NAME*** =$accountNamePref
+            ***ACCOUNT EMAIL*** =$accountEmail
+            ***ACCOUNT CHANNEL HANDLE*** =$accountChannelHandle
+            """.trimIndent()
+        }
+
+        TextFieldDialog(
+            initialTextFieldValue = TextFieldValue(formattedToken),
+            singleLine = false,
+            maxLines = 20,
+            autoFocus = false,
+            isInputValid = { input ->
+                val trimmed = input.trim()
+                trimmed.isNotEmpty() && (
+                    trimmed.contains("***INNERTUBE COOKIE***") ||
+                        "SAPISID" in parseCookieString(trimmed)
+                    )
+            },
+            onDone = { data ->
+                var parsedCookie: String? = null
+                val lines = data.lines()
+                val hasMarkers = lines.any { it.trimStart().startsWith("***") }
+                if (hasMarkers) {
+                    lines.forEach { line ->
+                        when {
+                            line.startsWith("***INNERTUBE COOKIE*** =") -> {
+                                parsedCookie = line.substringAfter("***INNERTUBE COOKIE*** =").trim()
+                                onInnerTubeCookieChange(parsedCookie.orEmpty())
+                            }
+                            line.startsWith("***VISITOR DATA*** =") -> {
+                                onVisitorDataChange(line.substringAfter("***VISITOR DATA*** =").trim())
+                            }
+                            line.startsWith("***DATASYNC ID*** =") -> {
+                                onDataSyncIdChange(line.substringAfter("***DATASYNC ID*** =").trim())
+                            }
+                            line.startsWith("***PO TOKEN*** =") -> {
+                                onPoTokenChange(line.substringAfter("***PO TOKEN*** =").trim())
+                            }
+                            line.startsWith("***ACCOUNT NAME*** =") -> {
+                                onAccountNameChange(line.substringAfter("***ACCOUNT NAME*** =").trim())
+                            }
+                            line.startsWith("***ACCOUNT EMAIL*** =") -> {
+                                onAccountEmailChange(line.substringAfter("***ACCOUNT EMAIL*** =").trim())
+                            }
+                            line.startsWith("***ACCOUNT CHANNEL HANDLE*** =") -> {
+                                onAccountChannelHandleChange(line.substringAfter("***ACCOUNT CHANNEL HANDLE*** =").trim())
+                            }
+                        }
+                    }
+                } else {
+                    parsedCookie = data.trim()
+                    onInnerTubeCookieChange(parsedCookie.orEmpty())
+                }
+                val newCookie = parsedCookie
+                if (!newCookie.isNullOrBlank()) {
+                    runCatching { YouTube.cookie = newCookie }
+                }
+                showToken = false
+            },
+            onDismiss = {
+                showTokenEditor = false
+                showToken = false
+            },
+            extraContent = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("M3Play Token", formattedToken))
+                            Toast.makeText(context, R.string.token_copied, Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.token_shown),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    InfoLabel(text = "Keep this token private. Do not share it with anyone.")
+                }
+            }
+        )
+    }
+
+    if (showPlaylistDialog) {
+        val allPlaylists by database.playlistsByNameAsc().collectAsState(initial = emptyList())
+        val syncablePlaylists = remember(allPlaylists) {
+            allPlaylists.filter { it.playlist.browseId != null }
+        }
+
+        DefaultDialog(
+            onDismiss = { showPlaylistDialog = false },
+            title = { Text(stringResource(R.string.select_playlist_to_sync)) },
+            contentScrollable = true,
+            buttons = {
+                TextButton(onClick = { showPlaylistDialog = false }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            }
+        ) {
+            if (syncablePlaylists.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.not_logged_in).takeIf { !isLoggedIn } ?: "No YouTube playlists synced yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    syncablePlaylists.forEach { playlist ->
+                        val checked = playlist.playlist.isAutoSync
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        database.query {
+                                            update(playlist.playlist.copy(isAutoSync = !checked))
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { newVal ->
+                                    coroutineScope.launch(Dispatchers.IO) {
+                                        database.query {
+                                            update(playlist.playlist.copy(isAutoSync = newVal))
+                                        }
+                                    }
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = playlist.playlist.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
-            .background(MaterialTheme.colorScheme.surface)
+            .background(Color.Transparent)
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
     ) {
         AccountSettingsHeader(onClose = onClose)
 
@@ -164,132 +340,133 @@ fun AccountSettings(
                 }
             )
 
-            if (showTokenEditor) {
-                TokenEditorDialog(
-                    innerTubeCookie = innerTubeCookie,
-                    visitorData = visitorData,
-                    dataSyncId = dataSyncId,
-                    accountNamePref = accountNamePref,
-                    accountEmail = accountEmail,
-                    accountChannelHandle = accountChannelHandle,
-                    onInnerTubeCookieChange = onInnerTubeCookieChange,
-                    onPoTokenChange = onPoTokenChange,
-                    onVisitorDataChange = onVisitorDataChange,
-                    onDataSyncIdChange = onDataSyncIdChange,
-                    onAccountNameChange = onAccountNameChange,
-                    onAccountEmailChange = onAccountEmailChange,
-                    onAccountChannelHandleChange = onAccountChannelHandleChange,
-                    onDismiss = { showTokenEditor = false }
-                )
-            }
-
             AnimatedVisibility(
                 visible = isLoggedIn,
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically()
             ) {
-                SettingsSection(title = stringResource(R.string.account)) {
-                    SettingsToggleItem(
-                        icon = painterResource(R.drawable.add_circle),
-                        title = stringResource(R.string.more_content),
-                        subtitle = stringResource(R.string.use_login_for_browse_desc),
-                        checked = useLoginForBrowse,
-                        onCheckedChange = {
-                            YouTube.useLoginForBrowse = it
-                            onUseLoginForBrowseChange(it)
+                Material3SettingsGroup(
+                    title = stringResource(R.string.account),
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.add_circle),
+                            title = { Text(stringResource(R.string.more_content)) },
+                            description = { Text(stringResource(R.string.use_login_for_browse_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = useLoginForBrowse,
+                                    onCheckedChange = {
+                                        YouTube.useLoginForBrowse = it
+                                        onUseLoginForBrowseChange(it)
+                                    },
+                                    thumbContent = { Icon(painterResource(if (useLoginForBrowse) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                                )
+                            },
+                            onClick = {
+                                val newState = !useLoginForBrowse
+                                YouTube.useLoginForBrowse = newState
+                                onUseLoginForBrowseChange(newState)
+                            }
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.cached),
+                            title = { Text(stringResource(R.string.yt_sync)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = ytmSync,
+                                    onCheckedChange = onYtmSyncChange,
+                                    thumbContent = { Icon(painterResource(if (ytmSync) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                                )
+                            },
+                            onClick = { onYtmSyncChange(!ytmSync) }
+                        )
+                    )
+                )
+            }
+
+            Material3SettingsGroup(
+                title = stringResource(R.string.integration),
+                items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.playlist_add),
+                        title = { Text(stringResource(R.string.select_playlist_to_sync)) },
+                        onClick = { showPlaylistDialog = true }
+                    ),
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.integration),
+                        title = { Text(stringResource(R.string.integration)) },
+                        description = { Text(stringResource(R.string.account_integrations_summary)) },
+                        showChevron = true,
+                        onClick = {
+                            onClose()
+                            navController.navigate("settings/integration")
+                        }
+                    ),
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.fire),
+                        title = { Text(stringResource(R.string.music_together)) },
+                        showChevron = true,
+                        onClick = {
+                            onClose()
+                            navController.navigate("settings/music_together")
                         }
                     )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 72.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
+                )
+            )
+
+            Material3SettingsGroup(
+                title = stringResource(R.string.misc),
+                items = listOf(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.token),
+                        title = {
+                            Text(
+                                when {
+                                    !isLoggedIn -> stringResource(R.string.advanced_login)
+                                    showToken -> stringResource(R.string.token_shown)
+                                    else -> stringResource(R.string.token_hidden)
+                                }
+                            )
+                        },
+                        onClick = {
+                            if (!isLoggedIn) showTokenEditor = true
+                            else if (!showToken) showToken = true
+                            else showTokenEditor = true
+                        }
                     )
-                    SettingsToggleItem(
-                        icon = painterResource(R.drawable.cached),
-                        title = stringResource(R.string.yt_sync),
-                        checked = ytmSync,
-                        onCheckedChange = onYtmSyncChange
-                    )
+                )
+            )
+
+            Material3SettingsGroup(
+                items = buildList {
+                    add(Material3SettingsItem(
+                        icon = painterResource(R.drawable.settings),
+                        title = { Text(stringResource(R.string.settings)) },
+                        showBadge = hasUpdate,
+                        showChevron = true,
+                        onClick = {
+                            onClose()
+                            navController.navigate("settings")
+                        }
+                    ))
+                    if (hasUpdate) {
+                        add(Material3SettingsItem(
+                            icon = painterResource(R.drawable.update),
+                            title = { Text(stringResource(R.string.new_version_available)) },
+                            description = { Text(latestVersionName) },
+                            showChevron = true,
+                            onClick = {
+                                onClose()
+                                navController.navigate("settings/update")
+                            }
+                        ))
+                    }
                 }
-            }
-
-            SettingsSection(title = stringResource(R.string.integration)) {
-                SettingsClickableItem(
-                    icon = painterResource(R.drawable.playlist_add),
-                    title = stringResource(R.string.select_playlist_to_sync),
-                    onClick = { showPlaylistDialog = true }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 72.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                )
-                SettingsClickableItem(
-                    icon = painterResource(R.drawable.integration),
-                    title = stringResource(R.string.integration),
-                    subtitle = "Discord, Last.fm, ListenBrainz",
-                    onClick = {
-                        onClose()
-                        navController.navigate("settings/integration")
-                    }
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 72.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                )
-                SettingsClickableItem(
-                    icon = painterResource(R.drawable.fire),
-                    title = stringResource(R.string.music_together),
-                    onClick = {
-                        onClose()
-                        navController.navigate("settings/music_together")
-                    }
-                )
-            }
-
-            SettingsSection(title = stringResource(R.string.misc)) {
-                SettingsClickableItem(
-                    icon = painterResource(R.drawable.token),
-                    title = when {
-                        !isLoggedIn -> stringResource(R.string.advanced_login)
-                        showToken -> stringResource(R.string.token_shown)
-                        else -> stringResource(R.string.token_hidden)
-                    },
-                    onClick = {
-                        if (!isLoggedIn) showTokenEditor = true
-                        else if (!showToken) showToken = true
-                        else showTokenEditor = true
-                    }
-                )
-            }
-
-            SettingsSection {
-                SettingsClickableItem(
-                    icon = painterResource(R.drawable.settings),
-                    title = stringResource(R.string.settings),
-                    showBadge = hasUpdate,
-                    onClick = {
-                        onClose()
-                        navController.navigate("settings")
-                    }
-                )
-                if (hasUpdate) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 72.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                    UpdateAvailableItem(
-                        latestVersion = latestVersionName,
-                        onClick = { uriHandler.openUri(Updater.getLatestDownloadUrl()) }
-                    )
-                }
-            }
+            )
 
             AppVersionFooter()
             Spacer(Modifier.height(32.dp))
         }
-    }
-
-    if (showPlaylistDialog) {
-        PlaylistSelectionDialog(onDismiss = { showPlaylistDialog = false })
     }
 }
 
@@ -302,7 +479,7 @@ private fun AccountSettingsHeader(onClose: () -> Unit) {
                 Brush.verticalGradient(
                     colors = listOf(
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                        MaterialTheme.colorScheme.surface
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.08f)
                     )
                 )
             )
@@ -357,22 +534,16 @@ private fun AccountCard(
     onAccountClick: () -> Unit,
     onLogout: () -> Unit
 ) {
-    val cardColor by animateColorAsState(
-        targetValue = if (isLoggedIn)
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-        else
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-        animationSpec = tween(300),
-        label = "cardColor"
-    )
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(32.dp))
             .clickable(onClick = onAccountClick),
         shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = cardColor),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isLoggedIn) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.42f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
@@ -384,7 +555,7 @@ private fun AccountCard(
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(CircleShape)
+                    .clip(MaterialShapes.Cookie9Sided.toPolygonShape())
                     .background(
                         if (isLoggedIn) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
                         else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f)
@@ -396,7 +567,7 @@ private fun AccountCard(
                         model = accountImageUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(64.dp).clip(CircleShape)
+                        modifier = Modifier.size(64.dp).clip(MaterialShapes.Cookie9Sided.toPolygonShape())
                     )
                 } else {
                     Icon(
@@ -462,221 +633,6 @@ private fun AccountCard(
 }
 
 @Composable
-private fun SettingsSection(
-    title: String? = null,
-    content: @Composable () -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (title != null) {
-            Text(
-                text = title.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = MaterialTheme.typography.labelMedium.letterSpacing * 1.5f,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-            )
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp), // Android 17 style
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-        ) {
-            Column {
-                content()
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsClickableItem(
-    icon: Painter,
-    title: String,
-    subtitle: String? = null,
-    showBadge: Boolean = false,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (showBadge) {
-                BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) }) {
-                    Icon(painter = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-                }
-            } else {
-                Icon(painter = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-
-        Spacer(Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        Icon(
-            painter = painterResource(R.drawable.navigate_next),
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-        )
-    }
-}
-
-@Composable
-private fun SettingsToggleItem(
-    icon: Painter,
-    title: String,
-    subtitle: String? = null,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painter = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-
-        Spacer(Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            if (subtitle != null) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-        )
-    }
-}
-
-@Composable
-private fun UpdateAvailableItem(
-    latestVersion: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f),
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
-                        )
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) }) {
-                Icon(painter = painterResource(R.drawable.update), contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            }
-        }
-
-        Spacer(Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.new_version_available),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.tertiary
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = latestVersion,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primary
-        ) {
-            Text(
-                text = stringResource(R.string.update_text),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-            )
-        }
-    }
-}
-
-@Composable
 private fun AppVersionFooter() {
     Column(
         modifier = Modifier
@@ -687,220 +643,14 @@ private fun AppVersionFooter() {
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
             fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
         )
     }
-}
-
-@Composable
-private fun TokenEditorDialog(
-    innerTubeCookie: String,
-    visitorData: String,
-    dataSyncId: String,
-    accountNamePref: String,
-    accountEmail: String,
-    accountChannelHandle: String,
-    onInnerTubeCookieChange: (String) -> Unit,
-    onPoTokenChange: (String) -> Unit,
-    onVisitorDataChange: (String) -> Unit,
-    onDataSyncIdChange: (String) -> Unit,
-    onAccountNameChange: (String) -> Unit,
-    onAccountEmailChange: (String) -> Unit,
-    onAccountChannelHandleChange: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val text = """
-        ***INNERTUBE COOKIE*** =$innerTubeCookie
-        ***VISITOR DATA*** =$visitorData
-        ***DATASYNC ID*** =$dataSyncId
-        ***PO TOKEN*** =${YouTube.poToken.orEmpty()}
-        ***ACCOUNT NAME*** =$accountNamePref
-        ***ACCOUNT EMAIL*** =$accountEmail
-        ***ACCOUNT CHANNEL HANDLE*** =$accountChannelHandle
-    """.trimIndent()
-
-    TextFieldDialog(
-        initialTextFieldValue = TextFieldValue(text),
-        onDone = { data ->
-            data.split("\n").forEach {
-                when {
-                    it.startsWith("***INNERTUBE COOKIE*** =") -> onInnerTubeCookieChange(it.substringAfter("="))
-                    it.startsWith("***VISITOR DATA*** =") -> onVisitorDataChange(it.substringAfter("="))
-                    it.startsWith("***DATASYNC ID*** =") -> onDataSyncIdChange(it.substringAfter("="))
-                    it.startsWith("***PO TOKEN*** =") -> onPoTokenChange(it.substringAfter("="))
-                    it.startsWith("***ACCOUNT NAME*** =") -> onAccountNameChange(it.substringAfter("="))
-                    it.startsWith("***ACCOUNT EMAIL*** =") -> onAccountEmailChange(it.substringAfter("="))
-                    it.startsWith("***ACCOUNT CHANNEL HANDLE*** =") -> onAccountChannelHandleChange(it.substringAfter("="))
-                }
-            }
-        },
-        onDismiss = onDismiss,
-        singleLine = false,
-        maxLines = 20,
-        isInputValid = {
-            it.isNotEmpty() && "SAPISID" in parseCookieString(it)
-        },
-        extraContent = {
-            InfoLabel(text = stringResource(R.string.token_adv_login_description))
-        }
-    )
-}
-
-@Composable
-private fun PlaylistSelectionDialog(onDismiss: () -> Unit) {
-    val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val (initialSelected, _) = rememberPreference(SelectedYtmPlaylistsKey, "")
-    val selectedList = remember { mutableStateListOf<String>() }
-
-    LaunchedEffect(initialSelected) {
-        selectedList.clear()
-        if (initialSelected.isNotEmpty()) {
-            selectedList.addAll(
-                initialSelected.split(',')
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-            )
-        }
-    }
-
-    var loading by remember { mutableStateOf(true) }
-    val playlists = remember { mutableStateListOf<com.j.m3play.innertube.models.PlaylistItem>() }
-
-    LaunchedEffect(Unit) {
-        loading = true
-        com.j.m3play.innertube.YouTube
-            .library("FEmusic_liked_playlists")
-            .completed()
-            .onSuccess { page ->
-                playlists.clear()
-                playlists.addAll(
-                    page.items
-                        .filterIsInstance<com.j.m3play.innertube.models.PlaylistItem>()
-                        .filterNot { it.id == "LM" || it.id == "SE" }
-                        .reversed()
-                )
-            }
-        loading = false
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    coroutineScope.launch {
-                        context.dataStore.edit { prefs ->
-                            prefs[SelectedYtmPlaylistsKey] = selectedList.joinToString(",")
-                        }
-                    }
-                    onDismiss()
-                }
-            ) {
-                Text(
-                    text = stringResource(R.string.save),
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.cancel_button))
-            }
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.select_playlist_to_sync),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-        },
-        text = {
-            if (loading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(200.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(48.dp),
-                        strokeWidth = 3.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.height(400.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    items(playlists) { pl ->
-                        val isSelected = selectedList.contains(pl.id)
-                        val backgroundColor by animateColorAsState(
-                            targetValue = if (isSelected)
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                            else
-                                Color.Transparent,
-                            label = "playlistItemColor"
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(backgroundColor)
-                                .clickable {
-                                    if (isSelected) selectedList.remove(pl.id)
-                                    else selectedList.add(pl.id)
-                                }
-                                .padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = isSelected,
-                                onCheckedChange = { checked ->
-                                    if (checked) selectedList.add(pl.id)
-                                    else selectedList.remove(pl.id)
-                                },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = MaterialTheme.colorScheme.primary
-                                )
-                            )
-
-                            Spacer(Modifier.width(8.dp))
-
-                            AsyncImage(
-                                model = pl.thumbnail,
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(8.dp)),
-                                contentScale = ContentScale.Crop
-                            )
-
-                            Spacer(Modifier.width(12.dp))
-
-                            Text(
-                                text = pl.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    )
 }

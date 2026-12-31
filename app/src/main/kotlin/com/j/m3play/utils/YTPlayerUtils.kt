@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Utility Module
  *
  * Internal helper functions
@@ -13,11 +21,16 @@ import com.j.m3play.constants.AudioQuality
 import com.j.m3play.constants.PlayerStreamClient
 import com.j.m3play.innertube.NewPipeUtils
 import com.j.m3play.innertube.YouTube
+import com.j.m3play.innertube.utils.parseCookieString
 import com.j.m3play.innertube.models.YouTubeClient
 import com.j.m3play.innertube.models.YouTubeClient.Companion.IOS
 import com.j.m3play.innertube.models.YouTubeClient.Companion.TVHTML5_SIMPLY_EMBEDDED_PLAYER
 import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import com.j.m3play.innertube.models.response.PlayerResponse
+import com.zemer.cipher.CipherDeobfuscator
+import com.zemer.cipher.potoken.PoTokenResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.j.m3play.innertube.models.YouTubeClient.Companion.ANDROID_CREATOR
 import com.j.m3play.innertube.models.YouTubeClient.Companion.ANDROID_MUSIC
 import com.j.m3play.innertube.models.YouTubeClient.Companion.ANDROID_TESTSUITE
@@ -30,8 +43,10 @@ import com.j.m3play.innertube.models.YouTubeClient.Companion.IOS_MUSIC
 import com.j.m3play.innertube.models.YouTubeClient.Companion.MOBILE
 import com.j.m3play.innertube.models.YouTubeClient.Companion.TVHTML5
 import com.j.m3play.innertube.models.YouTubeClient.Companion.VISIONOS
+import com.j.m3play.innertube.models.YouTubeClient.Companion.MWEB
 import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB
 import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB_CREATOR
+import com.j.m3play.innertube.models.YouTubeClient.Companion.WEB_EMBEDDED
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -86,6 +101,8 @@ object YTPlayerUtils {
         ANDROID_MUSIC,
         IOS_MUSIC,
         ANDROID_VR_NO_AUTH,
+        WEB_EMBEDDED,
+        MWEB,
         ANDROID_VR_1_61_48,
         ANDROID_VR_1_43_32,
         ANDROID_CREATOR,
@@ -104,8 +121,28 @@ object YTPlayerUtils {
         val expiresAtMs: Long,
     )
 
+    data class ZemerStreamDiagnostics(
+        val clientName: String,
+        val decipherMethod: String,
+        val playerHash: String?,
+        val signatureTimestamp: Int?,
+        val poTokenStatus: String,
+        val configEpoch: Int,
+    )
+
+    private data class UrlResolutionTrace(
+        val usedZemerSignature: Boolean,
+        val usedNewPipeFallback: Boolean,
+        val nTransformed: Boolean,
+    )
+
     private val streamUrlCache = ConcurrentHashMap<String, CachedStreamUrl>()
     private val failedStreamClientsUntil = ConcurrentHashMap<String, Long>()
+    private val urlResolutionTraces = ConcurrentHashMap<String, UrlResolutionTrace>()
+    private val streamDiagnosticsCache = ConcurrentHashMap<String, ZemerStreamDiagnostics>()
+
+    fun getStreamDiagnostics(videoId: String): ZemerStreamDiagnostics? =
+        streamDiagnosticsCache[videoId]
 
     fun invalidateCachedStreamUrls(videoId: String) {
         val prefix = "$videoId:"
@@ -207,14 +244,23 @@ object YTPlayerUtils {
         val signatureTimestamp = getSignatureTimestampOrNull(videoId)
         Timber.tag(logTag).v("Signature timestamp: $signatureTimestamp")
 
-        val isLoggedIn = YouTube.cookie != null
+        // A non-null cookie string is not sufficient: only a cookie jar containing
+        // SAPISID can produce the SAPISIDHASH header used by login-capable clients.
+        val isLoggedIn = YouTube.cookie
+            ?.let(::parseCookieString)
+            ?.get("SAPISID")
+            ?.isNotBlank() == true
         val sessionId = if (isLoggedIn) YouTube.dataSyncId else YouTube.visitorData
-        Timber.tag(logTag).v("Session authentication status: ${if (isLoggedIn) "Logged in" else "Not logged in"} (sessionId=${sessionId.orEmpty()})")
+        Timber.tag(logTag).i(
+            "YouTube auth state: ${if (isLoggedIn) "SAPISID available" else "anonymous"}; " +
+                "dataSyncIdAvailable=${!YouTube.dataSyncId.isNullOrBlank()}, visitorDataAvailable=${!YouTube.visitorData.isNullOrBlank()}"
+        )
 
         var format: PlayerResponse.StreamingData.Format? = null
         var streamUrl: String? = null
         var streamExpiresInSeconds: Int? = null
         var streamPlayerResponse: PlayerResponse? = null
+        var streamClientUsed: YouTubeClient? = null
 
         val orderedFallbackClients =
             (
@@ -227,7 +273,10 @@ object YTPlayerUtils {
 
         val preferredYouTubeClient =
             when (preferredStreamClient) {
-                PlayerStreamClient.ANDROID_VR -> ANDROID_VR_NO_AUTH
+                // ANDROID_VR_NO_AUTH cannot use the signed-in account session. When
+                // SAPISID is available, prefer WEB_REMIX just as Glossy does for
+                // authenticated playback; keep VR as the anonymous fallback.
+                PlayerStreamClient.ANDROID_VR -> if (isLoggedIn) WEB_REMIX else ANDROID_VR_NO_AUTH
                 PlayerStreamClient.WEB_REMIX -> WEB_REMIX
                 PlayerStreamClient.IOS -> IOS
                 PlayerStreamClient.TVHTML5 -> TVHTML5
@@ -235,11 +284,50 @@ object YTPlayerUtils {
             }
 
         val metadataClient =
-            preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
+            if (isLoggedIn) MAIN_CLIENT
+            else preferredYouTubeClient.takeIf { preferredStreamClient == PlayerStreamClient.ANDROID_VR } ?: MAIN_CLIENT
+
+        // Generate a video-bound Web PoToken at most once for this playback resolution.
+        // If BotGuard/WebView is unavailable, keep the existing NewPipe/client fallback path.
+        var zemerStsAttempted = false
+        var zemerSignatureTimestamp: Int? = null
+        suspend fun getZemerSignatureTimestamp(): Int? {
+            if (!zemerStsAttempted) {
+                zemerStsAttempted = true
+                zemerSignatureTimestamp = ZemerPoTokenProvider.signatureTimestamp()
+                Timber.tag(logTag).i(
+                    if (zemerSignatureTimestamp != null)
+                        "Using Zemer player signature timestamp across player clients: $zemerSignatureTimestamp"
+                    else
+                        "Zemer player signature timestamp unavailable; using existing STS fallback"
+                )
+            }
+            return zemerSignatureTimestamp
+        }
+
+        var zemerTokenAttempted = false
+        var zemerTokens: PoTokenResult? = null
+        suspend fun getZemerTokensForWebClient(): PoTokenResult? {
+            if (!zemerTokenAttempted) {
+                zemerTokenAttempted = true
+                val visitor = YouTube.visitorData
+                    ?: YouTube.visitorData().getOrNull()?.also { YouTube.visitorData = it }
+                if (!visitor.isNullOrBlank()) {
+                    zemerTokens = ZemerPoTokenProvider.generate(videoId, visitor)
+                }
+            }
+            return zemerTokens
+        }
 
         Timber.tag(logTag).i("Fetching metadata response using client: ${metadataClient.clientName}")
+        val metadataPoToken = if (requiresWebPoToken(metadataClient)) {
+            getZemerTokensForWebClient()?.playerRequestPoToken
+        } else null
+        // Zemer's cipher engine uses this exact player.js. Keep every client player
+        // request on the same STS so any cipher returned by that response matches it.
+        val metadataSts = getZemerSignatureTimestamp() ?: signatureTimestamp
         val metadataPlayerResponse =
-            YouTube.player(videoId, playlistId, metadataClient, signatureTimestamp).getOrThrow()
+            YouTube.player(videoId, playlistId, metadataClient, metadataSts, metadataPoToken).getOrThrow()
         val audioConfig = metadataPlayerResponse.playerConfig?.audioConfig
         val videoDetails = metadataPlayerResponse.videoDetails
         val playbackTracking = metadataPlayerResponse.playbackTracking
@@ -266,6 +354,7 @@ object YTPlayerUtils {
             streamUrl = null
             streamExpiresInSeconds = null
             streamPlayerResponse = null
+            streamClientUsed = null
 
             Timber.tag(logTag).v(
                 "Trying ${if (client == MAIN_CLIENT) "MAIN_CLIENT" else "fallback client"} ${index + 1}/${streamClients.size}: ${client.clientName}"
@@ -281,7 +370,11 @@ object YTPlayerUtils {
                     metadataPlayerResponse
                 } else {
                     Timber.tag(logTag).i("Fetching player response for fallback client: ${client.clientName}")
-                    YouTube.player(videoId, playlistId, client, signatureTimestamp).getOrNull()
+                    val clientPoToken = if (requiresWebPoToken(client)) {
+                        getZemerTokensForWebClient()?.playerRequestPoToken
+                    } else null
+                    val clientSts = getZemerSignatureTimestamp() ?: signatureTimestamp
+                    YouTube.player(videoId, playlistId, client, clientSts, clientPoToken).getOrNull()
                 }
 
             if (streamPlayerResponse == null) continue
@@ -321,15 +414,19 @@ object YTPlayerUtils {
 
             for (candidate in candidates.asSequence().take(6)) {
                 if (isLoggedIn && expectedDurationMs != null && isLikelyPreview(candidate, expectedDurationMs)) continue
-                if (shouldSkipCipheredWebCandidate(client, candidate)) continue
-                val cacheKey = buildCacheKey(videoId, candidate.itag)
+                val cacheKey = buildCacheKey(videoId, candidate.itag, client.clientName)
                 val cached = streamUrlCache[cacheKey]
-                val candidateUrl =
+                val baseCandidateUrl =
                     if (cached != null && cached.expiresAtMs > System.currentTimeMillis()) {
                         cached.url
                     } else {
                         findUrlOrNull(candidate, videoId, client)
                     } ?: continue
+                val candidateUrl = if (requiresWebPoToken(client)) {
+                    getZemerTokensForWebClient()?.streamingDataPoToken?.let { token ->
+                        appendPoToken(baseCandidateUrl, token)
+                    } ?: baseCandidateUrl
+                } else baseCandidateUrl
                 selectedFormat = candidate
                 selectedUrl = candidateUrl
                 break
@@ -339,6 +436,7 @@ object YTPlayerUtils {
 
             format = selectedFormat
             streamUrl = selectedUrl
+            streamClientUsed = client
             streamExpiresInSeconds = streamPlayerResponse.streamingData?.expiresInSeconds
 
             if (streamExpiresInSeconds == null) continue
@@ -417,9 +515,39 @@ object YTPlayerUtils {
 
         Timber.tag(logTag).i("Successfully obtained playback data with format: ${format.mimeType}, bitrate: ${format.bitrate}")
 
-        streamUrlCache[buildCacheKey(videoId, format.itag)] =
+        val resolvedClientName = streamClientUsed?.clientName ?: "UNKNOWN"
+        val trace = urlResolutionTraces["$videoId:${format.itag}"]
+        val decipherMethod = when {
+            trace?.usedZemerSignature == true && trace.nTransformed -> "Zemer Cipher (sig + n)"
+            trace?.usedZemerSignature == true -> "Zemer Cipher (sig)"
+            trace?.usedNewPipeFallback == true && trace.nTransformed -> "NewPipe + Zemer n-param"
+            trace?.usedNewPipeFallback == true -> "NewPipe Fallback"
+            trace?.nTransformed == true -> "Direct URL + Zemer n-param"
+            format.url != null -> "Direct Stream URL"
+            else -> "Zemer Cipher"
+        }
+        val poTokenStatus = when {
+            streamClientUsed != null && requiresWebPoToken(streamClientUsed) -> {
+                if (!zemerTokens?.streamingDataPoToken.isNullOrBlank() || !zemerTokens?.playerRequestPoToken.isNullOrBlank()) {
+                    "Attached (Web PoToken)"
+                } else {
+                    "Unavailable (Fallback)"
+                }
+            }
+            else -> "Not required (Native Client)"
+        }
+        streamDiagnosticsCache[videoId] = ZemerStreamDiagnostics(
+            clientName = resolvedClientName,
+            decipherMethod = decipherMethod,
+            playerHash = CipherDeobfuscator.lastUsedPlayerHash,
+            signatureTimestamp = zemerSignatureTimestamp,
+            poTokenStatus = poTokenStatus,
+            configEpoch = com.zemer.cipher.PlayerConfigStore.configEpoch,
+        )
+
+        streamUrlCache[buildCacheKey(videoId, format.itag, resolvedClientName)] =
             CachedStreamUrl(
-                url = streamUrl,
+                url = removePoToken(streamUrl),
                 expiresAtMs = System.currentTimeMillis() + (streamExpiresInSeconds * 1000L),
             )
 
@@ -441,9 +569,47 @@ object YTPlayerUtils {
         playlistId: String? = null,
     ): Result<PlayerResponse> {
         Timber.tag(logTag).i("Fetching metadata-only player response for videoId: $videoId using MAIN_CLIENT: ${MAIN_CLIENT.clientName}")
-        return YouTube.player(videoId, playlistId, client = MAIN_CLIENT)
-            .onSuccess { Timber.tag(logTag).d("Successfully fetched metadata") }
-            .onFailure { Timber.tag(logTag).e(it, "Failed to fetch metadata") }
+
+        // Keep metadata-only requests aligned with the same player.js generation and
+        // web-client integrity context used by normal playback requests. Previously
+        // this helper omitted both Zemer STS and the video-bound player PoToken.
+        val sts = ZemerPoTokenProvider.signatureTimestamp()
+            ?: getSignatureTimestampOrNull(videoId)
+        val visitor = YouTube.visitorData
+            ?: YouTube.visitorData().getOrNull()?.also { YouTube.visitorData = it }
+        val tokens = if (requiresWebPoToken(MAIN_CLIENT) && !visitor.isNullOrBlank()) {
+            ZemerPoTokenProvider.generate(videoId, visitor)
+        } else null
+
+        Timber.tag(logTag).d(
+            "Metadata request context: client=${MAIN_CLIENT.clientName}, stsAvailable=${sts != null}, " +
+                "visitorAvailable=${!visitor.isNullOrBlank()}, playerPoTokenAvailable=${!tokens?.playerRequestPoToken.isNullOrBlank()}"
+        )
+
+        return YouTube.player(
+            videoId = videoId,
+            playlistId = playlistId,
+            client = MAIN_CLIENT,
+            signatureTimestamp = sts,
+            poToken = tokens?.playerRequestPoToken,
+        ).mapCatching { response ->
+            val status = response.playabilityStatus.status
+            if (status != "OK") {
+                val reason = response.playabilityStatus.reason.orEmpty()
+                Timber.tag(logTag).w(
+                    "Metadata player response rejected: client=${MAIN_CLIENT.clientName}, status=$status, " +
+                        "botDetection=${isBotDetectionError(reason)}, reason=$reason"
+                )
+                throw IllegalStateException("Metadata player response rejected ($status): $reason")
+            }
+            Timber.tag(logTag).d(
+                "Successfully fetched metadata: videoDetails=${response.videoDetails != null}, " +
+                    "playbackTracking=${response.playbackTracking != null}"
+            )
+            response
+        }.onFailure { error ->
+            Timber.tag(logTag).e(error, "Failed to fetch metadata for videoId=$videoId using ${MAIN_CLIENT.clientName}")
+        }
     }
 
     private fun findFormat(
@@ -548,20 +714,6 @@ object YTPlayerUtils {
         return format.url == null && (format.signatureCipher != null || format.cipher != null)
     }
 
-    private fun shouldSkipCipheredWebCandidate(
-        client: YouTubeClient,
-        format: PlayerResponse.StreamingData.Format,
-    ): Boolean {
-        if (!YouTube.webClientPoTokenEnabled) return false
-        if (!StreamClientUtils.isWebClient(client.clientName)) return false
-        if (!isCipheredFormat(format)) return false
-
-        Timber.tag(logTag).w(
-            "Skipping ciphered ${client.clientName} stream candidate while Web PoToken is enabled; using a direct URL or fallback client instead"
-        )
-        return true
-    }
-
     private fun codecRank(codec: String?): Int =
         when {
             codec.isNullOrBlank() -> 0
@@ -641,30 +793,119 @@ object YTPlayerUtils {
      * Wrapper around the [NewPipeUtils.getStreamUrl] function which reports exceptions.
      * Also patches cver to match the client version.
      */
-    private fun findUrlOrNull(
+    private suspend fun findUrlOrNull(
         format: PlayerResponse.StreamingData.Format,
         videoId: String,
         client: YouTubeClient? = null,
     ): String? {
         Timber.tag(logTag).i("Finding stream URL for format: ${format.mimeType}, videoId: $videoId")
-        var url = NewPipeUtils.getStreamUrl(format, videoId, client)
-            .onSuccess { Timber.tag(logTag).i("Stream URL obtained successfully") }
-            .onFailure {
-                Timber.tag(logTag).e(it, "Failed to get stream URL")
-                reportException(it)
-            }
-            .getOrNull() ?: return null
 
-        // Patch cver in the URL to match the client we actually used
-        if (client != null) {
-            url = StreamClientUtils.patchClientVersion(url, client.clientVersion)
+        // Direct URLs need no signature decipher, but still pass through the n-parameter
+        // transformer just like Glossy's playback path.
+        var url = format.url?.takeIf { it.isNotBlank() }
+        var usedZemerSignature = false
+        var usedNewPipeFallback = false
+
+        // Match Glossy's order: use Zemer for signatureCipher first, then NewPipe as a
+        // compatibility fallback. This avoids NewPipe's parser masking a working Zemer path.
+        if (url == null && client != null) {
+            val cipher = format.signatureCipher ?: format.cipher
+            if (!cipher.isNullOrBlank()) {
+                Timber.tag(logTag).i("Trying Zemer signature decipher for ${client.clientName}")
+                url = try {
+                    withContext(Dispatchers.IO) {
+                        CipherDeobfuscator.deobfuscateStreamUrl(cipher, videoId)
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Timber.tag(logTag).w(error, "Zemer cipher failed for ${client.clientName}")
+                    null
+                }
+                if (url != null) {
+                    usedZemerSignature = true
+                }
+            }
         }
 
-        return url
+        // NewPipe remains a fallback for formats/configurations Zemer cannot yet parse.
+        if (url == null) {
+            url = NewPipeUtils.getStreamUrl(format, videoId, client)
+                .onSuccess { Timber.tag(logTag).d("NewPipe URL fallback succeeded") }
+                .onFailure { Timber.tag(logTag).w(it, "NewPipe URL fallback failed") }
+                .getOrNull()
+            if (url != null) {
+                usedNewPipeFallback = true
+            }
+        }
+
+        val resolvedUrl = url ?: return null
+
+        // Apply n-transform consistently, regardless of whether the URL was direct,
+        // produced by Zemer, or produced by NewPipe.
+        var nTransformed = false
+        var finalUrl = try {
+            withContext(Dispatchers.IO) {
+                CipherDeobfuscator.transformNParamInUrl(resolvedUrl).also { transformed ->
+                    nTransformed = transformed != resolvedUrl
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Timber.tag(logTag).w(error, "Zemer n-parameter transform failed; keeping resolved URL")
+            resolvedUrl
+        }
+
+        urlResolutionTraces["$videoId:${format.itag}"] = UrlResolutionTrace(
+            usedZemerSignature = usedZemerSignature,
+            usedNewPipeFallback = usedNewPipeFallback,
+            nTransformed = nTransformed,
+        )
+
+        // Keep the URL's client version aligned with the client that produced the response.
+        if (client != null) {
+            finalUrl = StreamClientUtils.patchClientVersion(finalUrl, client.clientVersion)
+        }
+        return finalUrl
     }
 
-    private fun buildCacheKey(videoId: String, itag: Int): String {
-        return "$videoId:$itag"
+    /**
+     * YouTube's InnerTube layer requires Service Integrity PoTokens for these
+     * web/TV clients. Android and iOS clients must not receive Web PoTokens.
+     */
+    private fun requiresWebPoToken(client: YouTubeClient): Boolean =
+        client.clientName.uppercase(Locale.US) in setOf(
+            "WEB",
+            "WEB_REMIX",
+            "WEB_CREATOR",
+            "MWEB",
+            "WEB_EMBEDDED_PLAYER",
+            "TVHTML5",
+            "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            "TVHTML5_SIMPLY",
+        )
+
+    private fun appendPoToken(url: String, token: String): String {
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        return parsed.newBuilder()
+            .setQueryParameter("pot", token)
+            .build()
+            .toString()
+    }
+
+    private fun removePoToken(url: String): String {
+        val parsed = url.toHttpUrlOrNull() ?: return url
+        return parsed.newBuilder()
+            .removeAllQueryParameters("pot")
+            .build()
+            .toString()
+    }
+
+    private fun buildCacheKey(videoId: String, itag: Int, clientName: String): String {
+        // Stream URLs are client-bound (cver, PoToken and authorization may differ).
+        // Never reuse a URL obtained from one client for another client.
+        return "$videoId:$clientName:$itag"
     }
 
     private fun isBotDetectionError(reason: String): Boolean {
@@ -686,6 +927,190 @@ object YTPlayerUtils {
             "mature audiences" in lower ||
             "adult" in lower && "sign in" in lower ||
             "allow" in lower && "youtube music" in lower
+    }
+
+    data class VideoCanvasStream(
+        val videoId: String,
+        val streamUrl: String,
+        val title: String?,
+        val author: String?,
+        val musicVideoType: String?,
+        val height: Int?,
+        val durationMs: Long?,
+    )
+
+    private fun validateVideoCanvasStatus(url: String, userAgent: String): Boolean {
+        return try {
+            val httpUrl = url.toHttpUrlOrNull() ?: return false
+            val clientParam = httpUrl.queryParameter("c")?.trim().orEmpty()
+            val resolvedUserAgent = StreamClientUtils.resolveUserAgent(clientParam).ifEmpty { userAgent }
+            val originReferer = StreamClientUtils.resolveOriginReferer(clientParam)
+            val request = okhttp3.Request.Builder()
+                .header("User-Agent", resolvedUserAgent)
+                .header("Range", "bytes=0-1023")
+                .apply {
+                    originReferer.origin?.let { header("Origin", it) }
+                    originReferer.referer?.let { header("Referer", it) }
+                }
+                .url(url)
+                .build()
+            val code = currentStreamClient().newCall(request).execute().use { it.code }
+            code in 200..399 || code == 416
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Fast video-only stream resolver for YouTube Music Video Canvas.
+     * Uses top working clients for both signed-in and guest sessions with a single
+     * lightweight Range probe so playback starts quickly and fallback stays snappy.
+     */
+    suspend fun resolveVideoCanvasStream(
+        videoId: String,
+        maxHeight: Int,
+        skipAudioTrackOnly: Boolean = false,
+    ): VideoCanvasStream? {
+        if (videoId.isBlank()) return null
+
+        val isLoggedIn = YouTube.cookie
+            ?.let(::parseCookieString)
+            ?.get("SAPISID")
+            ?.isNotBlank() == true
+
+        var zemerStsAttempted = false
+        var zemerSignatureTimestamp: Int? = null
+        suspend fun getSts(): Int? {
+            if (!zemerStsAttempted) {
+                zemerStsAttempted = true
+                zemerSignatureTimestamp = ZemerPoTokenProvider.signatureTimestamp()
+                    ?: getSignatureTimestampOrNull(videoId)
+            }
+            return zemerSignatureTimestamp
+        }
+
+        var zemerTokenAttempted = false
+        var zemerTokens: PoTokenResult? = null
+        suspend fun getWebTokens(): PoTokenResult? {
+            if (!zemerTokenAttempted) {
+                zemerTokenAttempted = true
+                val visitor = YouTube.visitorData
+                    ?: YouTube.visitorData().getOrNull()?.also { YouTube.visitorData = it }
+                if (!visitor.isNullOrBlank()) {
+                    zemerTokens = ZemerPoTokenProvider.generate(videoId, visitor)
+                }
+            }
+            return zemerTokens
+        }
+
+        val clients = (
+            if (isLoggedIn) {
+                listOf(
+                    WEB_REMIX,
+                    TVHTML5,
+                    MWEB,
+                    ANDROID_VR_NO_AUTH,
+                    WEB_EMBEDDED,
+                )
+            } else {
+                listOf(
+                    WEB_REMIX,
+                    ANDROID_VR_NO_AUTH,
+                    WEB_EMBEDDED,
+                    TVHTML5_SIMPLY_EMBEDDED_PLAYER,
+                    MWEB,
+                )
+            }
+        ).distinct().filterNot { client ->
+            (client.loginRequired && !isLoggedIn) || isStreamClientTemporarilyBlocked(videoId, client.clientName)
+        }
+
+        fun videoCodecRank(mimeType: String): Int {
+            val lower = mimeType.lowercase(Locale.US)
+            return when {
+                lower.contains("avc1") -> 3
+                lower.contains("mp4") && !lower.contains("av01") -> 2
+                lower.contains("vp9") || lower.contains("vp09") -> 1
+                else -> 0
+            }
+        }
+
+        for (client in clients) {
+            val poToken = if (requiresWebPoToken(client)) {
+                getWebTokens()?.playerRequestPoToken
+            } else {
+                null
+            }
+            val sts = getSts()
+            val response = runCatching {
+                YouTube.player(videoId, null, client, sts, poToken).getOrNull()
+            }.getOrNull() ?: continue
+
+            if (response.playabilityStatus.status != "OK") continue
+
+            val mvType = response.videoDetails?.musicVideoType
+            if (skipAudioTrackOnly && mvType != null) {
+                if (mvType.equals("MUSIC_VIDEO_TYPE_ATV", ignoreCase = true) ||
+                    mvType.contains("PODCAST", ignoreCase = true)
+                ) {
+                    Timber.tag(logTag).d("Skipping ATV/Podcast video canvas for $videoId (type=$mvType)")
+                    return null
+                }
+            }
+
+            val allVideoFormats = response.streamingData?.adaptiveFormats.orEmpty()
+                .filter { format ->
+                    !format.isAudio &&
+                        format.mimeType.startsWith("video/", ignoreCase = true) &&
+                        (!format.url.isNullOrBlank() || !format.signatureCipher.isNullOrBlank() || !format.cipher.isNullOrBlank())
+                }
+            if (allVideoFormats.isEmpty()) continue
+
+            val withinLimit = allVideoFormats.filter { (it.height ?: Int.MAX_VALUE) <= maxHeight }
+            val orderedCandidates = if (withinLimit.isNotEmpty()) {
+                withinLimit.sortedWith(
+                    compareByDescending<PlayerResponse.StreamingData.Format> { it.height ?: 0 }
+                        .thenByDescending { videoCodecRank(it.mimeType) }
+                        .thenByDescending { it.bitrate }
+                )
+            } else {
+                allVideoFormats.sortedWith(
+                    compareBy<PlayerResponse.StreamingData.Format> { it.height ?: Int.MAX_VALUE }
+                        .thenByDescending { videoCodecRank(it.mimeType) }
+                        .thenByDescending { it.bitrate }
+                )
+            }
+
+            for (candidate in orderedCandidates.take(2)) {
+                val baseUrl = findUrlOrNull(candidate, videoId, client) ?: continue
+                val finalUrl = if (requiresWebPoToken(client)) {
+                    getWebTokens()?.streamingDataPoToken?.let { token ->
+                        appendPoToken(baseUrl, token)
+                    } ?: baseUrl
+                } else {
+                    baseUrl
+                }
+                if (!validateVideoCanvasStatus(finalUrl, client.userAgent)) {
+                    Timber.tag(logTag).d("Video canvas probe failed for $videoId via ${client.clientName} itag=${candidate.itag}")
+                    continue
+                }
+                Timber.tag(logTag).i(
+                    "Resolved YouTube video canvas for $videoId via ${client.clientName} (${candidate.height}p, ${candidate.mimeType})"
+                )
+                return VideoCanvasStream(
+                    videoId = videoId,
+                    streamUrl = finalUrl,
+                    title = response.videoDetails?.title,
+                    author = response.videoDetails?.author,
+                    musicVideoType = mvType,
+                    height = candidate.height,
+                    durationMs = candidate.approxDurationMs?.toLongOrNull()
+                        ?: response.videoDetails?.lengthSeconds?.toLongOrNull()?.times(1000L),
+                )
+            }
+        }
+
+        return null
     }
 
     fun isBotDetectionException(error: PlaybackException): Boolean {

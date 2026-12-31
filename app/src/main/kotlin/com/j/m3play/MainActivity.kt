@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -6,6 +14,26 @@
  */
 
 package com.j.m3play
+
+import com.j.m3play.ui.theme.LocalBlurEnabled
+
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+
+import com.j.m3play.constants.SelectedAppIconKey
+import com.j.m3play.constants.SyncThemeWithAppIconKey
+
+import com.j.m3play.constants.LastSeenVersionKey
+
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
+import com.j.m3play.R
+
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import com.j.m3play.ui.theme.appBackdropSource
+import com.j.m3play.ui.component.rememberBackdrop
+import com.j.m3play.ui.component.layerBackdrop
 
 import android.annotation.SuppressLint
 import android.Manifest
@@ -182,12 +210,16 @@ import com.j.m3play.constants.MiniPlayerLastAnchorKey
 import com.j.m3play.constants.NavigationBarAnimationSpec
 import com.j.m3play.constants.PauseSearchHistoryKey
 import com.j.m3play.constants.PureBlackKey
+import com.j.m3play.constants.ThemePaletteStyle
+import com.j.m3play.constants.ThemePaletteStyleKey
 import com.j.m3play.constants.RemindAfterKey
 import com.j.m3play.constants.SYSTEM_DEFAULT
 import com.j.m3play.constants.SearchSource
 import com.j.m3play.constants.SearchSourceKey
 import com.j.m3play.constants.SlimFloatingToolbarHeight
 import com.j.m3play.constants.SlimNavBarKey
+import com.j.m3play.constants.NavigationBarStyle
+import com.j.m3play.constants.NavigationBarStyleKey
 import com.j.m3play.constants.StopMusicOnTaskClearKey
 import com.j.m3play.constants.UseNewMiniPlayerDesignKey
 import com.j.m3play.constants.UseSystemFontKey
@@ -218,7 +250,7 @@ import com.j.m3play.ui.component.BottomSheetPage
 import com.j.m3play.ui.component.COLLAPSED_ANCHOR
 import com.j.m3play.ui.component.DISMISSED_ANCHOR
 import com.j.m3play.ui.component.EXPANDED_ANCHOR
-import com.j.m3play.ui.component.FloatingNavigationToolbar
+import com.j.m3play.ui.component.AdaptiveFloatingNavigationToolbar
 import com.j.m3play.ui.component.IconButton
 import com.j.m3play.ui.component.LocalBottomSheetPageState
 import com.j.m3play.ui.component.LocalMenuState
@@ -232,6 +264,7 @@ import com.j.m3play.ui.player.BottomSheetPlayer
 import com.j.m3play.ui.screens.LOGIN_URL_ARGUMENT
 import com.j.m3play.ui.screens.Screens
 import com.j.m3play.ui.screens.buildLoginRoute
+import com.j.m3play.ui.screens.LOGIN_ROUTE
 import com.j.m3play.ui.screens.navigationBuilder
 import com.j.m3play.ui.screens.search.LocalSearchScreen
 import com.j.m3play.ui.screens.search.OnlineSearchScreen
@@ -281,6 +314,23 @@ class MainActivity : ComponentActivity() {
 
     private var playerConnection by mutableStateOf<PlayerConnection?>(null)
     private var isMusicServiceBound = false
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val castHandler = playerConnection?.service?.castConnectionHandler
+        if (castHandler?.isCasting?.value == true) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
+                    castHandler.setVolume((castHandler.castVolume.value + 0.05f).coerceIn(0f, 1f))
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    castHandler.setVolume((castHandler.castVolume.value - 0.05f).coerceIn(0f, 1f))
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
+    }
     
     private val serviceConnection =
         object : ServiceConnection {
@@ -315,9 +365,26 @@ class MainActivity : ComponentActivity() {
         connection.playQueue(ListQueue(items = listOf(pending.mediaItem)))
     }
 
+    private val localNetworkPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) joinPendingTogetherIfReady()
+        else {
+            pendingTogetherJoinLink = null
+            android.widget.Toast.makeText(this, R.string.local_network_permission_required, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun joinPendingTogetherIfReady() {
         val pending = pendingTogetherJoinLink ?: return
         val connection = playerConnection ?: return
+        if (Build.VERSION.SDK_INT >= 37 && ContextCompat.checkSelfPermission(
+                this, "android.permission.ACCESS_LOCAL_NETWORK",
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            localNetworkPermission.launch("android.permission.ACCESS_LOCAL_NETWORK")
+            return
+        }
         pendingTogetherJoinLink = null
         lifecycleScope.launch(Dispatchers.IO) {
             val displayName =
@@ -334,12 +401,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        isMusicServiceBound =
-            bindService(
-                Intent(this, MusicService::class.java),
-                serviceConnection,
-                Context.BIND_AUTO_CREATE
-            )
+        val serviceIntent = Intent(this, MusicService::class.java)
+        if (!MusicService.isRunning) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                val activeIcon = com.j.m3play.ui.component.AppIconManager.getCurrentIcon(this)
+                splashScreen.setSplashScreenTheme(activeIcon.splashThemeRes ?: 0)
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    androidx.core.content.ContextCompat.startForegroundService(this, serviceIntent)
+                } else {
+                    startService(serviceIntent)
+                }
+            }.onFailure { reportException(it) }
+        }
+        if (!isMusicServiceBound) {
+            isMusicServiceBound =
+                bindService(
+                    serviceIntent,
+                    serviceConnection,
+                    Context.BIND_AUTO_CREATE
+                )
+        }
         playPendingDeepLinkSongIfReady()
     }
 
@@ -356,7 +441,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        safeUnbindMusicService()
         super.onStop()
     }
 
@@ -394,11 +478,46 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                runCatching {
+                    val remainingMs = runCatching {
+                        val start = splashScreenView.iconAnimationStart
+                        val duration = splashScreenView.iconAnimationDuration
+                        if (start != null && duration != null) {
+                            val elapsed = java.time.Duration.between(start, java.time.Instant.now()).toMillis()
+                            (duration.toMillis() - elapsed).coerceIn(0L, 620L)
+                        } else {
+                            0L
+                        }
+                    }.getOrDefault(0L)
+
+                    splashScreenView.iconView?.animate()
+                        ?.scaleX(1.18f)
+                        ?.scaleY(1.18f)
+                        ?.alpha(0f)
+                        ?.setStartDelay(remainingMs)
+                        ?.setDuration(240L)
+                        ?.start()
+
+                    splashScreenView.animate()
+                        .alpha(0f)
+                        .setStartDelay(remainingMs)
+                        .setDuration(260L)
+                        .withEndAction { splashScreenView.remove() }
+                        .start()
+                }.onFailure {
+                    splashScreenView.remove()
+                }
+            }
+        }
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         // NAYA CODE: App start hote hi update manager ko initialize karein
-        com.j.m3play.utils.UpdateNotificationManager.checkForUpdates(this)
+        if (BuildConfig.UPDATER_AVAILABLE) {
+            com.j.m3play.utils.UpdateNotificationManager.checkForUpdates(this)
+        }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val initialLocale = PreferenceStore.get(AppLanguageKey)
@@ -467,6 +586,12 @@ class MainActivity : ComponentActivity() {
 
             val enableDynamicTheme by rememberPreference(DynamicThemeKey, defaultValue = true)
             val customThemeColorValue by rememberPreference(CustomThemeColorKey, defaultValue = "default")
+            val syncThemeWithAppIcon by rememberPreference(SyncThemeWithAppIconKey, defaultValue = false)
+            val selectedAppIconName by rememberPreference(SelectedAppIconKey, defaultValue = "")
+            val activeAppIcon = remember(selectedAppIconName) {
+                com.j.m3play.ui.component.AppIconOption.entries.firstOrNull { it.name == selectedAppIconName }
+                    ?: com.j.m3play.ui.component.AppIconManager.getCurrentIcon(this@MainActivity)
+            }
             val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
             val useSystemFont by rememberPreference(UseSystemFontKey, defaultValue = false)
             val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -478,6 +603,7 @@ class MainActivity : ComponentActivity() {
                 setSystemBarAppearance(useDarkTheme)
             }
             val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
+            val themePaletteStyle by rememberEnumPreference(ThemePaletteStyleKey, defaultValue = ThemePaletteStyle.TONAL_SPOT)
             val pureBlack = pureBlackEnabled && useDarkTheme
 
             val customThemeSeedPalette = remember(customThemeColorValue) {
@@ -516,7 +642,18 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(DefaultThemeColor)
             }
 
-            LaunchedEffect(playerConnection, enableDynamicTheme, isSystemInDarkTheme, customThemeColor) {
+            LaunchedEffect(
+                playerConnection,
+                enableDynamicTheme,
+                isSystemInDarkTheme,
+                customThemeColor,
+                syncThemeWithAppIcon,
+                activeAppIcon,
+            ) {
+                if (syncThemeWithAppIcon) {
+                    themeColor = activeAppIcon.themeColor
+                    return@LaunchedEffect
+                }
                 val playerConnection = playerConnection
                 if (!enableDynamicTheme || playerConnection == null) {
                     themeColor = if (!enableDynamicTheme) customThemeColor else DefaultThemeColor
@@ -556,8 +693,13 @@ class MainActivity : ComponentActivity() {
             M3PlayTheme(
                 darkTheme = useDarkTheme,
                 pureBlack = pureBlack,
-                themeColor = themeColor,
-                seedPalette = if (!enableDynamicTheme) customThemeSeedPalette else null,
+                themeColor = if (syncThemeWithAppIcon) activeAppIcon.themePalette.primary else themeColor,
+                seedPalette = when {
+                    syncThemeWithAppIcon -> activeAppIcon.themePalette
+                    !enableDynamicTheme -> customThemeSeedPalette
+                    else -> null
+                },
+                paletteStyle = if (syncThemeWithAppIcon) activeAppIcon.themePaletteStyle else themePaletteStyle,
                 useSystemFont = useSystemFont,
             ) {
                 BoxWithConstraints(
@@ -567,6 +709,9 @@ class MainActivity : ComponentActivity() {
                             if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface
                         )
                 ) {
+                    // Backdrop capture for the floating liquid-glass navigation surface.
+                    val navigationLiquidBackdrop = rememberBackdrop(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
+                    val accountDialogHazeState = rememberHazeState()
                     val focusManager = LocalFocusManager.current
                     val density = LocalDensity.current
                     val windowsInsets = WindowInsets.systemBars
@@ -588,6 +733,7 @@ class MainActivity : ComponentActivity() {
 
                     val navigationItems = remember { Screens.MainScreens }
                     val (slimNav) = rememberPreference(SlimNavBarKey, defaultValue = false)
+                    val navigationBarStyle by rememberEnumPreference(NavigationBarStyleKey, NavigationBarStyle.CLASSIC)
                     val (useNewMiniPlayerDesign) = rememberPreference(UseNewMiniPlayerDesignKey, defaultValue = true)
                     val (savedMiniPlayerAnchor, setSavedMiniPlayerAnchor) = rememberPreference(
                         MiniPlayerLastAnchorKey,
@@ -713,7 +859,9 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(miniPlayerAnchor, isYearInMusicScreen, miniPlayerAnchorPersistenceEnabled) {
                         if (!isYearInMusicScreen && miniPlayerAnchorPersistenceEnabled) {
-                            setSavedMiniPlayerAnchor(miniPlayerAnchor)
+                            val anchorToSave =
+                                if (miniPlayerAnchor == EXPANDED_ANCHOR) COLLAPSED_ANCHOR else miniPlayerAnchor
+                            setSavedMiniPlayerAnchor(anchorToSave)
                         }
                     }
 
@@ -860,12 +1008,9 @@ class MainActivity : ComponentActivity() {
                             }
                         } else {
                             if (!isYearInMusicScreen) {
-                                when (savedMiniPlayerAnchor) {
-                                    EXPANDED_ANCHOR -> playerBottomSheetState.expandSoft()
-                                    COLLAPSED_ANCHOR -> playerBottomSheetState.collapseSoft()
-                                    DISMISSED_ANCHOR -> playerBottomSheetState.dismiss()
-                                    else -> playerBottomSheetState.collapseSoft()
-                                }
+                                // Persist queue should always restore in MiniPlayer, never Full Player
+                                playerBottomSheetState.collapseSoft()
+                                setSavedMiniPlayerAnchor(COLLAPSED_ANCHOR)
                             }
                         }
                         restoredMiniPlayerAnchor = true
@@ -954,6 +1099,24 @@ class MainActivity : ComponentActivity() {
                     if (showStarDialog) {
                         StarDialog(
                             onDismissRequest = { showStarDialog = false },
+                            onDonate = {
+                                showStarDialog = false
+                                coroutineScope.launch {
+                                    try {
+                                        val launch = withContext(Dispatchers.IO) { dataStore[LaunchCountKey] ?: 0 }
+                                        withContext(Dispatchers.IO) {
+                                            dataStore.edit { prefs ->
+                                                prefs[RemindAfterKey] = launch + 10
+                                            }
+                                        }
+                                    } catch (e: Exception) {
+                                        reportException(e)
+                                    }
+                                }
+                                navController.navigate("settings/donate") {
+                                    launchSingleTop = true
+                                }
+                            },
                             onStar = {
                                 coroutineScope.launch {
                                     try {
@@ -1000,6 +1163,23 @@ class MainActivity : ComponentActivity() {
 
                     var showAccountDialog by remember { mutableStateOf(false) }
 
+                    val showChangelog = rememberSaveable { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        val lastSeenVersion = runCatching {
+                            dataStore.data.first()[LastSeenVersionKey]
+                        }.getOrNull() ?: ""
+                        val currentVersion = BuildConfig.VERSION_NAME
+                        if (lastSeenVersion != currentVersion) {
+                            showChangelog.value = true
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                runCatching {
+                                    dataStore.edit { prefs ->
+                                        prefs[LastSeenVersionKey] = currentVersion
+                                    }
+                                }
+                            }
+                        }
+                    }
                     CompositionLocalProvider(
                         LocalDatabase provides database,
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
@@ -1008,15 +1188,35 @@ class MainActivity : ComponentActivity() {
                         LocalDownloadUtil provides downloadUtil,
                         LocalShimmerTheme provides ShimmerTheme,
                         LocalSyncUtils provides syncUtils,
+                        LocalChangelogState provides showChangelog,
                         com.j.m3play.ui.component.LocalBottomSheetPageState provides bottomSheetPageState,
                         com.j.m3play.ui.component.LocalMenuState provides menuState,
                     ) {
+                        if (showChangelog.value) {
+                            com.j.m3play.ui.screens.settings.ChangelogScreen(
+                                onDismiss = {
+                                    showChangelog.value = false
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        runCatching {
+                                            dataStore.edit { prefs ->
+                                                prefs[LastSeenVersionKey] = BuildConfig.VERSION_NAME
+                                            }
+                                        }
+                                    }
+                                },
+                            )
+                        }
                         @OptIn(ExperimentalSharedTransitionApi::class)
                         SharedTransitionLayout {
                             CompositionLocalProvider(
                                 LocalSharedTransitionScope provides this@SharedTransitionLayout
                             ) {
-                        Row {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (LocalBlurEnabled.current && (LocalMenuState.current.isVisible || LocalBottomSheetPageState.current.isVisible)) Modifier.hazeSource(state = accountDialogHazeState) else Modifier)
+                                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
+                        ) {
                             AnimatedVisibility(useRail && shouldShowNavigationBar) {
                                 NavigationRail(
                                     containerColor = if(pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
@@ -1080,7 +1280,7 @@ class MainActivity : ComponentActivity() {
                                             },
                                             label = {
                                                 if (!slimNav) {
-                                                    Text(text = "More", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(text = stringResource(R.string.more), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                 }
                                             }
                                         )
@@ -1093,7 +1293,7 @@ class MainActivity : ComponentActivity() {
                                             tonalElevation = 6.dp,
                                         ) {
                                             DropdownMenuItem(
-                                                text = { Text("Identify Music") },
+                                                text = { Text(stringResource(R.string.identify_music)) },
                                                 onClick = {
                                                     railMenuExpanded = false
                                                     navController.navigate(com.j.m3play.ui.screens.musicrecognition.MusicRecognitionRoute)
@@ -1111,7 +1311,7 @@ class MainActivity : ComponentActivity() {
                                             )
                                             
                                             DropdownMenuItem(
-                                                text = { Text("Mood & Genres") },
+                                                text = { Text(stringResource(R.string.mood_and_genres)) },
                                                 onClick = {
                                                     railMenuExpanded = false
                                                     // FIX FOR MOOD & GENRES IN RAIL NAV
@@ -1134,7 +1334,7 @@ class MainActivity : ComponentActivity() {
                                             )
 
                                             DropdownMenuItem(
-                                                text = { Text("Shuffle") },
+                                                text = { Text(stringResource(R.string.shuffle)) },
                                                 onClick = {
                                                     railMenuExpanded = false
                                                     
@@ -1234,7 +1434,8 @@ class MainActivity : ComponentActivity() {
                                                 onStatsClick = { navController.navigate("stats") },
                                                 onNewReleaseClick = { navController.navigate("new_release") },
                                                 onProfileClick = { showAccountDialog = true },
-                                                useRail = useRail
+                                                useRail = useRail,
+                                                backdrop = navigationLiquidBackdrop
                                             )
                                         }
                                     }
@@ -1334,7 +1535,8 @@ class MainActivity : ComponentActivity() {
                                         BottomSheetPlayer(
                                             state = playerBottomSheetState,
                                             navController = navController,
-                                            pureBlack = pureBlack
+                                            pureBlack = pureBlack,
+                                            backdrop = navigationLiquidBackdrop
                                         )
 
                                         if(useRail) return@Box
@@ -1344,7 +1546,6 @@ class MainActivity : ComponentActivity() {
                                         Box(
                                             modifier = Modifier
                                                 .align(Alignment.BottomCenter)
-                                                .height(navSlideDistance)
                                                 .offset {
                                                     if (bottomNavigationBarHeight == 0.dp) {
                                                         IntOffset(x = 0, y = navSlideDistance.roundToPx())
@@ -1355,10 +1556,12 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                         ) {
-                                            FloatingNavigationToolbar(
+                                            AdaptiveFloatingNavigationToolbar(
                                                 items = navigationItems.filter { it.route != Screens.MoodAndGenres.route },
                                                 slim = slimNav,
                                                 pureBlack = pureBlack,
+                                                style = navigationBarStyle,
+                                                backdrop = navigationLiquidBackdrop,
                                                 accentColor = themeColor,
                                                 modifier = Modifier
                                                     .align(Alignment.BottomCenter)
@@ -1366,8 +1569,7 @@ class MainActivity : ComponentActivity() {
                                                         start = FloatingToolbarHorizontalPadding,
                                                         end = FloatingToolbarHorizontalPadding,
                                                         bottom = bottomInset + floatingBarsBottomPadding,
-                                                    )
-                                                    .height(navVisibleHeight),
+                                                    ),
                                                 isSelected = { screen -> navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true },
                                                 onItemClick = { screen, isSelected ->
                                                     if (isSelected) {
@@ -1398,7 +1600,7 @@ class MainActivity : ComponentActivity() {
                                                     }
                                                 },
                                                 onShuffleClick = {
-                                                    if (allLocalItems.isEmpty() && allYtItems.isEmpty()) return@FloatingNavigationToolbar
+                                                    if (allLocalItems.isEmpty() && allYtItems.isEmpty()) return@AdaptiveFloatingNavigationToolbar
                                                     
                                                     val useLocalSource = when {
                                                         allLocalItems.isNotEmpty() && allYtItems.isNotEmpty() -> kotlin.random.Random.nextFloat() < 0.5f
@@ -1453,9 +1655,12 @@ class MainActivity : ComponentActivity() {
                                         if (initialRoute in topLevelScreens && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeIn(tween(260, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 2 else -it / 2 })
+                                            fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 5 else -it / 5 })
                                         } else {
-                                            fadeIn(tween(280, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { it / 2 }
+                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 5 } +
+                                                scaleIn(animationSpec = tween(320, easing = FastOutSlowInEasing), initialScale = 0.96f)
                                         }
                                     },
                                     exitTransition = {
@@ -1464,9 +1669,12 @@ class MainActivity : ComponentActivity() {
                                         if (initialRoute in topLevelScreens && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 3 else it / 3 })
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 6 else it / 6 })
                                         } else {
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { -it / 2 }
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 6 } +
+                                                scaleOut(animationSpec = tween(320, easing = FastOutSlowInEasing), targetScale = 0.96f)
                                         }
                                     },
                                     popEnterTransition = {
@@ -1475,9 +1683,12 @@ class MainActivity : ComponentActivity() {
                                         if ((initialRoute in topLevelScreens || initialRoute?.startsWith("search/") == true) && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeIn(tween(260, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 2 else -it / 2 })
+                                            fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), initialOffsetX = { if (targetIndex >= initialIndex) it / 5 else -it / 5 })
                                         } else {
-                                            fadeIn(tween(280, easing = FastOutSlowInEasing)) + slideInHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { -it / 2 }
+                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                                slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { -it / 6 } +
+                                                scaleIn(animationSpec = tween(320, easing = FastOutSlowInEasing), initialScale = 0.96f)
                                         }
                                     },
                                     popExitTransition = {
@@ -1486,12 +1697,18 @@ class MainActivity : ComponentActivity() {
                                         if ((initialRoute in topLevelScreens || initialRoute?.startsWith("search/") == true) && targetRoute in topLevelScreens) {
                                             val initialIndex = topLevelScreens.indexOf(initialRoute)
                                             val targetIndex = topLevelScreens.indexOf(targetRoute)
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 3 else it / 3 })
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(300, easing = FastOutSlowInEasing), targetOffsetX = { if (targetIndex >= initialIndex) -it / 6 else it / 6 })
                                         } else {
-                                            fadeOut(tween(220, easing = FastOutSlowInEasing)) + slideOutHorizontally(animationSpec = tween(360, easing = FastOutSlowInEasing)) { it / 2 }
+                                            fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                                                slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { it / 5 } +
+                                                scaleOut(animationSpec = tween(320, easing = FastOutSlowInEasing), targetScale = 0.96f)
                                         }
                                     },
-                                    modifier = Modifier.nestedScroll(if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } || navBackStackEntry?.destination?.route?.startsWith("search/") == true) { searchBarScrollBehavior.nestedScrollConnection } else { topAppBarScrollBehavior.nestedScrollConnection })
+                                    modifier = Modifier.then(
+                                        if (navBackStackEntry?.destination?.route?.let { it == LOGIN_ROUTE || it.startsWith("$LOGIN_ROUTE?") || it == "settings/discord/login" } == true) Modifier
+                                        else if (LocalBlurEnabled.current) Modifier.layerBackdrop(navigationLiquidBackdrop).appBackdropSource() else Modifier
+                                    ).nestedScroll(if (navigationItems.fastAny { it.route == navBackStackEntry?.destination?.route } || navBackStackEntry?.destination?.route?.startsWith("search/") == true) { searchBarScrollBehavior.nestedScrollConnection } else { topAppBarScrollBehavior.nestedScrollConnection })
                                 ) {
                                     navigationBuilder(navController, topAppBarScrollBehavior, latestVersionName)
                                 }
@@ -1500,11 +1717,13 @@ class MainActivity : ComponentActivity() {
 
                         BottomSheetMenu(
                             state = LocalMenuState.current,
+                            hazeState = accountDialogHazeState,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
 
                         BottomSheetPage(
                             state = LocalBottomSheetPageState.current,
+                            hazeState = accountDialogHazeState,
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
 
@@ -1512,32 +1731,21 @@ class MainActivity : ComponentActivity() {
                             AccountSettingsDialog(
                                 navController = navController,
                                 onDismiss = { showAccountDialog = false },
-                                latestVersionName = latestVersionName
+                                latestVersionName = latestVersionName,
+                                hazeState = accountDialogHazeState
                             )
                         }
 
                         sharedSong?.let { song ->
                             playerConnection?.let {
-                                Dialog(
-                                    onDismissRequest = { sharedSong = null },
-                                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                                ExpressiveBottomSheet(
+                                    onDismiss = { sharedSong = null },
                                 ) {
-                                    Surface(
-                                        modifier = Modifier.padding(24.dp),
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = AlertDialogDefaults.containerColor,
-                                        tonalElevation = AlertDialogDefaults.TonalElevation,
-                                    ) {
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                        ) {
-                                            YouTubeSongMenu(
-                                                song = song,
-                                                navController = navController,
-                                                onDismiss = { sharedSong = null },
-                                            )
-                                        }
-                                    }
+                                    YouTubeSongMenu(
+                                        song = song,
+                                        navController = navController,
+                                        onDismiss = { sharedSong = null },
+                                    )
                                 }
                             }
                         }
@@ -1557,6 +1765,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleDeepLinkIntent(intent: Intent, navController: NavHostController) {
+        intent.getStringExtra("navigate_to")?.let { route ->
+            intent.removeExtra("navigate_to")
+            navController.navigate(route) { launchSingleTop = true }
+            return
+        }
         val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
         val coroutineScope = lifecycleScope
 
@@ -1644,3 +1857,4 @@ val LocalPlayerConnection = staticCompositionLocalOf<PlayerConnection?> { error(
 val LocalPlayerAwareWindowInsets = compositionLocalOf<WindowInsets> { error("No WindowInsets provided") }
 val LocalDownloadUtil = staticCompositionLocalOf<DownloadUtil> { error("No DownloadUtil provided") }
 val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils provided") }
+val LocalChangelogState = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>> { error("No LocalChangelogState provided") }

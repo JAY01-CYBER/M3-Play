@@ -1,11 +1,5 @@
-/*
- * M3Play Component Module
- *
- * Reusable UI building block
- * Signature: M3PLAY::COMPONENT::V1
- */
-
 package com.j.m3play.ui.component
+
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -18,173 +12,198 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.j.m3play.R
 
-/**
- * A Material 3 Expressive style settings group component
- * @param title The title of the settings group
- * @param items List of settings items to display
- */
+val SectionTitleGap = 18.dp
+
 @Composable
 fun Material3SettingsGroup(
     title: String? = null,
-    items: List<Material3SettingsItem>
+    items: List<Material3SettingsItem>,
+    useLowContrast: Boolean = false
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        // Section title (Premium Look)
+    Column(modifier = Modifier.fillMaxWidth()) {
         title?.let {
             Text(
-                text = it.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
+                text = it,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
                 color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = MaterialTheme.typography.labelMedium.letterSpacing * 1.5f,
-                modifier = Modifier.padding(start = 24.dp, bottom = 8.dp, top = 8.dp)
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = SectionTitleGap)
             )
         }
-        
-        // Settings card (Expensive Card Look)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(),
-            shape = RoundedCornerShape(32.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Column {
-                items.forEachIndexed { index, item ->
-                    Material3SettingsItemRow(
-                        item = item,
-                        showDivider = index < items.size - 1
+            items.forEachIndexed { index, item ->
+                val shape = when {
+                    items.size == 1 -> RoundedCornerShape(32.dp)
+                    index == 0 -> RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+                    index == items.size - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 32.dp, bottomEnd = 32.dp)
+                    else -> RoundedCornerShape(8.dp)
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth().animateContentSize(),
+                    shape = shape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (!useLowContrast) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    elevation = CardDefaults.cardElevation(0.dp)
+                ) {
+                    Material3SettingsItemRow(item = item)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Material3SettingsItemRow(item: Material3SettingsItem) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                enabled = item.enabled && item.onClick != null,
+                onClick = { item.onClick?.invoke() }
+            )
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (item.leadingContent != null) {
+            item.leadingContent.invoke()
+            Spacer(modifier = Modifier.width(16.dp))
+        } else if (item.icon != null) {
+            val iconContainerColor = when {
+                !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                item.isHighlighted -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.secondaryContainer
+            }
+            val iconTintColor = when {
+                !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                item.isHighlighted -> MaterialTheme.colorScheme.onPrimaryContainer
+                else -> MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(iconContainerColor),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.showBadge) {
+                    BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) }) {
+                        Icon(
+                            painter = item.icon,
+                            contentDescription = null,
+                            tint = iconTintColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                } else {
+                    Icon(
+                        painter = item.icon,
+                        contentDescription = null,
+                        tint = iconTintColor,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(16.dp))
         }
-    }
-}
 
-/**
- * Individual settings item row with Material 3 styling
- */
-@Composable
-private fun Material3SettingsItemRow(
-    item: Material3SettingsItem,
-    showDivider: Boolean
-) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
-                .clickable(
-                    enabled = item.onClick != null,
-                    onClick = { item.onClick?.invoke() }
+        Column(modifier = Modifier.weight(1f)) {
+            ProvideTextStyle(
+                MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (!item.enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurface
                 )
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Icon with premium background
-            item.icon?.let { icon ->
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (item.isHighlighted) 0.20f else 0.12f
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (item.showBadge) {
-                        BadgedBox(
-                            badge = { 
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                            }
-                        ) {
-                            Icon(
-                                painter = icon,
-                                contentDescription = null,
-                                tint = if (item.isHighlighted) 
-                                    MaterialTheme.colorScheme.primary 
-                                else 
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    } else {
-                        Icon(
-                            painter = icon,
-                            contentDescription = null,
-                            tint = if (item.isHighlighted) 
-                                MaterialTheme.colorScheme.primary 
-                            else 
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-                
-                Spacer(modifier = Modifier.width(16.dp))
-            }
-            
-            // Title and description
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                // Title content
-                ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)) {
-                    item.title()
-                }
-                
-                // Description if provided
-                item.description?.let { desc ->
-                    Spacer(modifier = Modifier.height(2.dp))
-                    ProvideTextStyle(MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                        desc()
-                    }
-                }
-            }
-            
-            // Trailing content
-            item.trailingContent?.let { trailing ->
-                Spacer(modifier = Modifier.width(8.dp))
-                trailing()
+            ) { item.title() }
+
+            item.description?.let { desc ->
+                Spacer(modifier = Modifier.height(2.dp))
+                ProvideTextStyle(
+                    MaterialTheme.typography.bodyMedium.copy(
+                        color = if (!item.enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                ) { desc() }
             }
         }
-        
-        // Divider
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(
-                    start = if (item.icon != null) 78.dp else 24.dp,
-                    end = 24.dp
-                ),
-                thickness = 1.dp,
-                color = MaterialTheme.colorScheme.surfaceVariant
+
+        item.trailingContent?.let { trailing ->
+            Spacer(modifier = Modifier.width(8.dp))
+            trailing()
+        }
+
+        if (item.showChevron) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                painter = painterResource(R.drawable.arrow_forward),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
-/**
- * Data class for Material 3 settings item
- */
 data class Material3SettingsItem(
     val icon: Painter? = null,
+    val leadingContent: (@Composable () -> Unit)? = null,
     val title: @Composable () -> Unit,
     val description: (@Composable () -> Unit)? = null,
     val trailingContent: (@Composable () -> Unit)? = null,
     val showBadge: Boolean = false,
     val isHighlighted: Boolean = false,
+    val enabled: Boolean = true,
+    val showChevron: Boolean = false,
     val onClick: (() -> Unit)? = null
 )
+
+@Composable
+fun Material3SettingsSectionTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = SectionTitleGap),
+    )
+}
+
+@Composable
+fun Material3SettingsGroupedItemCard(
+    item: Material3SettingsItem,
+    shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
+    elevation: androidx.compose.ui.unit.Dp = 0.dp,
+    useLowContrast: Boolean = false,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        shape = shape,
+        colors = CardDefaults.cardColors(
+            containerColor = if (!useLowContrast) {
+                MaterialTheme.colorScheme.surfaceContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        ),
+        elevation = CardDefaults.cardElevation(elevation),
+    ) {
+        Material3SettingsItemRow(item = item)
+    }
+}

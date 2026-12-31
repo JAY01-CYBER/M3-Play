@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,12 @@
  */
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
 
 import android.content.Intent
 import android.view.View
@@ -75,7 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.j.m3play.ui.theme.appBlur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -323,6 +337,7 @@ fun YearInMusicScreen(
                     )
             ) {
                 TopAppBar(
+                    modifier = Modifier.hazeTopBarGlass(null),
                     title = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -355,10 +370,7 @@ fun YearInMusicScreen(
                             onClick = { isYearPickerOpen = true }
                         )
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = Color.Transparent
-                    )
+                    colors = hazeGlassTopBarColors(navigationIconContentColor = SoftWhite, titleContentColor = SoftWhite, actionIconContentColor = SoftWhite)
                 )
             }
         }
@@ -712,71 +724,80 @@ private fun PremiumYearPickerDialog(
     onSelectYear: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
+    ExpressiveBottomSheet(
+        onDismiss = onDismiss,
         containerColor = RichBlack,
-        titleContentColor = SoftWhite,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        contentColor = SoftWhite,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .background(NeonPink, CircleShape),
+            )
+            Text(
+                text = stringResource(R.string.year_in_music),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = SoftWhite,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(availableYears) { year ->
+                val isSelected = year == selectedYear
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
-                        .background(NeonPink, CircleShape)
-                )
-                Text(
-                    text = stringResource(R.string.year_in_music),
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        },
-        text = {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(availableYears) { year ->
-                    val isSelected = year == selectedYear
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                if (isSelected) {
-                                    Brush.linearGradient(
-                                        colors = listOf(NeonPink, ElectricPurple)
-                                    )
-                                } else {
-                                    Brush.linearGradient(
-                                        colors = listOf(GlassWhite, GlassWhite.copy(alpha = 0.1f))
-                                    )
-                                }
-                            )
-                            .border(
-                                width = if (isSelected) 0.dp else 1.dp,
-                                color = if (isSelected) Color.Transparent else GlassWhite,
-                                shape = RoundedCornerShape(16.dp)
-                            )
-                            .clickable { onSelectYear(year) }
-                            .padding(horizontal = 20.dp, vertical = 12.dp)
-                    ) {
-                        Text(
-                            text = year.toString(),
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = SoftWhite,
-                            fontSize = 16.sp
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isSelected) {
+                                Brush.linearGradient(
+                                    colors = listOf(NeonPink, ElectricPurple),
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    colors = listOf(GlassWhite, GlassWhite.copy(alpha = 0.1f)),
+                                )
+                            }
                         )
-                    }
+                        .border(
+                            width = if (isSelected) 0.dp else 1.dp,
+                            color = if (isSelected) Color.Transparent else GlassWhite,
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                        .clickable { onSelectYear(year) }
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = year.toString(),
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = SoftWhite,
+                        fontSize = 16.sp,
+                    )
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
             TextButton(onClick = onDismiss) {
                 Text(
                     text = stringResource(R.string.dismiss),
-                    color = NeonPink
+                    color = NeonPink,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -1136,7 +1157,7 @@ private fun PremiumHeroStoryCard(
             modifier = Modifier
                 .fillMaxSize()
                 .alpha(0.5f)
-                .blur(16.dp)
+                .appBlur(16.dp)
         )
         
         Box(
@@ -1175,7 +1196,7 @@ private fun PremiumHeroStoryCard(
             )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
-                text = "Relive your year in sound.",
+                text = stringResource(R.string.relive_your_year_in_sound),
                 style = MaterialTheme.typography.titleMedium,
                 color = SoftWhite.copy(alpha = 0.7f)
             )
@@ -1210,7 +1231,7 @@ private fun PremiumHeroStoryCard(
             Spacer(modifier = Modifier.height(32.dp))
 
             Text(
-                text = "Tap to explore →",
+                text = stringResource(R.string.tap_to_explore),
                 style = MaterialTheme.typography.bodyMedium,
                 color = SoftWhite.copy(alpha = 0.5f)
             )
@@ -1305,7 +1326,7 @@ private fun PremiumTopSongStoryCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(20.dp)
+                .appBlur(20.dp)
         )
 
         Box(
@@ -1411,7 +1432,7 @@ private fun PremiumTopArtistStoryCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(20.dp)
+                .appBlur(20.dp)
         )
 
         Box(
@@ -1521,7 +1542,7 @@ private fun PremiumTopAlbumStoryCard(
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(20.dp)
+                .appBlur(20.dp)
         )
 
         Box(

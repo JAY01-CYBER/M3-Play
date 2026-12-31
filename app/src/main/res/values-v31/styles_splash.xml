@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.M3Play.Splash.Dark" parent="Theme.M3Play">
+        <item name="android:windowBackground">#07070A</item>
+        <item name="android:windowSplashScreenBackground">#07070A</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_m3play_splash_dark</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Spring" parent="Theme.M3Play">
+        <item name="android:windowBackground">#FDE0EC</item>
+        <item name="android:windowSplashScreenBackground">#FDE0EC</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_spring</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Summer" parent="Theme.M3Play">
+        <item name="android:windowBackground">#FF5E62</item>
+        <item name="android:windowSplashScreenBackground">#FF5E62</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_summer</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Monsoon" parent="Theme.M3Play">
+        <item name="android:windowBackground">#112D4E</item>
+        <item name="android:windowSplashScreenBackground">#112D4E</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_monsoon</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Winter" parent="Theme.M3Play">
+        <item name="android:windowBackground">#153A5B</item>
+        <item name="android:windowSplashScreenBackground">#153A5B</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_winter</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Diwali" parent="Theme.M3Play">
+        <item name="android:windowBackground">#2B0928</item>
+        <item name="android:windowSplashScreenBackground">#2B0928</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_diwali</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Aurora" parent="Theme.M3Play">
+        <item name="android:windowBackground">#091A30</item>
+        <item name="android:windowSplashScreenBackground">#091A30</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_aurora</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Matrix" parent="Theme.M3Play">
+        <item name="android:windowBackground">#030A06</item>
+        <item name="android:windowSplashScreenBackground">#030A06</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_matrix</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Matcha" parent="Theme.M3Play">
+        <item name="android:windowBackground">#DFECD2</item>
+        <item name="android:windowSplashScreenBackground">#DFECD2</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_matcha</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Galaxy" parent="Theme.M3Play">
+        <item name="android:windowBackground">#110B30</item>
+        <item name="android:windowSplashScreenBackground">#110B30</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_galaxy</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Lofi" parent="Theme.M3Play">
+        <item name="android:windowBackground">#3B1F4F</item>
+        <item name="android:windowSplashScreenBackground">#3B1F4F</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_lofi</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Neon" parent="Theme.M3Play">
+        <item name="android:windowBackground">#040406</item>
+        <item name="android:windowSplashScreenBackground">#040406</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_neon</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Festive" parent="Theme.M3Play">
+        <item name="android:windowBackground">#F7F2E7</item>
+        <item name="android:windowSplashScreenBackground">#F7F2E7</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_festive</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Vinyl" parent="Theme.M3Play">
+        <item name="android:windowBackground">#141110</item>
+        <item name="android:windowSplashScreenBackground">#141110</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_vinyl</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Synthwave" parent="Theme.M3Play">
+        <item name="android:windowBackground">#1A0633</item>
+        <item name="android:windowSplashScreenBackground">#1A0633</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_synthwave</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Gold" parent="Theme.M3Play">
+        <item name="android:windowBackground">#0C0A07</item>
+        <item name="android:windowSplashScreenBackground">#0C0A07</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_gold</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+    <style name="Theme.M3Play.Splash.Ocean" parent="Theme.M3Play">
+        <item name="android:windowBackground">#005F99</item>
+        <item name="android:windowSplashScreenBackground">#005F99</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/avd_splash_ocean</item>
+        <item name="android:windowSplashScreenAnimationDuration">850</item>
+    </style>
+</resources>

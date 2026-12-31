@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Calm zen botanical circle -->
+    <path
+        android:pathData="M54,54 m-25,0 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0"
+        android:fillColor="#66FFFFFF"
+        android:strokeColor="#665F8D4E"
+        android:strokeWidth="1.3" />
+
+    <!-- Minimal tea leaf accent -->
+    <path
+        android:pathData="M67,29 C73,25 78,27 77,33 C74,36 69,34 67,29 Z"
+        android:fillColor="#6FA35D" />
+    <path
+        android:pathData="M68,30 L75.5,28.5"
+        android:strokeColor="#DFECD2"
+        android:strokeWidth="0.9"
+        android:strokeLineCap="round" />
+
+    <!-- Deep Forest Matcha Music Note -->
+    <path android:pathData="M55,30 L55,61 C52.9,59.6 50.2,58.8 47.4,58.8 C41,58.8 36,63.7 36,69.8 C36,75.9 41,80.8 47.4,80.8 C53.8,80.8 59,75.9 59,69.8 L59,41.2 L71.5,41.2 L71.5,30 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="36"
+                android:startY="30"
+                android:endX="71"
+                android:endY="81">
+                <item android:offset="0.0" android:color="#3D6B35" />
+                <item android:offset="1.0" android:color="#1F4222" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Soft cream highlight -->
+    <path
+        android:pathData="M41.5,66.5 C43,64.2 45.8,63 48.5,63.4"
+        android:strokeColor="#66F4F8EE"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round" />
+</vector>

@@ -1,4 +1,22 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.ui.screens.library
+
+import com.j.m3play.ui.component.PlaylistPlatformSectionHeader
+
+import com.j.m3play.ui.component.PlaylistPlatformFilterBar
+
+import com.j.m3play.backup.PlaylistSourceStore
+
+import com.j.m3play.backup.PlaylistSource
+
+import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -142,6 +160,23 @@ fun LibraryMixScreen(
     val canEnterReorderMode = customPlaylistMode && selectedTagIds.isEmpty()
     var reorderEnabled by rememberSaveable { mutableStateOf(false) }
     val canReorderPlaylists = canEnterReorderMode && reorderEnabled
+    val sourceContext = LocalContext.current
+    LaunchedEffect(Unit) { PlaylistSourceStore.init(sourceContext) }
+    val sourceMap by PlaylistSourceStore.sources.collectAsState()
+    var selectedSourceKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val playlistsBySource =
+        remember(visiblePlaylists, sourceMap) {
+            visiblePlaylists.groupBy { PlaylistSourceStore.resolve(it, sourceMap) }
+        }
+    val activeSources =
+        remember(playlistsBySource) {
+            PlaylistSource.entries.filter { playlistsBySource[it].orEmpty().isNotEmpty() }
+        }
+    val selectedSource =
+        remember(selectedSourceKey, activeSources) {
+            PlaylistSource.fromKey(selectedSourceKey)?.takeIf { it in activeSources }
+        }
+    val showSourceSections = !canReorderPlaylists && activeSources.any { it != PlaylistSource.LOCAL }
     val listHeaderItems = 4
             
     val mutableVisiblePlaylists = remember { mutableStateListOf<Playlist>() }
@@ -211,9 +246,9 @@ fun LibraryMixScreen(
         LazyColumn(state = lazyListState, modifier = Modifier.fillMaxSize(), contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()) {
             item(key = "large_title", contentType = CONTENT_TYPE_HEADER) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp)) {
-                    Text("Library", style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
+                    Text(stringResource(R.string.library), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp))
                     Spacer(Modifier.height(4.dp))
-                    Text("Everything you love", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.everything_you_love), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             item(key = "filter", contentType = CONTENT_TYPE_HEADER) { filterContent() }
@@ -226,6 +261,8 @@ fun LibraryMixScreen(
                     if (showDownloaded) pills.add { M3AutoPlaylistCard(stringResource(R.string.offline), "Auto playlist", R.drawable.download, { navController.navigate("auto_playlist/downloaded") }, Modifier.fillMaxWidth().bounceClick { navController.navigate("auto_playlist/downloaded") }) }
                     if (showTop) pills.add { M3AutoPlaylistCard(stringResource(R.string.my_top) + " $topSize", "Auto playlist", R.drawable.trending_up, { navController.navigate("top_playlist/$topSize") }, Modifier.fillMaxWidth().bounceClick { navController.navigate("top_playlist/$topSize") }) }
                     if (showCached) pills.add { M3AutoPlaylistCard(stringResource(R.string.cached_playlist), "Shuffle all", R.drawable.cached, { navController.navigate("cache_playlist/cached") }, Modifier.fillMaxWidth().bounceClick { navController.navigate("cache_playlist/cached") }) }
+                    pills.add { M3AutoPlaylistCard(stringResource(R.string.new_episodes), stringResource(R.string.auto_playlist_podcast_subtitle), R.drawable.new_release, { navController.navigate("online_playlist/VLRDPN") }, Modifier.fillMaxWidth().bounceClick { navController.navigate("online_playlist/VLRDPN") }) }
+                    pills.add { M3AutoPlaylistCard(stringResource(R.string.episodes_for_later), stringResource(R.string.auto_playlist_podcast_subtitle), R.drawable.bookmark, { navController.navigate("online_playlist/VLSE") }, Modifier.fillMaxWidth().bounceClick { navController.navigate("online_playlist/VLSE") }) }
                     pills.chunked(2).forEach { rowPills ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             rowPills.forEach { pill -> Box(modifier = Modifier.weight(1f)) { pill() } }
@@ -235,7 +272,79 @@ fun LibraryMixScreen(
                 }
             }
 
-            if (customPlaylistMode) {
+            if (showSourceSections) {
+                item(key = "mix_platform_filter_bar", contentType = CONTENT_TYPE_HEADER) {
+                    PlaylistPlatformFilterBar(
+                        activeSources = activeSources,
+                        counts = activeSources.associateWith { playlistsBySource[it].orEmpty().size },
+                        selectedSource = selectedSource,
+                        onSelect = { selectedSourceKey = it?.key },
+                    )
+                }
+
+                val sourcesToShow = if (selectedSource != null) listOf(selectedSource) else activeSources
+                sourcesToShow.forEach { source ->
+                    val group = playlistsBySource[source].orEmpty()
+                    if (group.isNotEmpty()) {
+                        item(key = "mix_section_${source.key}", contentType = CONTENT_TYPE_HEADER) {
+                            PlaylistPlatformSectionHeader(source = source, count = group.size)
+                        }
+                        items(items = group, key = { "mix_${source.key}_${it.id}" }, contentType = { CONTENT_TYPE_PLAYLIST }) { item ->
+                            LibraryPlaylistListItem(
+                                navController = navController,
+                                menuState = menuState,
+                                coroutineScope = coroutineScope,
+                                playlist = item,
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (selectedSource == null && sortedOtherItems.isNotEmpty()) {
+                    item(key = "mix_section_other", contentType = CONTENT_TYPE_HEADER) {
+                        Text(
+                            text = "Albums & Artists",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(start = 18.dp, end = 16.dp, top = 18.dp, bottom = 6.dp),
+                        )
+                    }
+                    items(items = sortedOtherItems, key = { "mix_other_${it.id}" }, contentType = { CONTENT_TYPE_PLAYLIST }) { item ->
+                        when (item) {
+                            is Artist -> {
+                                ArtistListItem(
+                                    artist = item,
+                                    trailingContent = { IconButton(onClick = { menuState.show { ArtistMenu(item, coroutineScope, menuState::dismiss) } }) { Icon(painterResource(R.drawable.more_vert), null) } },
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                                        .combinedClickable(onClick = { navController.navigate("artist/${item.id}") }, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { ArtistMenu(item, coroutineScope, menuState::dismiss) } })
+                                )
+                            }
+                            is Album -> {
+                                AlbumListItem(
+                                    album = item,
+                                    isActive = item.id == mediaMetadata?.album?.id,
+                                    isPlaying = isPlaying,
+                                    trailingContent = { IconButton(onClick = { menuState.show { AlbumMenu(item, navController, menuState::dismiss) } }) { Icon(painterResource(R.drawable.more_vert), null) } },
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                                        .combinedClickable(onClick = { navController.navigate("album/${item.id}") }, onLongClick = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menuState.show { AlbumMenu(item, navController, menuState::dismiss) } })
+                                )
+                            }
+                            else -> {}
+                        }
+                    }
+                }
+            } else if (customPlaylistMode) {
                 if (canReorderPlaylists) {
                     itemsIndexed(items = mutableVisiblePlaylists, key = { _, item -> item.id }, contentType = { _, _ -> CONTENT_TYPE_PLAYLIST }) { _, item ->
                         ReorderableItem(state = reorderableState, key = item.id) {

@@ -1,13 +1,10 @@
-/*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │  Style: ANDROID 17 (Modern WebView & FAB)  │
- * ╰────────────────────────────────────────────╯
- */
-
 package com.j.m3play.ui.screens.settings
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -227,9 +224,12 @@ class PoTokenExtractionActivity : ComponentActivity() {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
+            val topBarHazeState = rememberHazeState()
+
             AndroidView(
                 modifier = Modifier
                     .fillMaxSize()
+                    .hazeTopBarSource(topBarHazeState)
                     .windowInsetsPadding(WindowInsets.systemBars),
                 factory = { ctx ->
                     WebView(ctx).apply {
@@ -284,8 +284,8 @@ class PoTokenExtractionActivity : ComponentActivity() {
                 }
             )
 
-            // Standard TopAppBar for WebView to not mess up its scroll behavior
             TopAppBar(
+                modifier = Modifier.hazeTopBarGlass(topBarHazeState),
                 title = { 
                     Text(
                         stringResource(R.string.extracting_from_url),
@@ -303,20 +303,13 @@ class PoTokenExtractionActivity : ComponentActivity() {
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                )
+                colors = hazeGlassTopBarColors()
             )
 
-            // Modern Android 17 style ultra-rounded Extended FAB
             ExtendedFloatingActionButton(
                 text = {
                     Text(
-                        text = if (isExtracting) {
-                            stringResource(R.string.generating_tokens)
-                        } else {
-                            stringResource(R.string.regenerate_token)
-                        },
+                        text = if (isExtracting) stringResource(R.string.generating_tokens) else stringResource(R.string.regenerate_token),
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -335,26 +328,16 @@ class PoTokenExtractionActivity : ComponentActivity() {
                     }
                 },
                 onClick = {
-                    if (canExtract) {
-                        triggerExtraction()
-                    }
+                    if (canExtract) triggerExtraction()
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.systemBars)
                     .padding(16.dp),
                 expanded = true,
-                shape = RoundedCornerShape(24.dp), // Pill-shaped modern FAB
-                containerColor = if (canExtract) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant
-                },
-                contentColor = if (canExtract) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                shape = RoundedCornerShape(32.dp),
+                containerColor = if (canExtract) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (canExtract) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

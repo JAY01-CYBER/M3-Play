@@ -1,43 +1,36 @@
+/*
+ * ArchiveTune (2026)
+ * © Rukamori — github.com/rukamori
+ * GPL-3.0 License | Contributors: see git history
+ * Do not remove or alter this notice. - Per GPL-3.0 Section 4 & Section 5
+ */
 package com.music.youlyplus.models
 
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonNames
 
-/**
- * Response model for the LyricsPlus / KPoe API (/v2/lyrics/get).
- * Fields mirror what YouLyPlus extension parses from the backend.
- */
 @Serializable
-data class LyricsResponse(
-    // LRCLib style
-    val id: Int? = null,
-    val syncedLyrics: String? = null,
-    val plainLyrics: String? = null,
+data class YouLyPlusTtmlResponse(
+    val ttml: String? = null,
+)
 
-    // KPoe style (array of lines)
-    val lyrics: List<LyricsItem>? = null,
+@Serializable
+data class YouLyPlusLyricsResponse(
     val type: String? = null,
-
-    // Common metadata
-    val trackName: String? = null,
-    val artistName: String? = null,
-    val albumName: String? = null,
-    val duration: Double? = null,
+    val lyrics: List<YouLyPlusLine> = emptyList(),
 )
 
 @Serializable
-data class LyricsItem(
+data class YouLyPlusLine(
+    val time: Long? = null,
+    val duration: Long? = null,
     val text: String? = null,
-    val time: Long? = null,         // milliseconds
-    val duration: Long? = null,     // milliseconds
-    @JsonNames("syllabus", "syllables")
-    val syllabus: List<Syllable>? = null,
+    val syllabus: List<YouLyPlusSyllable>? = null,
 )
 
 @Serializable
-data class Syllable(
+data class YouLyPlusSyllable(
+    val time: Long? = null,
+    val duration: Long? = null,
     val text: String? = null,
-    val time: Long? = null,         // milliseconds
-    val duration: Long? = null,     // milliseconds
-    val isBackground: Boolean? = null,
+    val isBackground: Boolean = false,
 )

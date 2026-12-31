@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,12 @@
  */
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -67,7 +81,10 @@ fun AccountScreen(
     val artists by viewModel.artists.collectAsState()
     val selectedContentType by viewModel.selectedContentType.collectAsState()
 
+    val topBarHazeState = rememberHazeState()
+
     LazyVerticalGrid(
+        modifier = Modifier.hazeTopBarSource(topBarHazeState),
         columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
     ) {
@@ -194,6 +211,7 @@ fun AccountScreen(
     }
 
     TopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = { Text(stringResource(R.string.account)) },
         navigationIcon = {
             IconButton(
@@ -206,5 +224,6 @@ fun AccountScreen(
                 )
             }
         },
+        colors = hazeGlassTopBarColors()
     )
 }

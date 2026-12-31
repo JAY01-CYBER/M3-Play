@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play - Modern Music Player
  *
  * Copyright (c) 2026 JAY01-CYBER
@@ -6,6 +14,9 @@
  */
 
 package com.j.m3play.ui.menu
+
+import androidx.compose.runtime.LaunchedEffect
+import com.j.m3play.utils.LocalPodcastStore
 
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -108,6 +119,17 @@ fun YouTubeSongMenu(
     val download by LocalDownloadUtil.current.getDownload(song.id).collectAsState(initial = null)
     val coroutineScope = rememberCoroutineScope()
     val syncUtils = LocalSyncUtils.current
+    LaunchedEffect(Unit) { LocalPodcastStore.init(context) }
+    val savedForLaterList by LocalPodcastStore.savedEpisodes.collectAsState()
+    val playedIds by LocalPodcastStore.playedEpisodeIds.collectAsState()
+    val isMarkedPlayed = remember(playedIds, song.id) { song.id in playedIds }
+    val isSavedForLater = remember(savedForLaterList, song.id) {
+        savedForLaterList.any { it.id == song.id }
+    }
+    val podcastShowId = remember(song) {
+        song.album?.id?.takeIf { it.startsWith("MPSP") }
+            ?: song.endpoint?.playlistId?.takeIf { it.startsWith("MPSP") }
+    }
     val artists = remember {
         song.artists.mapNotNull {
             it.id?.let { artistId ->
@@ -284,7 +306,7 @@ fun YouTubeSongMenu(
     val bottomSheetPageState = LocalBottomSheetPageState.current
 
     LazyColumn(
-        userScrollEnabled = !isPortrait,
+        userScrollEnabled = true,
         contentPadding = PaddingValues(
             start = 0.dp,
             top = 0.dp,
@@ -411,6 +433,82 @@ fun YouTubeSongMenu(
             )
         }
         item {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = stringResource(
+                            if (isSavedForLater) R.string.remove_from_saved_episodes
+                            else R.string.save_episode_for_later
+                        )
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(
+                            if (isSavedForLater) R.drawable.bookmark_filled
+                            else R.drawable.bookmark
+                        ),
+                        contentDescription = null,
+                        tint = if (isSavedForLater) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                },
+                modifier = Modifier.clickable {
+                    val nowSaved = LocalPodcastStore.toggle(context, song)
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            if (nowSaved) R.string.episode_saved_toast
+                            else R.string.episode_removed_toast
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    coroutineScope.launch(Dispatchers.IO) {
+                        if (nowSaved) {
+                            YouTube.addToPlaylist("SE", song.id)
+                        } else {
+                            val setVid = song.setVideoId
+                                ?: YouTube.savedEpisodes().getOrNull()?.firstOrNull { it.id == song.id }?.setVideoId
+                            if (!setVid.isNullOrBlank()) {
+                                YouTube.removeFromPlaylist("SE", song.id, setVid)
+                            }
+                        }
+                    }
+                    onDismiss()
+                }
+            )
+        }
+        item {
+            ListItem(
+                headlineContent = {
+                    Text(
+                        text = stringResource(
+                            if (isMarkedPlayed) R.string.mark_as_unplayed
+                            else R.string.mark_as_played
+                        )
+                    )
+                },
+                leadingContent = {
+                    Icon(
+                        painter = painterResource(R.drawable.check),
+                        contentDescription = null,
+                        tint = if (isMarkedPlayed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                    )
+                },
+                modifier = Modifier.clickable {
+                    val nowPlayed = LocalPodcastStore.togglePlayed(context, song.id)
+                    Toast.makeText(
+                        context,
+                        context.getString(
+                            if (nowPlayed) R.string.episode_marked_played
+                            else R.string.episode_marked_unplayed
+                        ),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    onDismiss()
+                }
+            )
+        }
+        item {
             when (download?.state) {
                 Download.STATE_COMPLETED -> {
                     ListItem(
@@ -505,21 +603,39 @@ fun YouTubeSongMenu(
                 )
             }
         }
-        song.album?.let { album ->
+        if (podcastShowId != null) {
             item {
                 ListItem(
-                    headlineContent = { Text(text = stringResource(R.string.view_album)) },
+                    headlineContent = { Text(text = stringResource(R.string.go_to_podcast)) },
                     leadingContent = {
                         Icon(
-                            painter = painterResource(R.drawable.album),
+                            painter = painterResource(R.drawable.mic),
                             contentDescription = null,
                         )
                     },
                     modifier = Modifier.clickable {
-                        navController.navigate("album/${album.id}")
+                        navController.navigate("online_playlist/$podcastShowId")
                         onDismiss()
                     }
                 )
+            }
+        } else {
+            song.album?.let { album ->
+                item {
+                    ListItem(
+                        headlineContent = { Text(text = stringResource(R.string.view_album)) },
+                        leadingContent = {
+                            Icon(
+                                painter = painterResource(R.drawable.album),
+                                contentDescription = null,
+                            )
+                        },
+                        modifier = Modifier.clickable {
+                            navController.navigate("album/${album.id}")
+                            onDismiss()
+                        }
+                    )
+                }
             }
         }
         item {

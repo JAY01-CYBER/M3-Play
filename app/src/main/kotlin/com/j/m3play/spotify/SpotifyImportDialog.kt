@@ -1,4 +1,24 @@
+/*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
 package com.j.m3play.spotify
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.font.FontWeight
+import com.j.m3play.ui.component.ExpressiveBottomSheet
+
+import androidx.compose.ui.res.stringResource
+import com.j.m3play.R
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -22,8 +42,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun SpotifyImportDialog(
+    userToken: String,
     onDismiss: () -> Unit,
-    onImportReady: (List<String>) -> Unit 
+    onImportReady: (List<String>) -> Unit
 ) {
     var url by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
@@ -32,61 +53,73 @@ fun SpotifyImportDialog(
     // Apni banayi hui repository ko call karenge
     val repository = remember { SpotifyRepository() }
 
-    AlertDialog(
-        onDismissRequest = { 
-            // Agar loading nahi ho rahi, tabhi bahar click karke band hone dein
-            if (!isLoading) onDismiss() 
+    ExpressiveBottomSheet(
+        onDismiss = {
+            if (!isLoading) onDismiss()
         },
-        title = { Text("Import Spotify Playlist") },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text("Apni public Spotify playlist ka link yahan paste karein:")
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text("Spotify Link") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !isLoading // Loading ke time disable kar dein
-                )
-                
-                // Agar gaane fetch ho rahe hain toh loader dikhayein
-                if (isLoading) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    CircularProgressIndicator(
-                        modifier = Modifier.align(Alignment.CenterHorizontally)
-                    )
-                }
+    ) {
+        Text(
+            text = stringResource(R.string.import_spotify_playlist),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.paste_public_spotify_playlist_link),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedTextField(
+            value = url,
+            onValueChange = { url = it },
+            label = { Text(stringResource(R.string.spotify_link)) },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isLoading,
+        )
+
+        if (isLoading) {
+            Spacer(modifier = Modifier.height(16.dp))
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isLoading,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.cancel_button))
             }
-        },
-        confirmButton = {
-            TextButton(
+            Button(
                 onClick = {
                     if (url.isNotBlank()) {
                         isLoading = true
-                        // Background me API call chalayenge
                         coroutineScope.launch {
-                            val tracks = repository.fetchPlaylistTracks(url)
+                            val tracks = repository.fetchPlaylistTracks(url, userToken)
                             isLoading = false
-                            onImportReady(tracks) // Data wapas UI ko bhejenge
-                            onDismiss() // Dialog band kar denge
+                            onImportReady(tracks)
+                            onDismiss()
                         }
                     }
                 },
-                enabled = url.isNotBlank() && !isLoading
+                enabled = url.isNotBlank() && !isLoading,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
             ) {
-                Text("Import")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isLoading
-            ) {
-                Text("Cancel")
+                Text(stringResource(R.string.eq_import))
             }
         }
-    )
+    }
 }

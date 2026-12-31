@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp"
+            android:viewportWidth="288" android:viewportHeight="288">
+            <group android:name="wave1_group" android:pivotX="144" android:pivotY="144"
+                android:scaleX="0.52" android:scaleY="0.52">
+                <path android:name="wave1_path"
+                    android:pathData="M144,88 A56,56 0 1,0 144,200 A56,56 0 1,0 144,88 Z"
+                    android:strokeColor="#FF00FF66" android:strokeWidth="4.2"
+                    android:strokeAlpha="0" android:fillColor="@android:color/transparent" />
+            </group>
+            <group android:name="wave2_group" android:pivotX="144" android:pivotY="144"
+                android:scaleX="0.52" android:scaleY="0.52">
+                <path android:name="wave2_path"
+                    android:pathData="M144,96 A48,48 0 1,0 144,192 A48,48 0 1,0 144,96 Z"
+                    android:strokeColor="#FF00B84D" android:strokeWidth="2.6"
+                    android:strokeAlpha="0" android:fillColor="@android:color/transparent" />
+            </group>
+            <group android:name="aura_group" android:pivotX="144" android:pivotY="144"
+                android:scaleX="0.6" android:scaleY="0.6">
+                <path android:name="aura_path"
+                    android:pathData="M144,84 A60,60 0 1,0 144,204 A60,60 0 1,0 144,84 Z"
+                    android:fillColor="#3000FF66" android:fillAlpha="0" />
+            </group>
+            <group android:name="spark_group" android:pivotX="144" android:pivotY="144"
+                android:scaleX="0.7" android:scaleY="0.7">
+                <path android:name="spark_path"
+                    android:pathData="M96,104 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 M186,98 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 M190,178 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0 M94,180 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0"
+                    android:fillColor="#FF69FFA6" android:fillAlpha="0" />
+            </group>
+            <group android:name="note_group" android:pivotX="144" android:pivotY="144"
+                android:scaleX="0.74" android:scaleY="0.74">
+                <group android:translateX="84" android:translateY="84" android:scaleX="5" android:scaleY="5">
+                    <path android:name="note_glow" android:pathData="M12,3V13.55C11.41,13.21 10.73,13 10,13C7.79,13 6,14.79 6,17C6,19.21 7.79,21 10,21C12.21,21 14,19.21 14,17V7H18V3H12Z"
+                        android:strokeColor="#FF00FF66" android:strokeWidth="2.0"
+                        android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:trimPathEnd="0" android:strokeAlpha="0.55"
+                        android:fillColor="@android:color/transparent" />
+                    <path android:name="note_stroke" android:pathData="M12,3V13.55C11.41,13.21 10.73,13 10,13C7.79,13 6,14.79 6,17C6,19.21 7.79,21 10,21C12.21,21 14,19.21 14,17V7H18V3H12Z"
+                        android:strokeColor="#FFA7FFCB" android:strokeWidth="0.95"
+                        android:strokeLineCap="round" android:strokeLineJoin="round"
+                        android:trimPathEnd="0" android:strokeAlpha="1"
+                        android:fillColor="@android:color/transparent" />
+                    <path android:name="note_fill" android:pathData="M12,3V13.55C11.41,13.21 10.73,13 10,13C7.79,13 6,14.79 6,17C6,19.21 7.79,21 10,21C12.21,21 14,19.21 14,17V7H18V3H12Z"
+                        android:fillColor="#FF00FF66" android:fillAlpha="0" />
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="wave1_group"><aapt:attr name="android:animation">
+        <set android:ordering="together">
+            <objectAnimator android:propertyName="scaleX" android:startOffset="80" android:duration="660"
+                android:valueFrom="0.52" android:valueTo="1.44" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:propertyName="scaleY" android:startOffset="80" android:duration="660"
+                android:valueFrom="0.52" android:valueTo="1.44" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="wave1_path"><aapt:attr name="android:animation">
+        <set android:ordering="sequentially">
+            <objectAnimator android:propertyName="strokeAlpha" android:startOffset="80" android:duration="160"
+                android:valueFrom="0.0" android:valueTo="0.8" android:valueType="floatType" />
+            <objectAnimator android:propertyName="strokeAlpha" android:duration="500"
+                android:valueFrom="0.8" android:valueTo="0.0" android:valueType="floatType" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="wave2_group"><aapt:attr name="android:animation">
+        <set android:ordering="together">
+            <objectAnimator android:propertyName="scaleX" android:startOffset="220" android:duration="600"
+                android:valueFrom="0.52" android:valueTo="1.48" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:propertyName="scaleY" android:startOffset="220" android:duration="600"
+                android:valueFrom="0.52" android:valueTo="1.48" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="wave2_path"><aapt:attr name="android:animation">
+        <set android:ordering="sequentially">
+            <objectAnimator android:propertyName="strokeAlpha" android:startOffset="220" android:duration="150"
+                android:valueFrom="0.0" android:valueTo="0.65" android:valueType="floatType" />
+            <objectAnimator android:propertyName="strokeAlpha" android:duration="450"
+                android:valueFrom="0.65" android:valueTo="0.0" android:valueType="floatType" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="aura_group"><aapt:attr name="android:animation">
+        <set android:ordering="together">
+            <objectAnimator android:propertyName="scaleX" android:duration="520"
+                android:valueFrom="0.6" android:valueTo="1.05" android:valueType="floatType"
+                android:interpolator="@android:interpolator/overshoot" />
+            <objectAnimator android:propertyName="scaleY" android:duration="520"
+                android:valueFrom="0.6" android:valueTo="1.05" android:valueType="floatType"
+                android:interpolator="@android:interpolator/overshoot" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="aura_path"><aapt:attr name="android:animation">
+        <objectAnimator android:propertyName="fillAlpha" android:duration="340"
+            android:valueFrom="0.0" android:valueTo="1.0" android:valueType="floatType" />
+    </aapt:attr></target>
+    <target android:name="spark_group"><aapt:attr name="android:animation">
+        <set android:ordering="together">
+            <objectAnimator android:propertyName="scaleX" android:startOffset="160" android:duration="540"
+                android:valueFrom="0.7" android:valueTo="1.15" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:propertyName="scaleY" android:startOffset="160" android:duration="540"
+                android:valueFrom="0.7" android:valueTo="1.15" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="spark_path"><aapt:attr name="android:animation">
+        <set android:ordering="sequentially">
+            <objectAnimator android:propertyName="fillAlpha" android:startOffset="160" android:duration="200"
+                android:valueFrom="0.0" android:valueTo="0.95" android:valueType="floatType" />
+            <objectAnimator android:propertyName="fillAlpha" android:duration="340"
+                android:valueFrom="0.95" android:valueTo="0.35" android:valueType="floatType" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="note_group"><aapt:attr name="android:animation">
+        <set android:ordering="together">
+            <objectAnimator android:propertyName="scaleX" android:duration="540"
+                android:valueFrom="0.74" android:valueTo="1.04" android:valueType="floatType"
+                android:interpolator="@android:interpolator/overshoot" />
+            <objectAnimator android:propertyName="scaleY" android:duration="540"
+                android:valueFrom="0.74" android:valueTo="1.04" android:valueType="floatType"
+                android:interpolator="@android:interpolator/overshoot" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="note_glow"><aapt:attr name="android:animation">
+        <objectAnimator android:propertyName="trimPathEnd" android:startOffset="20" android:duration="420"
+            android:valueFrom="0.0" android:valueTo="1.0" android:valueType="floatType"
+            android:interpolator="@android:interpolator/fast_out_slow_in" />
+    </aapt:attr></target>
+    <target android:name="note_stroke"><aapt:attr name="android:animation">
+        <set android:ordering="together">
+            <objectAnimator android:propertyName="trimPathEnd" android:startOffset="20" android:duration="420"
+                android:valueFrom="0.0" android:valueTo="1.0" android:valueType="floatType"
+                android:interpolator="@android:interpolator/fast_out_slow_in" />
+            <objectAnimator android:propertyName="strokeAlpha" android:startOffset="420" android:duration="260"
+                android:valueFrom="1.0" android:valueTo="0.25" android:valueType="floatType" />
+        </set>
+    </aapt:attr></target>
+    <target android:name="note_fill"><aapt:attr name="android:animation">
+        <objectAnimator android:propertyName="fillAlpha" android:startOffset="240" android:duration="280"
+            android:valueFrom="0.0" android:valueTo="1.0" android:valueType="floatType" />
+    </aapt:attr></target>
+</animated-vector>

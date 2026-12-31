@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Utility Module
  *
  * Internal helper functions
@@ -32,7 +40,11 @@ object StreamClientUtils {
         return when {
             c.equals("WEB_REMIX", ignoreCase = true) ||
                 c.equals("WEB", ignoreCase = true) ||
-                c.equals("WEB_CREATOR", ignoreCase = true) -> YouTubeClient.USER_AGENT_WEB
+                c.equals("WEB_CREATOR", ignoreCase = true) ||
+                c.equals("WEB_EMBEDDED_PLAYER", ignoreCase = true) ||
+                c.equals("WEB_EMBEDDED", ignoreCase = true) -> YouTubeClient.USER_AGENT_WEB
+
+            c.equals("MWEB", ignoreCase = true) -> YouTubeClient.MWEB.userAgent
 
             c.equals("TVHTML5", ignoreCase = true) ||
                 c.equals("TVHTML5_SIMPLY_EMBEDDED_PLAYER", ignoreCase = true) ||
@@ -76,10 +88,15 @@ object StreamClientUtils {
     fun resolveOriginReferer(clientParam: String): OriginReferer {
         val c = clientParam.trim()
         return when {
-            c.equals("WEB_REMIX", ignoreCase = true) ||
-                c.equals("WEB", ignoreCase = true) ||
-                c.equals("WEB_CREATOR", ignoreCase = true) ->
+            c.equals("WEB_REMIX", ignoreCase = true) ->
                 OriginReferer(YouTubeClient.ORIGIN_YOUTUBE_MUSIC, YouTubeClient.REFERER_YOUTUBE_MUSIC)
+
+            c.equals("WEB", ignoreCase = true) ||
+                c.equals("WEB_CREATOR", ignoreCase = true) ||
+                c.equals("WEB_EMBEDDED_PLAYER", ignoreCase = true) ||
+                c.equals("WEB_EMBEDDED", ignoreCase = true) ||
+                c.equals("MWEB", ignoreCase = true) ->
+                OriginReferer(YouTubeClient.ORIGIN_YOUTUBE, "${YouTubeClient.ORIGIN_YOUTUBE}/")
 
             c.equals("TVHTML5", ignoreCase = true) ||
                 c.equals("TVHTML5_SIMPLY_EMBEDDED_PLAYER", ignoreCase = true) ||

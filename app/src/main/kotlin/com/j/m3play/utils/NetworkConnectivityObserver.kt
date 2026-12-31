@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Utility Module
  *
  * Internal helper functions
@@ -26,13 +34,61 @@ class NetworkConnectivityObserver(context: Context) {
     private val _networkStatus = Channel<Boolean>(Channel.CONFLATED)
     val networkStatus = _networkStatus.receiveAsFlow()
 
+    private val _networkChanged = Channel<Unit>(Channel.CONFLATED)
+    val networkChanged = _networkChanged.receiveAsFlow()
+
+    @Volatile
+    private var lastNetworkSignature: String? = currentNetworkSignature()
+
+    private fun currentNetworkSignature(): String? {
+        return try {
+            val activeNetwork = connectivityManager.activeNetwork ?: return null
+            val caps = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return null
+            val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            val isValidated =
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                } else {
+                    true
+                }
+            if (!hasInternet || !isValidated) return null
+            val transport =
+                when {
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+                    caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+                    else -> "OTHER"
+                }
+            "${activeNetwork}:$transport"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun notifyNetworkState() {
+        val signature = currentNetworkSignature()
+        val connected = signature != null
+        _networkStatus.trySend(connected)
+        val previous = lastNetworkSignature
+        if (signature != null && previous != null && signature != previous) {
+            _networkChanged.trySend(Unit)
+        }
+        if (signature != null) {
+            lastNetworkSignature = signature
+        }
+    }
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            _networkStatus.trySend(true)
+            notifyNetworkState()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+            notifyNetworkState()
         }
 
         override fun onLost(network: Network) {
-            _networkStatus.trySend(isCurrentlyConnected())
+            notifyNetworkState()
         }
     }
 

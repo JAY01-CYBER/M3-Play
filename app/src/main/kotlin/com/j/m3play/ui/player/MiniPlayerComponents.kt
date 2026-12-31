@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,8 @@
  */
 
 package com.j.m3play.ui.player
+
+import androidx.compose.material3.LoadingIndicator
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -335,9 +345,10 @@ private fun ModernPlayPauseControl(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp) 
+            .size(40.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer)
+            .background(Color.White.copy(alpha = 0.16f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.24f), CircleShape)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 if (playbackState == Player.STATE_ENDED) {
@@ -349,9 +360,9 @@ private fun ModernPlayPauseControl(
             }
     ) {
         if (isLoading) {
-            CircularWavyProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                color = MaterialTheme.colorScheme.onPrimaryContainer
+            LoadingIndicator(
+                modifier = Modifier.size(24.dp),
+                color = Color.White.copy(alpha = 0.96f)
             )
         } else {
             Icon(
@@ -384,8 +395,8 @@ private fun ModernNextButton(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            // Yahan background color exact Play/Pause wala set kar diya hai!
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (canSkipNext) 1f else 0.5f))
+            .background(Color.White.copy(alpha = if (canSkipNext) 0.16f else 0.08f))
+            .border(0.75.dp, Color.White.copy(alpha = if (canSkipNext) 0.24f else 0.12f), CircleShape)
             .clickable(enabled = canSkipNext) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onNextClick()
@@ -395,7 +406,7 @@ private fun ModernNextButton(
             painter = painterResource(R.drawable.skip_next),
             contentDescription = "Next",
             // Icon color bhi Play/Pause jaisa same kar diya
-            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (canSkipNext) 1f else 0.5f),
+            tint = Color.White.copy(alpha = if (canSkipNext) 0.96f else 0.42f),
             modifier = Modifier.size(20.dp)
         )
     }
@@ -477,8 +488,8 @@ fun MiniPlayerPlayPauseButton(
             }
     ) {
         if (isLoading) {
-            CircularWavyProgressIndicator(
-                modifier = Modifier.size(18.dp),
+            LoadingIndicator(
+                modifier = Modifier.size(26.dp),
                 color = MaterialTheme.colorScheme.onPrimary
             )
         } else {

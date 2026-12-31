@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -9,6 +17,73 @@
  */
 
 package com.j.m3play.ui.player
+
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+
+import androidx.compose.animation.shrinkHorizontally
+
+import androidx.compose.animation.expandHorizontally
+
+import androidx.compose.ui.draw.scale
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+
+import androidx.compose.animation.core.Animatable
+
+import androidx.compose.ui.unit.Constraints
+
+import androidx.compose.ui.platform.LocalDensity
+
+import androidx.compose.ui.layout.Layout
+
+import com.j.m3play.constants.RoundedRectPlayButtonKey
+
+import com.j.m3play.constants.MonochromePlayerControlsKey
+
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+
+import androidx.compose.material3.LoadingIndicator
+
+
+
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import com.j.m3play.utils.rememberEnumPreference
+import com.j.m3play.utils.rememberPreference
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import kotlinx.coroutines.delay
+import com.j.m3play.ui.component.LocalMenuState
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.Crossfade
+import com.j.m3play.ui.theme.appBackdropSource
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -78,7 +153,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.j.m3play.ui.theme.appBlur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -110,7 +185,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
-import me.saket.squiggles.SquigglySlider
 import com.j.m3play.LocalPlayerConnection
 import com.j.m3play.R
 import com.j.m3play.constants.PlayerBackgroundStyle
@@ -127,6 +201,8 @@ import com.j.m3play.ui.component.BottomSheetPageState
 import com.j.m3play.ui.component.BottomSheetState
 import com.j.m3play.ui.component.MenuState
 import com.j.m3play.ui.component.PlayerSliderTrack
+import com.j.m3play.ui.component.M3PlayCircularSlider
+import com.j.m3play.ui.component.M3PlayWavySlider
 import com.j.m3play.ui.component.ResizableIconButton
 import com.j.m3play.ui.menu.PlayerMenu
 import com.j.m3play.ui.menu.LyricsMenu
@@ -175,7 +251,7 @@ fun PlayerTitleSection(
                     onLongClick = {
                         val clip = ClipData.newPlainText("Copied Title", title)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied Title", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_title), Toast.LENGTH_SHORT).show()
                     }
                 ),
         )
@@ -244,7 +320,7 @@ fun PlayerTitleSection(
                     onLongClick = {
                         val clip = ClipData.newPlainText("Copied Artist", annotatedString)
                         clipboardManager.setPrimaryClip(clip)
-                        Toast.makeText(context, "Copied Artist", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied_artist), Toast.LENGTH_SHORT).show()
                     }
                 )
         )
@@ -272,6 +348,183 @@ fun PlayerTopActions(
     val currentLyrics by playerConnection.currentLyrics.collectAsState(initial = null)
 
     when (playerDesignStyle) {
+        PlayerDesignStyle.MODERN, PlayerDesignStyle.VINTAGE -> {
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+            val inactiveContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+            }
+            val inactiveContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            val likedContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val likedContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+            val shareShape = RoundedCornerShape(
+                topStart = 22.dp, bottomStart = 22.dp,
+                topEnd = 8.dp, bottomEnd = 8.dp
+            )
+            val likeShape = RoundedCornerShape(
+                topStart = 8.dp, bottomStart = 8.dp,
+                topEnd = 22.dp, bottomEnd = 22.dp
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 46.dp, height = 40.dp)
+                        .clip(shareShape)
+                        .background(inactiveContainer)
+                        .clickable {
+                            val intent = Intent().apply {
+                                action = Intent.ACTION_SEND
+                                type = "text/plain"
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "https://music.youtube.com/watch?v=${mediaMetadata.id}"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(intent, null))
+                        },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.share),
+                        contentDescription = stringResource(R.string.share),
+                        tint = inactiveContent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 46.dp, height = 40.dp)
+                        .clip(likeShape)
+                        .background(if (currentSongLiked) likedContainer else inactiveContainer)
+                        .clickable(onClick = playerConnection::toggleLike),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            if (currentSongLiked) R.drawable.favorite else R.drawable.favorite_border
+                        ),
+                        contentDescription = null,
+                        tint = if (currentSongLiked) likedContent else inactiveContent,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+
+        PlayerDesignStyle.CLASSIC -> {
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+            val actionBg = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val actionFg = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AnimatedContent(targetState = showInlineLyrics, label = "ClassicFirstAction") { showLyrics ->
+                    if (showLyrics) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(actionBg)
+                                .clickable(onClick = onToggleFullScreen),
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen
+                                ),
+                                contentDescription = null,
+                                tint = actionFg,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(actionBg)
+                                .clickable {
+                                    val intent = Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "https://music.youtube.com/watch?v=${mediaMetadata.id}"
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, null))
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.share),
+                                contentDescription = stringResource(R.string.share),
+                                tint = actionFg,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(actionBg)
+                        .clickable {
+                            menuState.show {
+                                PlayerMenu(
+                                    mediaMetadata = mediaMetadata,
+                                    navController = navController,
+                                    playerBottomSheetState = state,
+                                    onShowDetailsDialog = {
+                                        bottomSheetPageState.show {
+                                            ShowMediaInfo(mediaMetadata.id)
+                                        }
+                                    },
+                                    onDismiss = menuState::dismiss,
+                                )
+                            }
+                        },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.more_horiz),
+                        contentDescription = null,
+                        tint = actionFg,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
         PlayerDesignStyle.V2 -> {
             val shareShape = RoundedCornerShape(
                 topStart = 50.dp, bottomStart = 50.dp,
@@ -372,7 +625,7 @@ fun PlayerTopActions(
             }
         }
 
-        PlayerDesignStyle.V3, PlayerDesignStyle.V5 -> {
+        PlayerDesignStyle.V3, PlayerDesignStyle.APPLE_MUSIC -> {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -556,12 +809,12 @@ fun PlayerTopActions(
                         Surface(
                             onClick = onToggleFullScreen,
                             shape = RoundedCornerShape(50),
-                            color = if (isFullScreen) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = if (isFullScreen) textBackgroundColor.copy(alpha = 0.25f) else textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(painterResource(if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen), null, tint = textBackgroundColor, modifier = Modifier.size(20.dp))
                             }
                         }
                     } else {
@@ -575,12 +828,12 @@ fun PlayerTopActions(
                                 context.startActivity(Intent.createChooser(intent, null))
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(R.drawable.share), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(painterResource(R.drawable.share), null, tint = textBackgroundColor, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -595,12 +848,12 @@ fun PlayerTopActions(
                                 }
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(R.drawable.more_horiz), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(painterResource(R.drawable.more_horiz), null, tint = textBackgroundColor, modifier = Modifier.size(22.dp))
                             }
                         }
                     } else {
@@ -617,12 +870,12 @@ fun PlayerTopActions(
                                 } 
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(R.drawable.more_horiz), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(painterResource(R.drawable.more_horiz), null, tint = textBackgroundColor, modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -630,7 +883,7 @@ fun PlayerTopActions(
             }
         }
 
-        PlayerDesignStyle.V6 -> {
+        PlayerDesignStyle.V6, PlayerDesignStyle.V7 -> {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -771,8 +1024,7 @@ fun StyledPlaybackSlider(
     when (sliderStyle) {
         SliderStyle.Standard -> {
             Slider(
-                value = value,
-                valueRange = valueRange,
+                state = com.j.m3play.ui.component.rememberPlayerSliderState(value, valueRange),
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 colors = PlayerSliderColors.standardSliderColors(activeColor),
@@ -781,24 +1033,22 @@ fun StyledPlaybackSlider(
         }
 
         SliderStyle.Wavy -> {
-            SquigglySlider(
+            M3PlayWavySlider(
                 value = value,
                 valueRange = valueRange,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 colors = PlayerSliderColors.wavySliderColors(activeColor),
                 modifier = modifier,
-                squigglesSpec = SquigglySlider.SquigglesSpec(
-                    amplitude = if (isPlaying) 2.dp else 0.dp,
-                    strokeWidth = 6.dp
-                )
+                amplitude = if (isPlaying) 2.dp else 0.dp,
+                strokeWidth = 6.dp,
+                animated = isPlaying
             )
         }
 
         SliderStyle.Thick -> {
             Slider(
-                value = value,
-                valueRange = valueRange,
+                state = com.j.m3play.ui.component.rememberPlayerSliderState(value, valueRange),
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 colors = PlayerSliderColors.thickSliderColors(activeColor),
@@ -815,24 +1065,20 @@ fun StyledPlaybackSlider(
         }
 
         SliderStyle.Circular -> {
-            SquigglySlider(
+            M3PlayCircularSlider(
                 value = value,
                 valueRange = valueRange,
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 colors = PlayerSliderColors.circularSliderColors(activeColor),
                 modifier = modifier,
-                squigglesSpec = SquigglySlider.SquigglesSpec(
-                    amplitude = if (isPlaying) 2.dp else 0.dp,
-                    strokeWidth = 6.dp
-                )
+                animated = isPlaying,
             )
         }
 
         SliderStyle.Simple -> {
             Slider(
-                value = value,
-                valueRange = valueRange,
+                state = com.j.m3play.ui.component.rememberPlayerSliderState(value, valueRange),
                 onValueChange = onValueChange,
                 onValueChangeFinished = onValueChangeFinished,
                 colors = PlayerSliderColors.simpleSliderColors(activeColor),
@@ -892,6 +1138,7 @@ fun PlayerTimeLabel(
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlayerPlaybackControls(
     playerDesignStyle: PlayerDesignStyle,
@@ -912,6 +1159,518 @@ fun PlayerPlaybackControls(
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
 
     when (playerDesignStyle) {
+        PlayerDesignStyle.MODERN -> {
+            val useRoundedRect by rememberPreference(RoundedRectPlayButtonKey, false)
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+            val haptics = LocalHapticFeedback.current
+
+            val sideContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+            }
+            val sideContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+            val centerContainer = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val centerContent = if (monochromeControls) {
+                if (isDarkBackdrop) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+
+            val prevInteraction = remember { MutableInteractionSource() }
+            val playInteraction = remember { MutableInteractionSource() }
+            val nextInteraction = remember { MutableInteractionSource() }
+
+            val isPrevPressed by prevInteraction.collectIsPressedAsState()
+            val isPlayPressed by playInteraction.collectIsPressedAsState()
+            val isNextPressed by nextInteraction.collectIsPressedAsState()
+
+            val restingPlayWeight = 1.9f
+            val restingSideWeight = 0.6f
+
+            val playPauseWeight = animateFloatAsState(
+                targetValue = when {
+                    isPlayPressed -> 2.2f
+                    isPrevPressed || isNextPressed -> 1.3f
+                    else -> restingPlayWeight
+                },
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                label = "modernPlayPauseWeight",
+            )
+            val backButtonWeight = animateFloatAsState(
+                targetValue = when {
+                    isPrevPressed -> 0.9f
+                    isPlayPressed -> 0.4f
+                    isNextPressed -> 0.5f
+                    else -> restingSideWeight
+                },
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                label = "modernBackWeight",
+            )
+            val nextButtonWeight = animateFloatAsState(
+                targetValue = when {
+                    isNextPressed -> 0.9f
+                    isPlayPressed -> 0.4f
+                    isPrevPressed -> 0.5f
+                    else -> restingSideWeight
+                },
+                animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                label = "modernNextWeight",
+            )
+
+            val buttonHeight = 76.dp
+            val sideShape = RoundedCornerShape(buttonHeight / 2)
+            val playCorner by animateDpAsState(
+                targetValue = when {
+                    isPlayPressed -> 10.dp
+                    useRoundedRect -> 16.dp
+                    isPlaying -> 20.dp
+                    else -> buttonHeight / 2
+                },
+                animationSpec = spring(dampingRatio = 0.65f, stiffness = 550f),
+                label = "modernPlayCorner",
+            )
+            val playShape = RoundedCornerShape(playCorner)
+            val gap = 8.dp
+            val density = LocalDensity.current
+
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PlayerHorizontalPadding),
+            ) {
+                val gapPx = with(density) { gap.roundToPx() }
+                val availablePx = (constraints.maxWidth - gapPx * 2).coerceAtLeast(0)
+                val restingSidePx = (availablePx * restingSideWeight / (restingPlayWeight + 2f * restingSideWeight)).roundToInt()
+                val restingPlayWidthPx = (availablePx - 2 * restingSidePx).coerceAtLeast(1)
+
+                Layout(
+                    content = {
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playerConnection.seekToPrevious()
+                            },
+                            enabled = canSkipPrevious,
+                            shape = sideShape,
+                            color = sideContainer,
+                            contentColor = sideContent,
+                            interactionSource = prevInteraction,
+                            modifier = Modifier
+                                .height(buttonHeight)
+                                .alpha(if (canSkipPrevious) 1f else 0.45f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_previous),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (playbackState == STATE_ENDED) {
+                                    playerConnection.player.seekTo(0, 0)
+                                    playerConnection.player.playWhenReady = true
+                                } else {
+                                    playerConnection.player.togglePlayPause()
+                                }
+                            },
+                            shape = playShape,
+                            color = centerContainer,
+                            contentColor = centerContent,
+                            interactionSource = playInteraction,
+                            modifier = Modifier.height(buttonHeight),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .layout { measurable, bounds ->
+                                        val child = measurable.measure(
+                                            Constraints(maxWidth = restingPlayWidthPx, maxHeight = bounds.maxHeight)
+                                        )
+                                        val width = minOf(child.width, bounds.maxWidth)
+                                        layout(width, child.height) {
+                                            val scale = if (child.width > width && child.width > 0) width.toFloat() / child.width else 1f
+                                            child.placeRelativeWithLayer((width - child.width) / 2, 0) {
+                                                scaleX = scale
+                                                scaleY = scale
+                                            }
+                                        }
+                                    },
+                            ) {
+                                AnimatedContent(
+                                    targetState = if (playbackState == STATE_ENDED) 2 else if (isPlaying) 1 else 0,
+                                    transitionSpec = {
+                                        fadeIn(tween(150)) togetherWith fadeOut(tween(120))
+                                    },
+                                    label = "modernPlayPauseLabel",
+                                ) { playState ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                when (playState) {
+                                                    2 -> R.drawable.replay
+                                                    1 -> R.drawable.pause
+                                                    else -> R.drawable.play
+                                                }
+                                            ),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                        Text(
+                                            text = when (playState) {
+                                                2 -> "Replay"
+                                                1 -> "Pause"
+                                                else -> "Play"
+                                            },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                playerConnection.seekToNext()
+                            },
+                            enabled = canSkipNext,
+                            shape = sideShape,
+                            color = sideContainer,
+                            contentColor = sideContent,
+                            interactionSource = nextInteraction,
+                            modifier = Modifier
+                                .height(buttonHeight)
+                                .alpha(if (canSkipNext) 1f else 0.45f),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_next),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                    },
+                ) { measurables, bounds ->
+                    val backWeight = backButtonWeight.value
+                    val playWeight = playPauseWeight.value
+                    val nextWeight = nextButtonWeight.value
+                    val total = backWeight + playWeight + nextWeight
+                    val spacing = minOf(gapPx, bounds.maxWidth / 2)
+                    val space = (bounds.maxWidth - 2 * spacing).coerceAtLeast(0)
+                    val back = (space * backWeight / total).roundToInt()
+                    val next = (space * nextWeight / total).roundToInt()
+                    val widths = intArrayOf(back, (space - back - next).coerceAtLeast(0), next)
+                    val placeables = measurables.mapIndexed { index, measurable ->
+                        measurable.measure(
+                            Constraints(
+                                minWidth = widths[index],
+                                maxWidth = widths[index],
+                                maxHeight = bounds.maxHeight,
+                            )
+                        )
+                    }
+                    val height = placeables.maxOf { it.height }
+                    layout(space + spacing * 2, height) {
+                        var x = 0
+                        placeables.forEach { placeable ->
+                            placeable.placeRelative(x, (height - placeable.height) / 2)
+                            x += placeable.width + spacing
+                        }
+                    }
+                }
+            }
+        }
+
+        PlayerDesignStyle.VINTAGE -> {
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+            val haptics = LocalHapticFeedback.current
+            val iconColor = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+
+            val playInteraction = remember { MutableInteractionSource() }
+            val isPressed by playInteraction.collectIsPressedAsState()
+            val playScale = remember { Animatable(1f) }
+
+            LaunchedEffect(isPressed) {
+                if (!isPressed) {
+                    if (playScale.value != 1f) {
+                        playScale.animateTo(
+                            targetValue = 1.2f,
+                            animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing),
+                        )
+                        playScale.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessLow,
+                            ),
+                        )
+                    }
+                } else {
+                    playScale.animateTo(0.95f)
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            ) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        playerConnection.seekToPrevious()
+                    },
+                    enabled = canSkipPrevious,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = iconColor,
+                        disabledContentColor = iconColor.copy(alpha = 0.38f),
+                    ),
+                    modifier = Modifier.size(72.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.skip_previous),
+                        contentDescription = null,
+                        modifier = Modifier.size(54.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (playbackState == STATE_ENDED) {
+                            playerConnection.player.seekTo(0, 0)
+                            playerConnection.player.playWhenReady = true
+                        } else {
+                            playerConnection.player.togglePlayPause()
+                        }
+                    },
+                    interactionSource = playInteraction,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = iconColor),
+                    modifier = Modifier
+                        .size(76.dp)
+                        .scale(playScale.value),
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            when {
+                                playbackState == STATE_ENDED -> R.drawable.replay
+                                isPlaying -> R.drawable.pause
+                                else -> R.drawable.play
+                            }
+                        ),
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(62.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        playerConnection.seekToNext()
+                    },
+                    enabled = canSkipNext,
+                    colors = IconButtonDefaults.iconButtonColors(
+                        contentColor = iconColor,
+                        disabledContentColor = iconColor.copy(alpha = 0.38f),
+                    ),
+                    modifier = Modifier.size(72.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.skip_next),
+                        contentDescription = null,
+                        modifier = Modifier.size(54.dp),
+                    )
+                }
+            }
+        }
+
+        PlayerDesignStyle.CLASSIC -> {
+            val monochromeControls by rememberPreference(MonochromePlayerControlsKey, true)
+            val isDarkBackdrop = textBackgroundColor == Color.White
+            val haptics = LocalHapticFeedback.current
+
+            val contentColor = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val buttonColor = if (monochromeControls) {
+                if (isDarkBackdrop) Color.White else Color.Black
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+            val onButtonColor = if (monochromeControls) {
+                if (isDarkBackdrop) Color.Black else Color.White
+            } else {
+                MaterialTheme.colorScheme.onPrimary
+            }
+
+            val buttonSize = 72.dp
+            val classicRoundness by animateDpAsState(
+                targetValue = if (isPlaying) buttonSize / 3 else buttonSize / 2,
+                animationSpec = tween(durationMillis = 90, easing = LinearEasing),
+                label = "classicPlayPauseRoundness",
+            )
+            val iconColors = IconButtonDefaults.iconButtonColors(
+                contentColor = contentColor,
+                disabledContentColor = contentColor.copy(alpha = 0.38f),
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PlayerHorizontalPadding),
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playerConnection.player.toggleRepeatMode()
+                        },
+                        colors = iconColors,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .alpha(if (repeatMode == Player.REPEAT_MODE_OFF) 0.5f else 1f),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playerConnection.seekToPrevious()
+                        },
+                        enabled = canSkipPrevious,
+                        colors = iconColors,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.skip_previous),
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(buttonSize)
+                        .clip(RoundedCornerShape(classicRoundness))
+                        .background(buttonColor)
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (playbackState == STATE_ENDED) {
+                                playerConnection.player.seekTo(0, 0)
+                                playerConnection.player.playWhenReady = true
+                            } else {
+                                playerConnection.player.togglePlayPause()
+                            }
+                        },
+                ) {
+                    Icon(
+                        painter = painterResource(
+                            when {
+                                playbackState == STATE_ENDED -> R.drawable.replay
+                                isPlaying -> R.drawable.pause
+                                else -> R.drawable.play
+                            }
+                        ),
+                        contentDescription = null,
+                        tint = onButtonColor,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
+
+                Spacer(Modifier.width(8.dp))
+
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playerConnection.seekToNext()
+                        },
+                        enabled = canSkipNext,
+                        colors = iconColors,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.skip_next),
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    val favTint = if (monochromeControls && isDarkBackdrop) {
+                        Color.White
+                    } else if (currentSongLiked) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        contentColor
+                    }
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            playerConnection.toggleLike()
+                        },
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = favTint),
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (currentSongLiked) R.drawable.favorite else R.drawable.favorite_border
+                            ),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         PlayerDesignStyle.V2 -> {
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth()
@@ -954,7 +1713,7 @@ fun PlayerPlaybackControls(
                                 playerConnection.player.seekTo(0, 0)
                                 playerConnection.player.playWhenReady = true
                             } else {
-                                playerConnection.player.togglePlayPause()
+                                playerConnection.togglePlayPause()
                             }
                         },
                         colors = IconButtonDefaults.filledIconButtonColors(
@@ -966,8 +1725,8 @@ fun PlayerPlaybackControls(
                             .clip(RoundedCornerShape(32.dp))
                     ) {
                         if (isLoading) {
-                            CircularWavyProgressIndicator(
-                                modifier = Modifier.size(42.dp),
+                            LoadingIndicator(
+                                modifier = Modifier.size(44.dp),
                                 color = iconButtonColor
                             )
                         } else {
@@ -1067,14 +1826,14 @@ fun PlayerPlaybackControls(
                                     playerConnection.player.seekTo(0, 0)
                                     playerConnection.player.playWhenReady = true
                                 } else {
-                                    playerConnection.player.togglePlayPause()
+                                    playerConnection.togglePlayPause()
                                 }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         if (isLoading) {
-                            CircularWavyProgressIndicator(
-                                modifier = Modifier.size(32.dp),
+                            LoadingIndicator(
+                                modifier = Modifier.size(36.dp),
                                 color = icBackgroundColor
                             )
                         } else {
@@ -1228,7 +1987,7 @@ fun PlayerPlaybackControls(
                                 playerConnection.player.seekTo(0, 0)
                                 playerConnection.player.playWhenReady = true
                             } else {
-                                playerConnection.player.togglePlayPause()
+                                playerConnection.togglePlayPause()
                             }
                         },
                         shape = RoundedCornerShape(28.dp),
@@ -1242,8 +2001,8 @@ fun PlayerPlaybackControls(
                             contentAlignment = Alignment.Center
                         ) {
                             if (isLoading) {
-                                CircularWavyProgressIndicator(
-                                    modifier = Modifier.size(40.dp),
+                                LoadingIndicator(
+                                    modifier = Modifier.size(44.dp),
                                     color = icBackgroundColor
                                 )
                             } else {
@@ -1323,7 +2082,7 @@ fun PlayerPlaybackControls(
             }
         }
 
-        PlayerDesignStyle.V1, PlayerDesignStyle.V5 -> {
+        PlayerDesignStyle.V1, PlayerDesignStyle.APPLE_MUSIC -> {
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -1337,7 +2096,7 @@ fun PlayerPlaybackControls(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(R.drawable.shuffle), null, tint = Color.White.copy(alpha = if (shuffleModeEnabled) 1f else 0.5f), modifier = Modifier.size(24.dp))
+                        Icon(painterResource(R.drawable.shuffle), null, tint = textBackgroundColor.copy(alpha = if (shuffleModeEnabled) 1f else 0.5f), modifier = Modifier.size(24.dp))
                     }
                 }
 
@@ -1346,28 +2105,28 @@ fun PlayerPlaybackControls(
                     onClick = playerConnection::seekToPrevious,
                     enabled = canSkipPrevious,
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.1f),
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                    color = textBackgroundColor.copy(alpha = 0.1f),
+                    border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(R.drawable.skip_previous), null, tint = Color.White.copy(alpha = if (canSkipPrevious) 1f else 0.4f), modifier = Modifier.size(32.dp))
+                        Icon(painterResource(R.drawable.skip_previous), null, tint = textBackgroundColor.copy(alpha = if (canSkipPrevious) 1f else 0.4f), modifier = Modifier.size(32.dp))
                     }
                 }
 
                 // Play / Pause
                 Surface(
-                    onClick = { if (playbackState == STATE_ENDED) { playerConnection.player.seekTo(0, 0); playerConnection.player.playWhenReady = true } else { playerConnection.player.togglePlayPause() } },
+                    onClick = { if (playbackState == STATE_ENDED) { playerConnection.player.seekTo(0, 0); playerConnection.player.playWhenReady = true } else { playerConnection.togglePlayPause() } },
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                    color = textBackgroundColor.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, textBackgroundColor.copy(alpha = 0.4f)),
                     modifier = Modifier.size(76.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         if (isLoading) {
-                            CircularWavyProgressIndicator(modifier = Modifier.size(36.dp), color = Color.White)
+                            LoadingIndicator(modifier = Modifier.size(40.dp), color = textBackgroundColor)
                         } else {
-                            Icon(painterResource(if (playbackState == STATE_ENDED) R.drawable.replay else if (isPlaying) R.drawable.pause else R.drawable.play), null, tint = Color.White, modifier = Modifier.size(40.dp))
+                            Icon(painterResource(if (playbackState == STATE_ENDED) R.drawable.replay else if (isPlaying) R.drawable.pause else R.drawable.play), null, tint = textBackgroundColor, modifier = Modifier.size(40.dp))
                         }
                     }
                 }
@@ -1377,12 +2136,12 @@ fun PlayerPlaybackControls(
                     onClick = { playerConnection.seekToNext() },
                     enabled = canSkipNext,
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.1f),
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                    color = textBackgroundColor.copy(alpha = 0.1f),
+                    border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(R.drawable.skip_next), null, tint = Color.White.copy(alpha = if (canSkipNext) 1f else 0.4f), modifier = Modifier.size(32.dp))
+                        Icon(painterResource(R.drawable.skip_next), null, tint = textBackgroundColor.copy(alpha = if (canSkipNext) 1f else 0.4f), modifier = Modifier.size(32.dp))
                     }
                 }
 
@@ -1394,10 +2153,15 @@ fun PlayerPlaybackControls(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(when (repeatMode) { Player.REPEAT_MODE_ONE -> R.drawable.repeat_one else -> R.drawable.repeat }), null, tint = Color.White.copy(alpha = if (repeatMode == Player.REPEAT_MODE_OFF) 0.5f else 1f), modifier = Modifier.size(24.dp))
+                        Icon(painterResource(when (repeatMode) { Player.REPEAT_MODE_ONE -> R.drawable.repeat_one else -> R.drawable.repeat }), null, tint = textBackgroundColor.copy(alpha = if (repeatMode == Player.REPEAT_MODE_OFF) 0.5f else 1f), modifier = Modifier.size(24.dp))
                     }
                 }
             }
+        }
+
+        PlayerDesignStyle.V7 -> {
+            // Material Extended V9 renders its transport and the single bottom toggle row
+            // inside V9PlayerContent. Do not render legacy V7 controls here.
         }
 
         PlayerDesignStyle.V6 -> {
@@ -1454,7 +2218,7 @@ fun PlayerPlaybackControls(
                                     playerConnection.player.seekTo(0, 0)
                                     playerConnection.player.playWhenReady = true
                                 } else {
-                                    playerConnection.player.togglePlayPause()
+                                    playerConnection.togglePlayPause()
                                 }
                             },
                             shape = RoundedCornerShape(28.dp),
@@ -1467,8 +2231,8 @@ fun PlayerPlaybackControls(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isLoading) {
-                                    CircularWavyProgressIndicator(
-                                        modifier = Modifier.size(40.dp),
+                                    LoadingIndicator(
+                                        modifier = Modifier.size(44.dp),
                                         color = iconButtonColor
                                     )
                                 } else {
@@ -1586,7 +2350,817 @@ fun PlayerPlaybackControls(
     }
 }
 
+private const val ExplicitBadgeInlineId = "explicitBadge"
+
 @Composable
+internal fun PlayerTitleText(
+    title: String,
+    explicit: Boolean,
+    color: Color,
+    style: TextStyle,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    textAlign: TextAlign? = null,
+) {
+    val annotatedTitle =
+        remember(title, explicit) {
+            buildAnnotatedString {
+                append(title)
+                if (explicit) {
+                    append(" ")
+                    appendInlineContent(ExplicitBadgeInlineId, "\uFFFC")
+                }
+            }
+        }
+    val badgePainter = painterResource(R.drawable.explicit)
+    val inlineContent =
+        remember(badgePainter, color, explicit) {
+            if (explicit) {
+                mapOf(
+                    ExplicitBadgeInlineId to
+                        InlineTextContent(
+                            placeholder =
+                                Placeholder(
+                                    width = 0.82.em,
+                                    height = 0.82.em,
+                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                ),
+                        ) {
+                            Icon(
+                                painter = badgePainter,
+                                contentDescription = null,
+                                tint = color,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        },
+                )
+            } else {
+                emptyMap()
+            }
+        }
+
+    Text(
+        text = annotatedTitle,
+        inlineContent = inlineContent,
+        color = color,
+        style = style,
+        fontSize = fontSize,
+        fontWeight = fontWeight,
+        textAlign = textAlign,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+
+@Composable
+fun V9PlayerContent(
+    mediaMetadata: MediaMetadata,
+    playbackState: Int,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
+    sliderPosition: Long?,
+    position: Long,
+    duration: Long,
+    playerConnection: PlayerConnection,
+    navController: NavController,
+    state: BottomSheetState,
+    textBackgroundColor: Color,
+    textButtonColor: Color,
+    iconButtonColor: Color,
+    canvasPrimaryUrl: String?,
+    canvasFallbackUrl: String?,
+    onCollapseClick: () -> Unit,
+    onQueueClick: () -> Unit,
+    onLyricsClick: () -> Unit,
+    onSliderValueChange: (Long) -> Unit,
+    onSliderValueChangeFinished: () -> Unit,
+    modifier: Modifier = Modifier,
+    landscape: Boolean = false,
+    gradientColors: List<Color> = emptyList(),
+) {
+    val artworkUrl = mediaMetadata.thumbnailUrl
+    val onTitleClick: () -> Unit = {}
+    val onArtistClick: (String) -> Unit = {}
+    val onPlayPauseClick = {
+        if (playbackState == STATE_ENDED) {
+            playerConnection.player.seekTo(0, 0)
+            playerConnection.player.playWhenReady = true
+        } else {
+            playerConnection.togglePlayPause()
+        }
+    }
+
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsState()
+    val repeatMode by playerConnection.repeatMode.collectAsState()
+    val currentSong by playerConnection.currentSong.collectAsState(initial = null)
+    var v9CanvasArtwork by remember(mediaMetadata.id) {
+        mutableStateOf(CanvasArtworkPlaybackCache.get(mediaMetadata.id))
+    }
+    LaunchedEffect(mediaMetadata.id) {
+        v9CanvasArtwork = CanvasArtworkPlaybackCache.get(mediaMetadata.id)
+        repeat(40) {
+            if (v9CanvasArtwork == null) {
+                delay(250)
+                v9CanvasArtwork = CanvasArtworkPlaybackCache.get(mediaMetadata.id)
+            }
+        }
+    }
+    val liked = currentSong?.song?.liked == true
+    val onToggleLike = playerConnection::toggleLike
+    val menuState = LocalMenuState.current
+
+    val onShuffleClick = {
+        playerConnection.player.shuffleModeEnabled = !shuffleModeEnabled
+    }
+    val onRepeatClick = {
+        playerConnection.player.repeatMode =
+            when (repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+                else -> Player.REPEAT_MODE_OFF
+            }
+    }
+    val onMenuClick = {
+        menuState.show {
+            PlayerMenu(
+                mediaMetadata = mediaMetadata,
+                navController = navController,
+                playerBottomSheetState = state,
+                onShowDetailsDialog = {},
+                onDismiss = menuState::dismiss,
+            )
+        }
+    }
+
+    if (landscape) {
+        V9LandscapeContent(
+            title = mediaMetadata.title,
+            explicit = mediaMetadata.explicit,
+            artists = mediaMetadata.artists,
+            artworkUrl = artworkUrl,
+            canvasPrimaryUrl = canvasPrimaryUrl,
+            canvasFallbackUrl = canvasFallbackUrl,
+            playbackState = playbackState,
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            canSkipPrevious = canSkipPrevious,
+            canSkipNext = canSkipNext,
+            sliderPosition = sliderPosition,
+            position = position,
+            duration = duration,
+            textBackgroundColor = textBackgroundColor,
+            textButtonColor = textButtonColor,
+            iconButtonColor = iconButtonColor,
+            onCollapseClick = onCollapseClick,
+            onQueueClick = onQueueClick,
+            onLyricsClick = onLyricsClick,
+            onTitleClick = onTitleClick,
+            onArtistClick = onArtistClick,
+            onPreviousClick = playerConnection::seekToPrevious,
+            onPlayPauseClick = onPlayPauseClick,
+            onNextClick = playerConnection::seekToNext,
+            onSliderValueChange = onSliderValueChange,
+            onSliderValueChangeFinished = onSliderValueChangeFinished,
+            shuffleModeEnabled = shuffleModeEnabled,
+            repeatMode = repeatMode,
+            onShuffleClick = onShuffleClick,
+            onRepeatClick = onRepeatClick,
+            onMenuClick = onMenuClick,
+            modifier = modifier,
+        )
+    } else {
+        V9PortraitContent(
+            title = mediaMetadata.title,
+            explicit = mediaMetadata.explicit,
+            artists = mediaMetadata.artists,
+            artworkUrl = artworkUrl,
+            canvasPrimaryUrl = canvasPrimaryUrl,
+            canvasFallbackUrl = canvasFallbackUrl,
+            playbackState = playbackState,
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            canSkipPrevious = canSkipPrevious,
+            canSkipNext = canSkipNext,
+            sliderPosition = sliderPosition,
+            position = position,
+            duration = duration,
+            textBackgroundColor = textBackgroundColor,
+            textButtonColor = textButtonColor,
+            iconButtonColor = iconButtonColor,
+            onCollapseClick = onCollapseClick,
+            onQueueClick = onQueueClick,
+            onLyricsClick = onLyricsClick,
+            onTitleClick = onTitleClick,
+            onArtistClick = onArtistClick,
+            onPreviousClick = playerConnection::seekToPrevious,
+            onPlayPauseClick = onPlayPauseClick,
+            onNextClick = playerConnection::seekToNext,
+            onSliderValueChange = onSliderValueChange,
+            onSliderValueChangeFinished = onSliderValueChangeFinished,
+            liked = liked,
+            onToggleLike = onToggleLike,
+            shuffleModeEnabled = shuffleModeEnabled,
+            repeatMode = repeatMode,
+            onShuffleClick = onShuffleClick,
+            onRepeatClick = onRepeatClick,
+            onMenuClick = onMenuClick,
+            modifier = modifier,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun V9PortraitContent(
+    title: String,
+    explicit: Boolean,
+    artists: List<MediaMetadata.Artist>,
+    artworkUrl: String?,
+    canvasPrimaryUrl: String?,
+    canvasFallbackUrl: String?,
+    playbackState: Int,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
+    sliderPosition: Long?,
+    position: Long,
+    duration: Long,
+    textBackgroundColor: Color,
+    textButtonColor: Color,
+    iconButtonColor: Color,
+    onCollapseClick: () -> Unit,
+    onQueueClick: () -> Unit,
+    onLyricsClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onNextClick: () -> Unit,
+    onSliderValueChange: (Long) -> Unit,
+    onSliderValueChangeFinished: () -> Unit,
+    onTitleClick: () -> Unit,
+    onArtistClick: (artistId: String) -> Unit,
+    liked: Boolean,
+    onToggleLike: () -> Unit,
+    shuffleModeEnabled: Boolean,
+    repeatMode: Int,
+    onShuffleClick: () -> Unit,
+    onRepeatClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val horizontalPadding = if (maxWidth < 380.dp) 16.dp else 20.dp
+        val compactHeight = maxHeight < 760.dp
+        val veryCompactHeight = maxHeight < 700.dp
+
+        val headerGap =
+            when {
+                veryCompactHeight -> 14.dp
+                compactHeight -> 18.dp
+                else -> 26.dp
+            }
+
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalPadding),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(if (compactHeight) 8.dp else 14.dp))
+
+            // TOP HEADER BAR
+            V9Header(
+                textColor = textBackgroundColor,
+                containerColor = textButtonColor.copy(alpha = 0.16f),
+                iconColor = textBackgroundColor,
+                onCollapseClick = onCollapseClick,
+                onLyricsClick = onLyricsClick,
+                onQueueClick = onQueueClick,
+            )
+
+            Spacer(Modifier.height(headerGap))
+
+            // ALBUM COVER (Large 1:1 squircle)
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                V9Artwork(
+                    artworkUrl = artworkUrl,
+                    canvasPrimaryUrl = canvasPrimaryUrl,
+                    canvasFallbackUrl = canvasFallbackUrl,
+                    isPlaying = isPlaying,
+                    placeholderColor = textButtonColor.copy(alpha = 0.12f),
+                    modifier = Modifier
+                        .fillMaxWidth(0.86f)
+                        .aspectRatio(1f)
+                )
+            }
+
+            Spacer(Modifier.height(headerGap))
+
+            // METADATA (Title & Artist on left, Heart button on right)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    PlayerTitleText(
+                        title = title,
+                        explicit = explicit,
+                        color = textBackgroundColor,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .basicMarquee()
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
+                                onClick = onTitleClick,
+                            ),
+                    )
+                    ClickableArtists(
+                        artists = artists,
+                        onArtistClick = onArtistClick,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = textBackgroundColor.copy(alpha = 0.72f),
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .basicMarquee(),
+                    )
+                }
+
+                Spacer(Modifier.width(16.dp))
+
+                // Heart / Like Action Button (replaces lyrics button)
+                val v9Haptic = LocalHapticFeedback.current
+                IconButton(
+                    onClick = {
+                        v9Haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleLike()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(if (liked) R.drawable.favorite else R.drawable.favorite_border),
+                        contentDescription = stringResource(if (liked) R.string.action_remove_like else R.string.action_like),
+                        tint = if (liked) MaterialTheme.colorScheme.error else textBackgroundColor,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(headerGap))
+
+            // PLAYBACK PROGRESS WAVY SLIDER
+            val (smoothProgressFraction, displayedPosition) = rememberSmoothProgress(
+                isPlayingProvider = { isPlaying },
+                currentPositionProvider = { sliderPosition ?: position },
+                totalDuration = duration.coerceAtLeast(0L),
+                isVisible = true
+            )
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                WavySliderExpressive(
+                    value = { smoothProgressFraction.value },
+                    onValueChange = { fraction ->
+                        onSliderValueChange((fraction * duration.coerceAtLeast(0L)).toLong())
+                    },
+                    onValueCommit = { fraction ->
+                        onSliderValueChangeFinished()
+                    },
+                    enabled = duration > 0L,
+                    activeTrackColor = textButtonColor,
+                    inactiveTrackColor = textButtonColor.copy(alpha = 0.24f),
+                    thumbColor = textButtonColor,
+                    isPlaying = isPlaying,
+                    isVisible = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp),
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                ) {
+                    Text(
+                        text = makeTimeString(sliderPosition ?: displayedPosition.value),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textBackgroundColor.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.CenterStart)
+                    )
+
+                    Text(
+                        text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textBackgroundColor.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(if (compactHeight) 16.dp else 24.dp))
+
+            // TRANSPORT CONTROLS (Material Extended animated weight style, placed at the bottom)
+            val motionScheme = remember { MotionScheme.expressive() }
+            val controlSpatialSpec = remember { motionScheme.fastSpatialSpec<Float>() }
+            V9AnimatedPlaybackControls(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                isPlayingProvider = { isPlaying },
+                onPrevious = onPreviousClick,
+                onPlayPause = onPlayPauseClick,
+                onNext = onNextClick,
+                height = 80.dp,
+                pressAnimationSpec = controlSpatialSpec,
+                releaseDelay = 220L,
+                colorOtherButtons = textButtonColor.copy(alpha = 0.16f),
+                colorPlayPause = textButtonColor,
+                tintPlayPauseIcon = iconButtonColor,
+                tintOtherIcons = textBackgroundColor,
+            )
+
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun V9LandscapeContent(
+    title: String,
+    explicit: Boolean,
+    artists: List<MediaMetadata.Artist>,
+    artworkUrl: String?,
+    canvasPrimaryUrl: String?,
+    canvasFallbackUrl: String?,
+    playbackState: Int,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
+    sliderPosition: Long?,
+    position: Long,
+    duration: Long,
+    textBackgroundColor: Color,
+    textButtonColor: Color,
+    iconButtonColor: Color,
+    onCollapseClick: () -> Unit,
+    onQueueClick: () -> Unit,
+    onLyricsClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onNextClick: () -> Unit,
+    onSliderValueChange: (Long) -> Unit,
+    onSliderValueChangeFinished: () -> Unit,
+    onTitleClick: () -> Unit,
+    onArtistClick: (artistId: String) -> Unit,
+    shuffleModeEnabled: Boolean,
+    repeatMode: Int,
+    onShuffleClick: () -> Unit,
+    onRepeatClick: () -> Unit,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val artworkSize =
+            (maxHeight * 0.74f)
+                .coerceAtMost(maxWidth * 0.4f)
+                .coerceAtLeast(236.dp)
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 28.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(26.dp),
+        ) {
+            V9Artwork(
+                artworkUrl = artworkUrl,
+                canvasPrimaryUrl = canvasPrimaryUrl,
+                canvasFallbackUrl = canvasFallbackUrl,
+                isPlaying = isPlaying,
+                size = artworkSize,
+                placeholderColor = textButtonColor.copy(alpha = 0.12f),
+            )
+
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                V9Header(
+                    textColor = textBackgroundColor,
+                    containerColor = textButtonColor.copy(alpha = 0.16f),
+                    iconColor = textBackgroundColor,
+                    onCollapseClick = onCollapseClick,
+                    onLyricsClick = onLyricsClick,
+                    onQueueClick = onQueueClick,
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                V9Metadata(
+                    title = title,
+                    explicit = explicit,
+                    artists = artists,
+                    textColor = textBackgroundColor,
+                    onTitleClick = onTitleClick,
+                    onArtistClick = onArtistClick,
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                V9PlaybackProgress(
+                    sliderPosition = sliderPosition,
+                    position = position,
+                    duration = duration,
+                    isPlaying = isPlaying,
+                    activeColor = textButtonColor,
+                    inactiveColor = textButtonColor.copy(alpha = 0.24f),
+                    textColor = textBackgroundColor,
+                    onSliderValueChange = onSliderValueChange,
+                    onSliderValueChangeFinished = onSliderValueChangeFinished,
+                )
+
+                Spacer(Modifier.height(12.dp))
+
+                val motionScheme = remember { MotionScheme.expressive() }
+                val controlSpatialSpec = remember { motionScheme.fastSpatialSpec<Float>() }
+                V9AnimatedPlaybackControls(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    isPlayingProvider = { isPlaying },
+                    onPrevious = onPreviousClick,
+                    onPlayPause = onPlayPauseClick,
+                    onNext = onNextClick,
+                    height = 64.dp,
+                    pressAnimationSpec = controlSpatialSpec,
+                    releaseDelay = 220L,
+                    colorOtherButtons = textButtonColor.copy(alpha = 0.14f),
+                    colorPlayPause = textButtonColor,
+                    tintPlayPauseIcon = iconButtonColor,
+                    tintOtherIcons = textBackgroundColor,
+                )
+
+                Spacer(Modifier.height(10.dp))
+
+            }
+        }
+    }
+}
+
+@Composable
+private fun V9Header(
+    textColor: Color,
+    containerColor: Color,
+    iconColor: Color,
+    onCollapseClick: () -> Unit,
+    onLyricsClick: () -> Unit,
+    onQueueClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        V9HeaderButton(
+            iconRes = R.drawable.expand_more,
+            contentDescription = null,
+            containerColor = containerColor,
+            iconColor = iconColor,
+            shape = CircleShape,
+            onClick = onCollapseClick,
+        )
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            V9HeaderButton(
+                iconRes = R.drawable.lyrics,
+                contentDescription = stringResource(R.string.lyrics),
+                containerColor = containerColor,
+                iconColor = iconColor,
+                shape = RoundedCornerShape(22.dp),
+                onClick = onLyricsClick,
+            )
+            V9HeaderButton(
+                iconRes = R.drawable.queue_music,
+                contentDescription = stringResource(R.string.queue),
+                containerColor = containerColor,
+                iconColor = iconColor,
+                shape = RoundedCornerShape(22.dp),
+                onClick = onQueueClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun V9HeaderButton(
+    iconRes: Int,
+    contentDescription: String?,
+    containerColor: Color,
+    iconColor: Color,
+    shape: androidx.compose.ui.graphics.Shape,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = containerColor,
+        modifier = Modifier.size(56.dp),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDescription,
+                tint = iconColor,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun V9Artwork(
+    artworkUrl: String?,
+    canvasPrimaryUrl: String?,
+    canvasFallbackUrl: String?,
+    isPlaying: Boolean,
+    placeholderColor: Color,
+    modifier: Modifier = Modifier,
+    size: Dp? = null,
+) {
+    val baseModifier = if (size != null) Modifier.size(size) else Modifier
+    Box(
+        modifier =
+            modifier
+                .then(baseModifier)
+                .clip(RoundedCornerShape(36.dp))
+                .background(placeholderColor),
+    ) {
+        AsyncImage(
+            model = artworkUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (!canvasPrimaryUrl.isNullOrBlank() || !canvasFallbackUrl.isNullOrBlank()) {
+            CanvasArtworkPlayer(
+                primaryUrl = canvasPrimaryUrl,
+                fallbackUrl = canvasFallbackUrl,
+                isPlaying = isPlaying,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun V9Metadata(
+    title: String,
+    explicit: Boolean,
+    artists: List<MediaMetadata.Artist>,
+    textColor: Color,
+    onTitleClick: () -> Unit,
+    onArtistClick: (artistId: String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PlayerTitleText(
+            title = title,
+            explicit = explicit,
+            color = textColor,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .basicMarquee()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = onTitleClick,
+                    ),
+        )
+        ClickableArtists(
+            artists = artists,
+            onArtistClick = onArtistClick,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = textColor.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .basicMarquee(),
+        )
+    }
+}
+
+@Composable
+private fun V9PlaybackProgress(
+    sliderPosition: Long?,
+    position: Long,
+    duration: Long,
+    isPlaying: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    textColor: Color,
+    onSliderValueChange: (Long) -> Unit,
+    onSliderValueChangeFinished: () -> Unit,
+) {
+    val (smoothProgressFraction, displayedPosition) = rememberSmoothProgress(
+        isPlayingProvider = { isPlaying },
+        currentPositionProvider = { sliderPosition ?: position },
+        totalDuration = duration.coerceAtLeast(0L),
+        isVisible = true
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        WavySliderExpressive(
+            value = { smoothProgressFraction.value },
+            onValueChange = { fraction ->
+                onSliderValueChange((fraction * duration.coerceAtLeast(0L)).toLong())
+            },
+            onValueCommit = { fraction ->
+                onSliderValueChangeFinished()
+            },
+            enabled = duration > 0L,
+            activeTrackColor = activeColor,
+            inactiveTrackColor = inactiveColor,
+            thumbColor = activeColor,
+            isPlaying = isPlaying,
+            isVisible = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
+        )
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = makeTimeString(sliderPosition ?: displayedPosition.value),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = textColor.copy(alpha = 0.78f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+
+
 fun PlayerControlsContent(
     mediaMetadata: MediaMetadata,
     playerDesignStyle: PlayerDesignStyle,
@@ -1617,7 +3191,40 @@ fun PlayerControlsContent(
     showInlineLyrics: Boolean = false, 
     isFullScreen: Boolean = false,
     onToggleFullScreen: () -> Unit = {}
+,
+    showSmallArtwork: Boolean = false,
+    useSharedAlbumArt: Boolean = false
 ) {
+    if (playerDesignStyle == PlayerDesignStyle.V7) {
+        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        V9PlayerContent(
+            mediaMetadata = mediaMetadata,
+            playbackState = playbackState,
+            isPlaying = isPlaying,
+            isLoading = isLoading,
+            canSkipPrevious = canSkipPrevious,
+            canSkipNext = canSkipNext,
+            sliderPosition = sliderPosition,
+            position = position,
+            duration = duration,
+            playerConnection = playerConnection,
+            navController = navController,
+            state = state,
+            textBackgroundColor = textBackgroundColor,
+            textButtonColor = textButtonColor,
+            iconButtonColor = iconButtonColor,
+            canvasPrimaryUrl = null,
+            canvasFallbackUrl = null,
+            onCollapseClick = { state.collapseSoft() },
+            onQueueClick = { menuState.show { PlayerMenu(mediaMetadata = mediaMetadata, navController = navController, playerBottomSheetState = state, onShowDetailsDialog = {}, onDismiss = menuState::dismiss) } },
+            onLyricsClick = { navController.navigate("lyrics") },
+            onSliderValueChange = onSliderValueChange,
+            onSliderValueChangeFinished = onSliderValueChangeFinished,
+            landscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE,
+        )
+        return
+    }
+
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val currentSongLiked = currentSong?.song?.liked == true
 
@@ -1635,25 +3242,57 @@ fun PlayerControlsContent(
             .padding(horizontal = PlayerHorizontalPadding),
     ) {
         
-        AnimatedContent(
-            targetState = showInlineLyrics,
-            label = "CompactThumbnail",
-            transitionSpec = { fadeIn() togetherWith fadeOut() }
-        ) { showLyrics ->
-            if (showLyrics) {
-                Row {
+        val playerSharedScope = LocalPlayerArtworkSharedScope.current
+        val smallThumbUrl = remember(mediaMetadata.thumbnailUrl) {
+            highResArtworkUrl(mediaMetadata.thumbnailUrl)
+        }
+        val smallThumbRequest = remember(smallThumbUrl, context) {
+            ImageRequest.Builder(context)
+                .data(smallThumbUrl)
+                .crossfade(false)
+                .build()
+        }
+        AnimatedVisibility(
+            visible = (showInlineLyrics || showSmallArtwork) && !mediaMetadata.thumbnailUrl.isNullOrBlank(),
+            enter = expandHorizontally(
+                animationSpec = tween(260, easing = FastOutSlowInEasing),
+                clip = false,
+            ) + fadeIn(tween(180)),
+            exit = shrinkHorizontally(
+                animationSpec = tween(220, easing = FastOutSlowInEasing),
+                clip = false,
+            ) + fadeOut(tween(150)),
+            label = "SmallArtworkBesideTitle",
+        ) {
+            val smallArtShape = RoundedCornerShape(10.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .then(
+                            if (playerSharedScope != null && useSharedAlbumArt) {
+                                with(playerSharedScope) {
+                                    Modifier.sharedElement(
+                                        sharedContentState = rememberSharedContentState(key = PLAYER_ALBUM_ART_SHARED_KEY),
+                                        animatedVisibilityScope = this@AnimatedVisibility,
+                                        boundsTransform = PlayerAlbumArtBoundsTransform,
+                                        clipInOverlayDuringTransition = OverlayClip(smallArtShape),
+                                    )
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .size(48.dp)
+                        .clip(smallArtShape),
+                ) {
                     AsyncImage(
-                        model = mediaMetadata.thumbnailUrl,
+                        model = smallThumbRequest,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
                 }
-            } else {
-                Spacer(modifier = Modifier.width(0.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
         }
 
@@ -1752,10 +3391,13 @@ fun PlayerBackground(
     playerCustomBlur: Float,
     playerCustomContrast: Float,
     playerCustomBrightness: Float,
-    showInlineLyrics: Boolean = false
+    showInlineLyrics: Boolean = false,
+    isPlaying: Boolean = true,
+    isVisible: Boolean = true,
 ) {
     val context = LocalContext.current
-    Box(modifier = Modifier.fillMaxSize()) {
+    val blurEnabled = com.j.m3play.ui.theme.LocalBlurEnabled.current
+    Box(modifier = Modifier.fillMaxSize().appBackdropSource(zIndex = 10f)) {
         when (playerBackground) {
             
             PlayerBackgroundStyle.BLUR -> {
@@ -1771,14 +3413,14 @@ fun PlayerBackground(
                             AsyncImage(
                                 model = ImageRequest.Builder(LocalContext.current)
                                     .data(thumbnailUrl)
-                                    .size(100, 100) 
+                                    .size(if (blurEnabled) 100 else 600)
                                     .allowHardware(false)
                                     .build(),
                                 contentDescription = "Blur Background",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .let { if (disableBlur) it else it.blur(radius = 120.dp) }
+                                    .let { if (disableBlur) it else it.appBlur(radius = 120.dp) }
                             )
                             
                             Box(
@@ -1791,54 +3433,6 @@ fun PlayerBackground(
                 }
             }
             
-            PlayerBackgroundStyle.BREATHING_BLUR -> {
-                AnimatedContent(
-                    targetState = mediaMetadata?.thumbnailUrl,
-                    transitionSpec = {
-                        fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
-                    },
-                    label = "BreathingBlur"
-                ) { thumbnailUrl ->
-                    if (thumbnailUrl != null) {
-                        val infiniteTransition = rememberInfiniteTransition(label = "breathe")
-                        val scale by infiniteTransition.animateFloat(
-                            initialValue = 1.0f,
-                            targetValue = 1.25f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(10000, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "scale_anim"
-                        )
-
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(LocalContext.current)
-                                    .data(thumbnailUrl)
-                                    .size(100, 100)
-                                    .allowHardware(false)
-                                    .build(),
-                                contentDescription = "Breathing Blur Background",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer { 
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .let { if (disableBlur) it else it.blur(radius = 100.dp) }
-                            )
-                            
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.4f))
-                            )
-                        }
-                    }
-                }
-            }
-
             PlayerBackgroundStyle.GALAXY_BLUR -> {
                 val nightSkyColors = if (galaxyColors.isNotEmpty()) {
                     listOf(
@@ -1922,49 +3516,6 @@ fun PlayerBackground(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(Color.Black.copy(alpha = 0.25f))
-                            )
-                        }
-                    }
-                }
-            }
-
-            PlayerBackgroundStyle.CUSTOM -> {
-                AnimatedContent(
-                    targetState = playerCustomImageUri,
-                    transitionSpec = {
-                        fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
-                    },
-                    label = ""
-                ) { uri ->
-                    if (uri.isNotBlank()) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            val blurPx = playerCustomBlur
-                            val contrastVal = playerCustomContrast
-                            val brightnessVal = playerCustomBrightness
-
-                            val t = (1f - contrastVal) * 128f + (brightnessVal - 1f) * 255f
-                            val matrix = floatArrayOf(
-                                contrastVal, 0f, 0f, 0f, t,
-                                0f, contrastVal, 0f, 0f, t,
-                                0f, 0f, contrastVal, 0f, t,
-                                0f, 0f, 0f, 1f, 0f,
-                            )
-
-                            val cm = ColorMatrix(matrix)
-
-                            AsyncImage(
-                                model = Uri.parse(uri),
-                                contentDescription = "Custom background",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().let {
-                                    if (disableBlur) it else it.blur(radius = blurPx.dp)
-                                },
-                                colorFilter = ColorFilter.colorMatrix(cm)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.4f))
                             )
                         }
                     }
@@ -2187,6 +3738,74 @@ fun PlayerBackground(
                                     }
                                 }
                         )
+                    }
+                }
+            }
+
+            PlayerBackgroundStyle.LIQUID -> {
+                LiquidBackground(
+                    artworkUrl = mediaMetadata?.thumbnailUrl,
+                    isPlaying = isPlaying,
+                    visible = isVisible,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            PlayerBackgroundStyle.LIVE_MESH -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0A0A0A))
+                ) {
+                    AnimatedContent(
+                        targetState = mediaMetadata?.thumbnailUrl,
+                        transitionSpec = {
+                            fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
+                        },
+                        label = "LiveMeshBackground"
+                    ) { thumbnailUrl ->
+                        if (thumbnailUrl != null) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "liveMesh")
+                            val rotation by infiniteTransition.animateFloat(
+                                initialValue = 0f,
+                                targetValue = 360f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(60000, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Restart
+                                ),
+                                label = "liveMeshRotation"
+                            )
+                            val matrix = remember { ColorMatrix().apply { setToSaturation(1.6f) } }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = 1.65f
+                                        scaleY = 1.65f
+                                    }
+                            ) {
+                                AsyncImage(
+                                    model = ImageRequest.Builder(LocalContext.current)
+                                        .data(thumbnailUrl)
+                                        .size(128, 128)
+                                        .allowHardware(false)
+                                        .build(),
+                                    contentDescription = "Live Mesh Background",
+                                    contentScale = ContentScale.Crop,
+                                    colorFilter = ColorFilter.colorMatrix(matrix),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .appBlur(48.dp)
+                                        .graphicsLayer { rotationZ = rotation }
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.32f))
+                                )
+                            }
+                        }
                     }
                 }
             }

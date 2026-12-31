@@ -1,34 +1,23 @@
 /*
- * M3Play Utility Module
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
  *
- * Internal helper functions
- * Signature: M3PLAY::UTILITY::V1
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
  */
 
 package com.j.m3play.extensions
 
+import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.exoplayer.ExoPlayer
-import timber.log.Timber
 
+/** Media3 keeps unsupported formats on the normal decoder automatically. */
 fun ExoPlayer.setOffloadEnabled(enabled: Boolean) {
-    val candidates =
-        listOf(
-            "experimentalSetOffloadSchedulingEnabled",
-            "setOffloadSchedulingEnabled",
-            "setOffloadEnabled",
+    trackSelectionParameters = trackSelectionParameters.buildUpon()
+        .setAudioOffloadPreferences(
+            AudioOffloadPreferences.Builder()
+                .setAudioOffloadMode(if (enabled) AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED else AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED)
+                .build(),
         )
-
-    for (name in candidates) {
-        try {
-            val method = this::class.java.getMethod(name, Boolean::class.javaPrimitiveType)
-            method.invoke(this, enabled)
-            return
-        } catch (_: NoSuchMethodException) {
-        } catch (t: Throwable) {
-            Timber.tag("ExoPlayerExtensions").v(t, "$name reflection failed")
-            return
-        }
-    }
-
-    Timber.tag("ExoPlayerExtensions").v("No offload toggle method found")
+        .build()
 }

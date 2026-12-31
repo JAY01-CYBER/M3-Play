@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <external-path
-        name="external_files"
-        path="." />
     <cache-path
-        name="cache"
-        path="." />
-    <external-cache-path
-        name="external_cache"
-        path="." />
+        name="shared_images"
+        path="images/" />
+    <cache-path
+        name="updates"
+        path="updates/" />
+    <cache-path
+        name="shared_apks"
+        path="shared_apks/" />
+    <cache-path
+        name="shared_backups"
+        path="shared_backups/" />
 </paths>

@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -20,12 +28,39 @@ import java.time.ZoneOffset
 
 val DynamicThemeKey = booleanPreferencesKey("dynamicTheme")
 val CustomThemeColorKey = stringPreferencesKey("customThemeColor")
+val ThemePaletteStyleKey = stringPreferencesKey("themePaletteStyle")
+
+enum class ThemePaletteStyle(val displayName: String) {
+    EXPRESSIVE("Expressive"),
+    TONAL_SPOT("Tonal Spot"),
+    VIBRANT("Vibrant"),
+    NEUTRAL("Neutral"),
+    MONOCHROME("Monochrome"),
+    FIDELITY("Fidelity"),
+    CONTENT("Content"),
+    RAINBOW("Rainbow"),
+    FRUIT_SALAD("Fruit Salad"),
+}
 val RandomThemeOnStartupKey = booleanPreferencesKey("randomThemeOnStartup")
+val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
+val ShowHomeSpeedDialKey = booleanPreferencesKey("showHomeSpeedDial")
+val ShowHomeCommunityKey = booleanPreferencesKey("showHomeCommunity")
+val ShowHomeChartsKey = booleanPreferencesKey("showHomeCharts")
+val ShowHomeMoodsKey = booleanPreferencesKey("showHomeMoods")
+val ShowHomeEndlessMoodFeedsKey = booleanPreferencesKey("showHomeEndlessMoodFeeds")
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
+val AppFontKey = stringPreferencesKey("appFont")
+val CustomFontFileKey = stringPreferencesKey("customFontFile")
 val UseSystemFontKey = booleanPreferencesKey("useSystemFont")
 val DefaultOpenTabKey = stringPreferencesKey("defaultOpenTab")
 val SlimNavBarKey = booleanPreferencesKey("slimNavBar")
+val NavigationBarStyleKey = stringPreferencesKey("navigationBarStyle")
+
+enum class NavigationBarStyle {
+    CLASSIC,
+    LIQUID_GLASS,
+}
 val GridItemsSizeKey = stringPreferencesKey("gridItemSize")
 val SliderStyleKey = stringPreferencesKey("sliderStyle")
 val SwipeToSongKey = booleanPreferencesKey("SwipeToSong")
@@ -45,8 +80,30 @@ enum class MiniPlayerStyle {
 
 val HidePlayerThumbnailKey = booleanPreferencesKey("hidePlayerThumbnail")
 val M3PlayCanvasKey = booleanPreferencesKey("archiveTuneCanvas")
+val EnableAnimatedCoversKey = booleanPreferencesKey("enableAnimatedCovers")
+val DisableAnimatedArtworkOnMobileDataKey = booleanPreferencesKey("disableAnimatedArtworkOnMobileData")
+val AnimatedCoverResolutionKey = stringPreferencesKey("animatedCoverResolution")
+val ArtworkSourcesOrderKey = stringPreferencesKey("artworkSourcesOrder")
+val ArtworkSourcesEnabledKey = stringPreferencesKey("artworkSourcesEnabled")
+val YouTubeCanvasQualityKey = stringPreferencesKey("youtubeCanvasQuality")
+val AppleMusicArtistImagesKey = booleanPreferencesKey("appleMusicArtistImages")
+val AppleMusicArtistVideosKey = booleanPreferencesKey("appleMusicArtistVideos")
+val AppleMusicArtistVideoResolutionKey = stringPreferencesKey("appleMusicArtistVideoResolution")
+val AppleMusicAlbumVideosKey = booleanPreferencesKey("appleMusicAlbumVideos")
+val AppleMusicAlbumVideoResolutionKey = stringPreferencesKey("appleMusicAlbumVideoResolution")
 val ThumbnailCornerRadiusKey = floatPreferencesKey("thumbnailCornerRadius")
 val CropThumbnailToSquareKey = booleanPreferencesKey("cropThumbnailToSquare")
+
+enum class PlayerThumbnailStyle {
+    COMPACT,
+    FULLSCREEN,
+}
+
+val PlayerThumbnailStyleKey = stringPreferencesKey("playerThumbnailStyle")
+val PlayerActionsAtBottomKey = booleanPreferencesKey("playerActionsAtBottom")
+val RoundedRectPlayButtonKey = booleanPreferencesKey("useRoundedRectPlayButton")
+val MonochromePlayerControlsKey = booleanPreferencesKey("monochromePlayerControls")
+val ImmersivePlayerKey = booleanPreferencesKey("immersivePlayer")
 val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val DisableBlurKey = booleanPreferencesKey("disableBlur")
 val MiniPlayerLastAnchorKey = intPreferencesKey("miniPlayerLastAnchor")
@@ -65,8 +122,10 @@ val ContentLanguageKey = stringPreferencesKey("contentLanguage")
 val ContentCountryKey = stringPreferencesKey("contentCountry")
 val EnableKugouKey = booleanPreferencesKey("enableKugou")
 val EnableLrcLibKey = booleanPreferencesKey("enableLrcLib")
+val EnableMegalobizKey = booleanPreferencesKey("enableMegalobiz")
 val EnableBetterLyricsKey = booleanPreferencesKey("enableBetterLyrics")
 val EnableSimpMusicLyricsKey = booleanPreferencesKey("enableSimpMusicLyrics")
+val EnableUnisonLyricsKey = booleanPreferencesKey("enableUnisonLyrics")
 val EnableYouLyPlusKey = booleanPreferencesKey("enableYouLyPlus")
 val EnablePaxsenixKey = booleanPreferencesKey("enablePaxsenix")
 val HideExplicitKey = booleanPreferencesKey("hideExplicit")
@@ -96,6 +155,7 @@ val LastFMSessionKey = stringPreferencesKey("lastfmSession")
 val LastFMUsernameKey = stringPreferencesKey("lastfmUsername")
 val EnableLastFMScrobblingKey = booleanPreferencesKey("lastfmScrobblingEnable")
 val LastFMUseNowPlaying = booleanPreferencesKey("lastfmUseNowPlaying")
+val LastFMUseSendLikes = booleanPreferencesKey("lastfmUseSendLikes")
 val ScrobbleDelayPercentKey = floatPreferencesKey("scrobbleDelayPercent")
 val ScrobbleMinSongDurationKey = intPreferencesKey("scrobbleMinSongDuration")
 val ScrobbleDelaySecondsKey = intPreferencesKey("scrobbleDelaySeconds")
@@ -406,6 +466,7 @@ enum class QuickPicks {
 }
 
 enum class PreferredLyricsProvider {
+    UNISON,
     LRCLIB,
     KUGOU,
     BETTER_LYRICS,
@@ -420,27 +481,29 @@ enum class PlayerButtonsStyle {
 }
 
 enum class PlayerDesignStyle {
+    MODERN,
+    VINTAGE,
+    CLASSIC,
+    APPLE_MUSIC,
     V1,
     V2,
     V3,
     V4,
-    V5,
     V6,
+    V7,
 }
 
 enum class PlayerBackgroundStyle {
     DEFAULT,
     GRADIENT,
-    CUSTOM,
     BLUR,
-    BREATHING_BLUR,
     GALAXY_BLUR,
     COLORING,
-    BLUR_GRADIENT,
     GLOW,
     GLOW_ANIMATED,
-    APPLE_MUSIC,
-    LIVE_MESH
+    LIVE_MESH,
+    LIQUID,
+    LIQUID_GLASS
 }
 
 // Keys for customized background
@@ -469,17 +532,30 @@ val PlayerButtonsStyleKey = stringPreferencesKey("player_buttons_style")
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")
 val MiniPlayerBackgroundStyleKey = stringPreferencesKey("mini_player_background_style") 
 val ShowLyricsKey = booleanPreferencesKey("showLyrics")
+val ActiveLyricsAboveArtworkKey = booleanPreferencesKey("activeLyricsAboveArtwork")
 val LyricsTextPositionKey = stringPreferencesKey("lyricsTextPosition")
 val LyricsClickKey = booleanPreferencesKey("lyricsClick")
 val LyricsScrollKey = booleanPreferencesKey("lyricsScrollKey")
 val LyricsRomanizeJapaneseKey = booleanPreferencesKey("lyricsRomanizeJapanese")
 val LyricsRomanizeKoreanKey = booleanPreferencesKey("lyricsRomanizeKorean")
+val LyricsRomanizeHindiKey = booleanPreferencesKey("lyricsRomanizeHindi")
+val LyricsRomanizePunjabiKey = booleanPreferencesKey("lyricsRomanizePunjabi")
+val LyricsRomanizeRussianKey = booleanPreferencesKey("lyricsRomanizeRussian")
+val LyricsRomanizeUkrainianKey = booleanPreferencesKey("lyricsRomanizeUkrainian")
+val LyricsRomanizeSerbianKey = booleanPreferencesKey("lyricsRomanizeSerbian")
+val LyricsRomanizeBulgarianKey = booleanPreferencesKey("lyricsRomanizeBulgarian")
+val LyricsRomanizeBelarusianKey = booleanPreferencesKey("lyricsRomanizeBelarusian")
+val LyricsRomanizeKyrgyzKey = booleanPreferencesKey("lyricsRomanizeKyrgyz")
+val LyricsRomanizeMacedonianKey = booleanPreferencesKey("lyricsRomanizeMacedonian")
+val LyricsRomanizeAsMainKey = booleanPreferencesKey("lyricsRomanizeAsMain")
+val LyricsRomanizeCyrillicByLineKey = booleanPreferencesKey("lyricsRomanizeCyrillicByLine")
 val TranslateLyricsKey = booleanPreferencesKey("translateLyrics")
 val UseLyricsV2Key = booleanPreferencesKey("useLyricsV2")
 
 // Queue lyrics pre-load settings
 val PreloadQueueLyricsEnabledKey = booleanPreferencesKey("preload_queue_lyrics_enabled")
 val QueueLyricsPreloadCountKey = intPreferencesKey("queue_lyrics_preload_count")
+val PhoneticPacksWifiOnlyKey = booleanPreferencesKey("phonetic_packs_wifi_only")
 
 val PlayerVolumeKey = floatPreferencesKey("playerVolume")
 val RepeatModeKey = intPreferencesKey("repeatMode")
@@ -622,4 +698,45 @@ val TogetherOnlineEndpointLastCheckedAtKey = longPreferencesKey("together_online
 enum class UpdateChannel {
     STABLE,
     NIGHTLY,
+}
+
+// Google Cast
+val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")
+
+// Android Auto
+val AndroidAutoYouTubePlaylistsKey = booleanPreferencesKey("androidAutoYoutubePlaylists")
+val AndroidAutoSectionsOrderKey = stringPreferencesKey("androidAutoSectionsOrder")
+val AndroidAutoTargetPlaylistKey = stringPreferencesKey("androidAutoTargetPlaylist")
+val AndroidAutoSearchLocalLimitKey = intPreferencesKey("androidAutoSearchLocalLimit")
+val AutoRadioQueueKey = booleanPreferencesKey("autoRadioQueue")
+
+val LastSeenVersionKey = stringPreferencesKey("lastSeenVersion")
+
+val SyncThemeWithAppIconKey = booleanPreferencesKey("syncThemeWithAppIcon")
+val SelectedAppIconKey = stringPreferencesKey("selectedAppIcon")
+
+// Automatic Backup
+val AutoBackupEnabledKey = booleanPreferencesKey("autoBackupEnabled")
+val AutoBackupFrequencyKey = stringPreferencesKey("autoBackupFrequency")
+val AutoBackupLastSuccessKey = longPreferencesKey("autoBackupLastSuccess")
+
+
+enum class AnimatedCoverResolution(val maxDimension: Int, val displayLabel: String) {
+    LOW_360(360, "Low (360p)"),
+    MEDIUM_720(720, "Medium (720p)"),
+    HIGH_1080(1080, "High (1080p)"),
+    ORIGINAL(Int.MAX_VALUE, "Original"),
+}
+
+enum class YouTubeCanvasQuality(val maxHeight: Int, val displayLabel: String) {
+    P360(360, "360p"),
+    P480(480, "480p"),
+    P720(720, "720p"),
+    P1080(1080, "1080p"),
+}
+
+enum class ArtworkSource(val displayLabel: String) {
+    YOUTUBE_VIDEO("YouTube music video"),
+    SPOTIFY_CANVAS("Spotify Canvas"),
+    APPLE_MUSIC("Apple Music"),
 }

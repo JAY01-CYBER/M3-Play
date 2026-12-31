@@ -43,15 +43,15 @@ jobs:
           fi
 
       - name: Build and Lint Universal Debug APK
-        run: ./gradlew --console=plain assembleUniversalDebug :app:lintUniversalDebug --warning-mode summary
+        run: ./gradlew --console=plain assembleFossUniversalDebug :app:lintFossUniversalDebug --warning-mode summary
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           PULL_REQUEST: "true"
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
-          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
 
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
           name: app-universal-debug-pr-${{ github.event.number }}
-          path: app/build/outputs/apk/universal/debug/*.apk
+          path: app/build/outputs/apk/**/debug/*.apk

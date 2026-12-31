@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * M3Play Component Module
  *
  * Reusable UI building block
@@ -6,6 +14,7 @@
  */
 
 package com.j.m3play.ui.component
+import androidx.compose.ui.draw.drawBehind
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -75,24 +84,33 @@ fun BottomSheet(
         modifier =
         modifier
             .fillMaxSize()
-            .offset {
+            .graphicsLayer {
                 val y =
                     (state.expandedBound - state.value)
-                        .roundToPx()
-                        .coerceAtLeast(0)
-                IntOffset(x = 0, y = y)
+                        .toPx()
+                        .coerceAtLeast(0f)
+                translationY = y
             }
             .bottomSheetDraggable(state, onDismiss)
-            .clip(
-                RoundedCornerShape(
-                    topStart = if (!state.isExpanded) 16.dp else 0.dp,
-                    topEnd = if (!state.isExpanded) 16.dp else 0.dp,
-                ),
-            ).background(
-                backgroundColor.copy(
-                    alpha = backgroundColor.alpha * state.progress.coerceIn(0f, 1f)
-                )
-            ),
+            .graphicsLayer {
+                val cornerRadius = if (!state.isExpanded) 16.dp.toPx() else 0f
+                shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius)
+                clip = true
+            }
+            .drawBehind {
+                // Keep the sheet surface fully transparent while collapsed
+                // and during the first part of the expansion animation so no
+                // slab peeks out behind the floating mini-player on settings screens.
+                val alpha = if (state.isDismissed || state.progress <= 0.08f) {
+                    0f
+                } else {
+                    backgroundColor.alpha *
+                        ((state.progress - 0.08f) / 0.22f).coerceIn(0f, 1f)
+                }
+                if (alpha > 0f) {
+                    drawRect(color = backgroundColor.copy(alpha = alpha))
+                }
+            },
     ) {
         if (!state.isCollapsed && !state.isDismissed) {
             BackHandler(onBack = state::collapseSoft)

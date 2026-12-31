@@ -1,4 +1,12 @@
 /*
+ * M3Play — Music, thoughtfully crafted.
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * This file is part of M3Play. See the repository LICENSE for terms.
+ * Existing copyright and attribution notices are preserved below.
+ */
+
+/*
  * ╭────────────────────────────────────────────╮
  * │             M3Play UI System               │
  * │--------------------------------------------│
@@ -11,6 +19,12 @@
 @file:Suppress("UNUSED_EXPRESSION")
 
 package com.j.m3play.ui.screens
+
+import com.j.m3play.ui.component.hazeTopBarGlass
+import com.j.m3play.ui.component.hazeGlassTopBarColors
+import com.j.m3play.ui.component.hazeGlassCenterTopBarColors
+import com.j.m3play.ui.component.hazeTopBarSource
+import dev.chrisbanes.haze.rememberHazeState
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -86,6 +100,8 @@ fun YouTubeBrowseScreen(
     navController: NavController,
     viewModel: YouTubeBrowseViewModel = hiltViewModel(),
 ) {
+    val topBarHazeState = rememberHazeState()
+
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -110,6 +126,7 @@ fun YouTubeBrowseScreen(
             )
         }
         LazyColumn(
+            modifier = Modifier.hazeTopBarSource(topBarHazeState),
             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         ) {
             if (browseResult == null) {
@@ -271,6 +288,7 @@ fun YouTubeBrowseScreen(
     }
 
     TopAppBar(
+        modifier = Modifier.hazeTopBarGlass(topBarHazeState),
         title = { Text(browseResult?.title.orEmpty()) },
         navigationIcon = {
             IconButton(
@@ -283,5 +301,7 @@ fun YouTubeBrowseScreen(
                 )
             }
         }
+    ,
+        colors = hazeGlassTopBarColors()
     )
 }

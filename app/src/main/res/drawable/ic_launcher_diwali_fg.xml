@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle golden mandala halo rings -->
+    <path
+        android:pathData="M54,54 m-26,0 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0"
+        android:strokeColor="#55FFD166"
+        android:strokeWidth="1.2"
+        android:fillColor="@android:color/transparent" />
+    <path
+        android:pathData="M54,54 m-22,0 a22,22 0 1,0 44,0 a22,22 0 1,0 -44,0"
+        android:strokeColor="#35FFB703"
+        android:strokeWidth="1.0"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Radiating festive sparkler rays -->
+    <path
+        android:pathData="M54,23 L54,26 M75,32 L73,34 M83,54 L80,54 M75,75 L73,73 M54,82 L54,85 M33,75 L35,73 M25,54 L28,54 M33,32 L35,34"
+        android:strokeColor="#99FFD166"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round" />
+
+    <!-- Warm amber outer glow behind note -->
+    <path
+        android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z"
+        android:strokeColor="#55FF9F1C"
+        android:strokeWidth="5.5"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent" />
+
+    <!-- Glowing Amber-to-Gold Music Note -->
+    <path android:pathData="M55,28 L55,61.5 C52.8,60 50,59.2 47,59.2 C40.2,59.2 34.8,64.4 34.8,70.8 C34.8,77.2 40.2,82.4 47,82.4 C53.8,82.4 59.4,77.2 59.4,70.8 L59.4,40 L73,40 L73,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="35"
+                android:startY="28"
+                android:endX="72"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#FFF7C2" />
+                <item android:offset="0.48" android:color="#FFB703" />
+                <item android:offset="1.0" android:color="#FB5607" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Tiny diya flame glint above flag -->
+    <path
+        android:pathData="M71,21 C73.2,24 74.2,26.2 71,28.5 C67.8,26.2 68.8,24 71,21 Z"
+        android:fillColor="#FFF3B0" />
+
+    <!-- Festive golden star sparkles -->
+    <path android:pathData="M34,42 L35,44.5 L37.5,45.5 L35,46.5 L34,49 L33,46.5 L30.5,45.5 L33,44.5 Z" android:fillColor="#FFE699" />
+    <path android:pathData="M71,62 L71.8,64 L73.8,64.8 L71.8,65.6 L71,67.6 L70.2,65.6 L68.2,64.8 L70.2,64 Z" android:fillColor="#FFD166" />
+</vector>

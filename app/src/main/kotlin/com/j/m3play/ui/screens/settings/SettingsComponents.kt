@@ -1,16 +1,9 @@
-/*
- * ╭────────────────────────────────────────────╮
- * │             M3Play UI System               │
- * │--------------------------------------------│
- * │  Crafted for expressive music experience   │
- * │                                            │
- * │  Signature: M3PLAY::UI::EXPRESSIVE::V2     │
- * ╰────────────────────────────────────────────╯
- */
-
 package com.j.m3play.ui.screens.settings
 
+
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,9 +51,9 @@ import com.j.m3play.R
 fun SettingsProfileHeader(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp), // Replaced hardcoded dimensions for simplicity
+        shape = RoundedCornerShape(32.dp), // GLOSSY M3 ROUNDING
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -70,13 +63,12 @@ fun SettingsProfileHeader(modifier: Modifier = Modifier) {
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.06f),
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
                             Color.Transparent,
                         ),
                     ),
                 )
-                .padding(horizontal = 20.dp, vertical = 22.dp),
+                .padding(horizontal = 24.dp, vertical = 24.dp), // Adjusted padding
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -84,8 +76,8 @@ fun SettingsProfileHeader(modifier: Modifier = Modifier) {
             ) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .size(64.dp) // Slightly larger for premium feel
+                        .clip(RoundedCornerShape(20.dp))
                         .background(
                             Brush.linearGradient(
                                 colors = listOf(
@@ -100,7 +92,7 @@ fun SettingsProfileHeader(modifier: Modifier = Modifier) {
                         painter = painterResource(R.drawable.ic_app_logo),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(36.dp),
                     )
                 }
 
@@ -136,7 +128,7 @@ fun SettingsPermissionBanner(
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(32.dp), // GLOSSY M3 ROUNDING
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -153,7 +145,7 @@ fun SettingsPermissionBanner(
                         ),
                     ),
                 )
-                .padding(16.dp),
+                .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -171,7 +163,7 @@ fun SettingsPermissionBanner(
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -224,6 +216,7 @@ fun SettingsUpdateBanner(
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "updateScale",
     )
 
@@ -236,7 +229,7 @@ fun SettingsUpdateBanner(
                 indication = null,
                 onClick = onClick,
             ),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(32.dp), // GLOSSY M3 ROUNDING
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -256,7 +249,7 @@ fun SettingsUpdateBanner(
                         end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
                     ),
                 )
-                .padding(16.dp),
+                .padding(20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -281,7 +274,7 @@ fun SettingsUpdateBanner(
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
@@ -309,8 +302,7 @@ fun SettingsUpdateBanner(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    // Replaced arrow_forward as I'm unsure if you have it, adjust if necessary
-                    painter = painterResource(R.drawable.ic_app_logo), 
+                    painter = painterResource(R.drawable.arrow_forward), // Glossy arrow
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
@@ -321,12 +313,10 @@ fun SettingsUpdateBanner(
 }
 
 @Composable
-fun SettingsSearchEmpty(
-    modifier: Modifier = Modifier,
-) {
+fun SettingsSearchEmpty(modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(32.dp), // GLOSSY M3 ROUNDING
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
@@ -341,7 +331,7 @@ fun SettingsSearchEmpty(
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(64.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
@@ -350,7 +340,7 @@ fun SettingsSearchEmpty(
                     painter = painterResource(R.drawable.search),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
 
