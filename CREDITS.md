@@ -11,7 +11,7 @@ M3-Play is built on top of the incredible work of the open-source Android music 
 * **[ArchiveTune](https://github.com/koiverse/ArchiveTune)** — Expressive player components, synced lyrics enhancements, and UI refinements.
 * **[Accompanist](https://github.com/google/accompanist)** — Source integration patterns and Jetpack Compose UI utilities.
 * **[SimpMusic](https://github.com/maxrave-dev/SimpMusic)** — Playlist background styling inspiration and SimpMusic Lyrics provider support.
-* **[Zemer-Cipher](https://github.com/JAY01-CYBER/M3-Play/blob/New/licenses/Zemer-Cipher-README.md)** — Stream cipher decryption and PoToken integration (`zemercipher` module).
+* **[Zemer-Cipher](https://github.com/JAY01-CYBER/M3-Play/blob/New/zemercipher/Zemer-Cipher-README.md)** — Stream cipher decryption and PoToken integration (`zemercipher` module).
 * **[Accord](https://github.com/FoedusProgramme/Gramophone)** — Iconography ports and player UI inspiration.
 * **[InnerTune](https://github.com/z-huang/InnerTune)** — Original open-source YouTube Music client lineage.
 * **[Haze](https://github.com/chrisbanes/haze)** — Real-time Liquid Glass and blur effects for Jetpack Compose.
