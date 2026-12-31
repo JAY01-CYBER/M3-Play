@@ -274,23 +274,36 @@ fun WidgetDetailSettings(
     val previewArtwork = mediaMetadata?.thumbnailUrl ?: widgetSnapshot.artworkUri
     val previewLiked = widgetSnapshot.isLiked
 
-    var extractedPalette by remember(previewArtwork) { mutableStateOf<Palette?>(null) }
-    LaunchedEffect(previewArtwork) {
+    val managerSeedPair by M3PlayWidgetManager.artworkSeed.collectAsState()
+    var localSeed by remember(previewArtwork) { mutableStateOf<Int?>(null) }
+    val sharedArtworkSeed = if (managerSeedPair.first == previewArtwork && managerSeedPair.second != null) {
+        managerSeedPair.second
+    } else {
+        localSeed
+    }
+
+    LaunchedEffect(previewArtwork, managerSeedPair) {
         if (previewArtwork.isNullOrBlank()) {
-            extractedPalette = null
+            localSeed = null
             return@LaunchedEffect
         }
-        extractedPalette = withContext(Dispatchers.IO) {
+        if (managerSeedPair.first == previewArtwork && managerSeedPair.second != null) {
+            localSeed = managerSeedPair.second
+            return@LaunchedEffect
+        }
+        val computed = withContext(Dispatchers.IO) {
             runCatching {
                 val req = ImageRequest.Builder(context)
                     .data(previewArtwork)
-                    .size(200, 200)
+                    .size(256, 256)
                     .allowHardware(false)
                     .build()
                 val bmp = context.imageLoader.execute(req).image?.toBitmap()
-                bmp?.let { Palette.from(it).generate() }
+                bmp?.let { M3PlayWidgetManager.extractSeedColor(it) }
             }.getOrNull()
         }
+        localSeed = computed
+        M3PlayWidgetManager.cacheExternalSeed(previewArtwork, computed)
     }
 
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
@@ -368,7 +381,7 @@ fun WidgetDetailSettings(
                 WidgetPreviewStage(
                     widgetType = widgetType,
                     config = config,
-                    palette = extractedPalette,
+                    artworkSeed = sharedArtworkSeed,
                     appTheme = appThemeSnapshot,
                     title = previewTitle,
                     artist = previewArtist,
@@ -549,7 +562,7 @@ private fun toggleItem(
 private fun WidgetPreviewStage(
     widgetType: WidgetType,
     config: WidgetConfig,
-    palette: Palette?,
+    artworkSeed: Int?,
     appTheme: AppThemeColorsSnapshot,
     title: String,
     artist: String,
@@ -559,8 +572,8 @@ private fun WidgetPreviewStage(
     onPinClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val resolved = remember(config, palette, appTheme) {
-        WidgetColorResolver.resolve(context, config, palette, appTheme)
+    val resolved = remember(config, artworkSeed, appTheme) {
+        WidgetColorResolver.resolve(context, config, artworkSeed, appTheme)
     }
 
     val cardBg = Color(resolved.backgroundRgb).copy(alpha = resolved.bgAlphaInt / 255f)

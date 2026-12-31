@@ -268,13 +268,12 @@ object WidgetPreferences {
  * the Live Preview in Settings and the real Android Home Screen RemoteViews.
  */
 object WidgetColorResolver {
-    private fun extractSeed(palette: Palette?): Int {
+    fun extractSeed(palette: Palette?): Int? {
         return palette?.vibrantSwatch?.rgb
             ?: palette?.dominantSwatch?.rgb
             ?: palette?.darkVibrantSwatch?.rgb
             ?: palette?.mutedSwatch?.rgb
             ?: palette?.lightVibrantSwatch?.rgb
-            ?: 0xFF7B5728.toInt()
     }
 
     private fun buildArtworkLight(seed: Int, opacityInt: Int): ResolvedWidgetPalette {
@@ -327,25 +326,26 @@ object WidgetColorResolver {
     fun resolve(
         context: Context,
         config: WidgetConfig,
-        palette: Palette?,
+        artworkSeed: Int?,
         appThemeOverride: AppThemeColorsSnapshot? = null,
     ): ResolvedWidgetPalette {
         val opacityInt = (config.backgroundOpacity.coerceIn(0.45f, 1f) * 255f).roundToInt()
+        val fallbackSeed = 0xFF7B5728.toInt()
 
         return when (config.themeMode) {
-            WidgetThemeMode.ARTWORK_LIGHT -> buildArtworkLight(extractSeed(palette), opacityInt)
+            WidgetThemeMode.ARTWORK_LIGHT -> buildArtworkLight(artworkSeed ?: fallbackSeed, opacityInt)
 
-            WidgetThemeMode.ARTWORK -> buildArtworkDark(extractSeed(palette), opacityInt)
+            WidgetThemeMode.ARTWORK -> buildArtworkDark(artworkSeed ?: fallbackSeed, opacityInt)
 
             WidgetThemeMode.DYNAMIC -> {
                 val synced = appThemeOverride ?: WidgetPreferences.getAppTheme(context)
                 val isDark = synced?.isDark
                     ?: ((context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES)
 
-                if (palette != null) {
-                    // Automatically adapt to each song's artwork while honoring the app's exact Light/Dark mode
-                    if (isDark) buildArtworkDark(extractSeed(palette), opacityInt)
-                    else buildArtworkLight(extractSeed(palette), opacityInt)
+                if (artworkSeed != null) {
+                    // Uses the exact same extracted artwork seed on BOTH Live Preview and Home Screen
+                    if (isDark) buildArtworkDark(artworkSeed, opacityInt)
+                    else buildArtworkLight(artworkSeed, opacityInt)
                 } else if (synced != null) {
                     ResolvedWidgetPalette(
                         backgroundRgb = synced.bg,
@@ -457,7 +457,7 @@ object WidgetColorResolver {
             )
 
             WidgetThemeMode.GLASS -> {
-                val tint = palette?.darkMutedSwatch?.rgb ?: 0xFF161822.toInt()
+                val tint = artworkSeed ?: 0xFF161822.toInt()
                 val glassBg = ColorUtils.blendARGB(tint, Color.BLACK, 0.35f)
                 val glassAlpha = (config.backgroundOpacity.coerceIn(0.45f, 0.88f) * 190f).roundToInt().coerceIn(95, 190)
                 ResolvedWidgetPalette(

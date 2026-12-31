@@ -84,7 +84,7 @@ class M3PlayWidgetManager @Inject constructor(
 
     private var cachedArtworkUri: String? = null
     private var cachedRawArt: Bitmap? = null
-    private var cachedPalette: Palette? = null
+    private var cachedArtworkSeed: Int? = null
     private var cachedRoundedArt: Bitmap? = null
     private var cachedCookieArt: Bitmap? = null
     private var cachedCircleArt: Bitmap? = null
@@ -179,7 +179,7 @@ class M3PlayWidgetManager @Inject constructor(
         if (snap.artworkUri != null && snap.artworkUri == cachedArtworkUri && cachedRawArt != null) {
             rawArt = cachedRawArt
         } else {
-            rawArt = snap.artworkUri?.let { loadBitmap(it, 280) }
+            rawArt = snap.artworkUri?.let { loadBitmap(it, 256) }
             if (updateGeneration.get() != generation) return
             cachedArtworkUri = snap.artworkUri
             cachedRawArt = rawArt
@@ -187,16 +187,15 @@ class M3PlayWidgetManager @Inject constructor(
             cachedCookieArt = null
             cachedCircleArt = null
             cachedVinylArt = null
-            cachedPalette = if (rawArt != null) {
-                withContext(Dispatchers.Default) {
-                    runCatching { Palette.from(rawArt).generate() }.getOrNull()
-                }
+            cachedArtworkSeed = if (rawArt != null) {
+                withContext(Dispatchers.Default) { extractSeedColor(rawArt) }
             } else null
+            _artworkSeed.value = snap.artworkUri to cachedArtworkSeed
         }
 
         if (updateGeneration.get() != generation) return
 
-        val colors = WidgetColorResolver.resolve(context, config, cachedPalette)
+        val colors = WidgetColorResolver.resolve(context, config, cachedArtworkSeed)
         val shapedArt = rawArt?.let { bitmapForShape(it, config.artworkShape) }
         val progressScaled = if (snap.durationMs > 0L) {
             ((snap.positionMs.coerceIn(0L, snap.durationMs).toFloat() / snap.durationMs.toFloat()) * 1000f)
@@ -495,7 +494,7 @@ class M3PlayWidgetManager @Inject constructor(
             }
             if (cardBmp != null) {
                 v.setImageViewBitmap(artIds[i], cardBmp)
-                v.setInt(artIds[i], "clearColorFilter", 0)
+                v.setInt(artIds[i], "setImageAlpha", 255)
             } else {
                 v.setImageViewResource(
                     artIds[i],
@@ -723,7 +722,10 @@ class M3PlayWidgetManager @Inject constructor(
     }
 
     private fun getActionIntent(receiverClass: Class<*>, action: String): PendingIntent {
-        val intent = Intent(context, receiverClass).apply { this.action = action }
+        val intent = Intent(context, receiverClass).apply {
+            this.action = action
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        }
         val reqCode = (receiverClass.simpleName + ":" + action).hashCode()
         return PendingIntent.getBroadcast(
             context,
@@ -736,6 +738,7 @@ class M3PlayWidgetManager @Inject constructor(
     private fun getPlaylistIntent(index: Int, item: PlaylistCardShortcut): PendingIntent {
         val intent = Intent(context, M3PlaylistWidgetReceiver::class.java).apply {
             action = M3PlaylistWidgetReceiver.ACTION_PLAY_PLAYLIST
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             putExtra(M3PlaylistWidgetReceiver.EXTRA_TARGET_TYPE, item.targetType)
             putExtra(M3PlaylistWidgetReceiver.EXTRA_PLAYLIST_ID, item.playlistId)
             putExtra(M3PlaylistWidgetReceiver.EXTRA_PLAYLIST_TITLE, item.title)
@@ -756,6 +759,22 @@ class M3PlayWidgetManager @Inject constructor(
 
         private val _snapshot = MutableStateFlow(WidgetPlaybackSnapshot())
         val snapshot: StateFlow<WidgetPlaybackSnapshot> = _snapshot.asStateFlow()
+
+        private val _artworkSeed = MutableStateFlow<Pair<String?, Int?>>(null to null)
+        val artworkSeed: StateFlow<Pair<String?, Int?>> = _artworkSeed.asStateFlow()
+
+        fun extractSeedColor(bitmap: Bitmap): Int? {
+            val palette = runCatching {
+                Palette.from(bitmap).maximumColorCount(16).generate()
+            }.getOrNull()
+            return WidgetColorResolver.extractSeed(palette)
+        }
+
+        fun cacheExternalSeed(uri: String?, seed: Int?) {
+            if (uri != null && seed != null && _artworkSeed.value.first != uri) {
+                _artworkSeed.value = uri to seed
+            }
+        }
 
         fun triggerInstantRefresh() {
             activeInstance?.refreshNow()
