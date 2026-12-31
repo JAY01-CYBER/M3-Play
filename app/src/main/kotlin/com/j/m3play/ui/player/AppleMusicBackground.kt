@@ -90,29 +90,20 @@ private val APPLE_MUSIC_MESH_SHADER =
         float2 n = frag / max(viewport, float2(1.0));
         float2 centered = n - float2(0.5);
 
-        // Four drifting spatial pockets so complementary colors stay distinct & jewel-toned
-        float2 p1 = float2(0.24 + 0.18 * cosines.x, 0.22 + 0.14 * sines.x);
-        float2 p2 = float2(0.76 + 0.16 * sines.y,   0.28 + 0.16 * cosines.y);
-        float2 p3 = float2(0.26 + 0.18 * sines.z,   0.74 + 0.14 * cosines.z);
-        float2 p4 = float2(0.74 + 0.16 * cosines.w, 0.72 + 0.16 * sines.w);
+        // Dominant cohesive base tone from center of blurred artwork
+        half3 baseTone = sampleCloud(float2(0.5, 0.5), usePrev).rgb;
 
-        float w1 = exp(-dot(n - p1, n - p1) * 3.1);
-        float w2 = exp(-dot(n - p2, n - p2) * 3.1);
-        float w3 = exp(-dot(n - p3, n - p3) * 3.1);
-        float w4 = exp(-dot(n - p4, n - p4) * 3.1);
-        float wSum = max(w1 + w2 + w3 + w4, 0.0001);
+        // Ultra-soft wide-radius gradient drift (smooth Apple Music gradient, never patchy)
+        float2 uvTop = rot(centered * 0.45, cosines.x, sines.x) + float2(0.48, 0.36);
+        float2 uvBot = rot(centered * 0.45, cosines.y, sines.y) + float2(0.52, 0.64);
+        half3 topCol = sampleCloud(uvTop, usePrev).rgb;
+        half3 botCol = sampleCloud(uvBot, usePrev).rgb;
 
-        float2 uv1 = rot(centered * 0.72, cosines.x, sines.x) + float2(0.32, 0.30);
-        float2 uv2 = rot(centered * 0.78, cosines.y, sines.y) + float2(0.68, 0.32);
-        float2 uv3 = rot(centered * 0.76, cosines.z, sines.z) + float2(0.32, 0.70);
-        float2 uv4 = rot(centered * 0.80, cosines.w, sines.w) + float2(0.68, 0.68);
+        float gradT = clamp(n.y * 0.85 + 0.08 * cosines.z, 0.0, 1.0);
+        half3 grad = mix(topCol, botCol, half(gradT));
 
-        half3 c1 = sampleCloud(uv1, usePrev).rgb;
-        half3 c2 = sampleCloud(uv2, usePrev).rgb;
-        half3 c3 = sampleCloud(uv3, usePrev).rgb;
-        half3 c4 = sampleCloud(uv4, usePrev).rgb;
-
-        return (c1 * half(w1) + c2 * half(w2) + c3 * half(w3) + c4 * half(w4)) / half(wSum);
+        // Blend 55% cohesive base tone + 45% soft gradient so colors stay unified like Apple Music
+        return mix(baseTone, grad, half(0.45));
     }
 
     half4 main(float2 frag) {
@@ -122,27 +113,22 @@ private val APPLE_MUSIC_MESH_SHADER =
             col = mix(prevCol, col, half(crossfade));
         }
 
-        // Lift dark/shadowed covers (like warm indoor/brown/gold scenes) so they glow like Apple Music
-        float lum0 = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
-        if (lum0 > 0.02 && lum0 < 0.34) {
-            float lifted = mix(lum0, 0.34, 0.42);
-            col *= half(lifted / max(lum0, 0.001));
-        }
-
-        // Post-blend vibrance preservation
-        float luma = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
-        col = clamp(mix(half3(half(luma)), col, half(1.22)), half3(0.0), half3(1.0));
-
-        // Soft perceptual luminance ceiling (higher than before so warm tones stay rich, not charcoal)
+        // Deep velvety Apple Music tone curve (calm, matte, never neon)
         float lum = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
-        float targetMaxLum = 0.50;
-        if (lum > targetMaxLum) {
-            float compressed = targetMaxLum + (lum - targetMaxLum) * 0.16;
-            col *= half(compressed / max(lum, 0.001));
-        }
+        float targetLum = clamp(lum * 0.58 + 0.045, 0.06, 0.24);
+        col *= half(targetLum / max(lum, 0.001));
 
-        // Smooth dim only when inline Lyrics or Playing Next queue is open
-        col *= half(1.0 - overlayDim * 0.24);
+        // Gentle natural saturation (keeps maroon deep burgundy, never neon red)
+        float finalLum = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
+        col = clamp(mix(half3(half(finalLum)), col, half(0.92)), half3(0.0), half3(1.0));
+
+        // Subtle vertical Apple Music vignette (slightly richer in center, deeper at top & bottom)
+        float ny = clamp(frag.y / max(viewport.y, 1.0), 0.0, 1.0);
+        float centerGlow = 1.0 - abs(ny - 0.48) * 0.26;
+        col *= half(centerGlow);
+
+        // Smooth dim when inline Lyrics or Playing Next queue is open
+        col *= half(1.0 - overlayDim * 0.20);
 
         return half4(col, 1.0);
     }
@@ -178,7 +164,7 @@ private fun prepareAppleMusicCloudBitmap(url: String, source: Bitmap): PreparedA
 
     // Multi-step bilinear downsample -> upsample creates ultra-silky color clouds without sharp edges
     val step1 = Bitmap.createScaledBitmap(safeSource, 28, 28, true)
-    val tiny = Bitmap.createScaledBitmap(step1, 10, 10, true)
+    val tiny = Bitmap.createScaledBitmap(step1, 6, 6, true)
     if (step1 !== safeSource) step1.recycle()
 
     // Extract 4 vibrant fallback colors from quadrants of tiny bitmap
@@ -187,8 +173,8 @@ private fun prepareAppleMusicCloudBitmap(url: String, source: Bitmap): PreparedA
         val px = tiny.getPixel(x.coerceIn(0, tiny.width - 1), y.coerceIn(0, tiny.height - 1))
         val hsv = FloatArray(3)
         AndroidColor.colorToHSV(px, hsv)
-        hsv[1] = (hsv[1] * 1.38f).coerceIn(0.20f, 0.92f)
-        hsv[2] = hsv[2].coerceIn(0.16f, 0.56f)
+        hsv[1] = (hsv[1] * 1.05f).coerceIn(0.15f, 0.68f)
+        hsv[2] = hsv[2].coerceIn(0.14f, 0.30f)
         Color(AndroidColor.HSVToColor(hsv))
     }
 
@@ -196,7 +182,7 @@ private fun prepareAppleMusicCloudBitmap(url: String, source: Bitmap): PreparedA
     val cloud = Bitmap.createBitmap(total, total, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(cloud)
 
-    val satMatrix = ColorMatrix().apply { setSaturation(1.62f) }
+    val satMatrix = ColorMatrix().apply { setSaturation(1.12f) }
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG).apply {
         colorFilter = ColorMatrixColorFilter(satMatrix)
     }
