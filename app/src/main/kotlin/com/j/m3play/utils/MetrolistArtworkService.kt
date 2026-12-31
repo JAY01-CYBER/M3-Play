@@ -400,6 +400,101 @@ object MetrolistArtworkService {
         )
     }
 
+    /**
+     * Resolves animated Apple Music album video (editorialVideo) for AlbumScreen headers.
+     * Searches both IN and US storefronts so regional and global albums work reliably.
+     */
+    suspend fun fetchAppleMusicAlbumVideo(
+        context: Context,
+        albumTitle: String,
+        artistName: String,
+        videoResolution: AnimatedCoverResolution,
+        disableOnMobileData: Boolean,
+    ): String? = withContext(Dispatchers.IO) {
+        val cleanAlbum = normalizeSongTitle(albumTitle)
+        if (cleanAlbum.isBlank()) return@withContext null
+        if (disableOnMobileData && isOnMobileData(context)) return@withContext null
+
+        val cleanArtist = normalizeArtistName(artistName)
+        val primaryArtist = cleanArtist.split(",", "&", "feat.", "ft.").firstOrNull()?.trim().orEmpty().ifBlank { cleanArtist }
+        val key = "am_album_vid|${cleanAlbum.lowercase()}|${primaryArtist.lowercase()}|${videoResolution.name}"
+        val now = System.currentTimeMillis()
+        trackCache[key]?.takeIf { it.expiresAtMs > now }?.let { return@withContext it.artwork?.animated }
+
+        val resolved = runCatching {
+            val tokenDeferred = async { getAppleMusicDevToken() }
+            val inCandidatesDeferred = async { searchAppleAlbumCollectionCandidates(cleanAlbum, primaryArtist, "in") }
+            val usCandidatesDeferred = async { searchAppleAlbumCollectionCandidates(cleanAlbum, primaryArtist, "us") }
+
+            val token = tokenDeferred.await() ?: return@runCatching null
+            val candidates = LinkedHashMap<Long, String>()
+            inCandidatesDeferred.await().forEach { id -> candidates.putIfAbsent(id, "in") }
+            usCandidatesDeferred.await().forEach { id -> candidates.putIfAbsent(id, "us") }
+
+            for ((collectionId, storefront) in candidates.entries.take(4)) {
+                val found = fetchAppleEditorialVideoForCollection(
+                    collectionId = collectionId,
+                    storefront = storefront,
+                    token = token,
+                    song = cleanAlbum,
+                    artist = cleanArtist,
+                    album = cleanAlbum,
+                    preferTall = true,
+                    resolution = videoResolution,
+                )
+                if (found != null && !found.animated.isNullOrBlank()) {
+                    return@runCatching found
+                }
+            }
+            null
+        }.getOrNull()
+
+        val ttlMs = if (resolved != null) 20 * 60_000L else 60_000L
+        trackCache[key] = CachedArtworkEntry(resolved, now + ttlMs)
+        resolved?.animated
+    }
+
+    private suspend fun searchAppleAlbumCollectionCandidates(
+        album: String,
+        artist: String,
+        country: String,
+    ): List<Long> {
+        val query = listOf(album, artist).filter { it.isNotBlank() }.joinToString(" ")
+        if (query.isBlank()) return emptyList()
+        val url = "https://itunes.apple.com/search"
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("term", query)
+            .addQueryParameter("entity", "album")
+            .addQueryParameter("country", country)
+            .addQueryParameter("limit", "10")
+            .build()
+
+        val body = httpGetText(url.toString()) ?: return emptyList()
+        val results = runCatching {
+            json.parseToJsonElement(body).jsonObject["results"]?.jsonArray
+        }.getOrNull().orEmpty()
+
+        val targetAlbum = normalizeForMatch(album)
+        val targetArtist = normalizeForMatch(artist)
+
+        return results.mapNotNull { el ->
+            val obj = el as? JsonObject ?: return@mapNotNull null
+            val colId = obj["collectionId"]?.jsonPrimitive?.content?.toLongOrNull() ?: return@mapNotNull null
+            val colName = normalizeForMatch(obj["collectionName"]?.jsonPrimitive?.content.orEmpty())
+            val artistCol = normalizeForMatch(obj["artistName"]?.jsonPrimitive?.content.orEmpty())
+            var score = 0
+            if (targetAlbum.isNotBlank() && (colName == targetAlbum || colName.contains(targetAlbum) || targetAlbum.contains(colName))) score += 5
+            if (targetArtist.isNotBlank() && (artistCol.contains(targetArtist) || targetArtist.contains(artistCol))) score += 4
+            if (!colName.contains("single")) score += 1
+            if (score >= 4) colId to score else null
+        }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinct()
+            .take(3)
+    }
+
     suspend fun fetchAppleMusicArtistArtwork(
         context: Context,
         artistName: String,

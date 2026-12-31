@@ -89,6 +89,8 @@ val YouTubeCanvasQualityKey = stringPreferencesKey("youtubeCanvasQuality")
 val AppleMusicArtistImagesKey = booleanPreferencesKey("appleMusicArtistImages")
 val AppleMusicArtistVideosKey = booleanPreferencesKey("appleMusicArtistVideos")
 val AppleMusicArtistVideoResolutionKey = stringPreferencesKey("appleMusicArtistVideoResolution")
+val AppleMusicAlbumVideosKey = booleanPreferencesKey("appleMusicAlbumVideos")
+val AppleMusicAlbumVideoResolutionKey = stringPreferencesKey("appleMusicAlbumVideoResolution")
 val ThumbnailCornerRadiusKey = floatPreferencesKey("thumbnailCornerRadius")
 val CropThumbnailToSquareKey = booleanPreferencesKey("cropThumbnailToSquare")
 
@@ -487,7 +489,6 @@ enum class PlayerDesignStyle {
     V2,
     V3,
     V4,
-    V5,
     V6,
     V7,
 }

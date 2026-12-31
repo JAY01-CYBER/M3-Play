@@ -429,7 +429,6 @@ fun BottomSheetPlayer(
     }
     val isExplicitFullscreen =
         playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN &&
-            playerDesignStyle != PlayerDesignStyle.V5 &&
             playerDesignStyle != PlayerDesignStyle.V7 &&
             !isAppleMusicStyle
     val isCompactCanvasActive =
@@ -437,7 +436,6 @@ fun BottomSheetPlayer(
             canvasSettingEnabled &&
             compactCanvasArtwork != null &&
             isCompactCanvasVideoReady &&
-            playerDesignStyle != PlayerDesignStyle.V5 &&
             playerDesignStyle != PlayerDesignStyle.V7 &&
             !isAppleMusicStyle
     val isFullscreenThumbnail = isExplicitFullscreen || isCompactCanvasActive
@@ -1027,7 +1025,7 @@ fun BottomSheetPlayer(
     }
 
     val dynamicQueuePeekHeight =
-        if (playerDesignStyle == PlayerDesignStyle.V5 || isAppleMusicStyle) {
+        if (isAppleMusicStyle) {
             0.dp
         } else if (showCodecOnPlayer) {
             88.dp
@@ -1245,7 +1243,7 @@ fun BottomSheetPlayer(
             animationSpec = tween(durationMillis = 360),
             label = "compactCanvasBackdropAlpha",
         )
-        if (!state.isCollapsed && playerDesignStyle != PlayerDesignStyle.V5 && !isAppleMusicStyle) {
+        if (!state.isCollapsed && !isAppleMusicStyle) {
             if (isExplicitFullscreen) {
                 FullscreenArtworkBackground(
                     thumbnailUrl = enrichedMetadata?.thumbnailUrl ?: mediaMetadata?.thumbnailUrl,
@@ -1408,85 +1406,6 @@ fun BottomSheetPlayer(
                                     amQueueOpen = !amQueueOpen
                                 },
                             )
-                        }
-                    }
-                } else if (playerDesignStyle == PlayerDesignStyle.V5) {
-                    val littleBackground = MaterialTheme.colorScheme.primaryContainer
-                    val littleTextColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    val displayPositionMs = sliderPosition ?: position
-                    val progressFraction =
-                        remember(displayPositionMs, duration) {
-                            if (duration <= 0L || duration == C.TIME_UNSET) 0f
-                            else (displayPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                        }
-                    val progressOverlayColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-
-                    Box(
-                        modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .background(littleBackground)
-                            .graphicsLayer {
-                                val scale = 0.85f + (0.15f * expandProgressRaw)
-                                scaleX = scale
-                                scaleY = scale
-                                translationY = (1f - expandProgressRaw) * 60.dp.toPx()
-                                alpha = expandProgressSafeAlpha
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(progressFraction)
-                                .align(Alignment.TopStart)
-                                .background(progressOverlayColor),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .littlePlayerOverlayGestures(
-                                    seekEnabled = seekEnabled,
-                                    durationMs = duration,
-                                    progressFraction = progressFraction,
-                                    canSkipPrevious = canSkipPrevious,
-                                    canSkipNext = canSkipNext,
-                                    onSeekToPositionMs = updatedOnSliderValueChange,
-                                    onSeekFinished = updatedOnSliderValueChangeFinished,
-                                    onSkipPrevious = playerConnection::seekToPrevious,
-                                    onSkipNext = playerConnection::seekToNext,
-                                )
-                                .windowInsetsPadding(
-                                    WindowInsets.systemBars.only(
-                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom
-                                    )
-                                ),
-                        ) {
-                            enrichedMetadata?.let { metadata ->
-                                LittlePlayerContent(
-                                    mediaMetadata = metadata,
-                                    sliderPosition = sliderPosition,
-                                    positionMs = position,
-                                    durationMs = duration,
-                                    textColor = littleTextColor,
-                                    liked = currentSongLiked,
-                                    onCollapse = state::collapseSoft,
-                                    onToggleLike = playerConnection::toggleLike,
-                                    onExpandQueue = queueSheetState::expandSoft,
-                                    onMenuClick = {
-                                        menuState.show {
-                                            PlayerMenu(
-                                                mediaMetadata = metadata,
-                                                navController = navController,
-                                                playerBottomSheetState = state,
-                                                onShowDetailsDialog = {
-                                                    bottomSheetPageState.show { ShowMediaInfo(metadata.id) }
-                                                },
-                                                onDismiss = menuState::dismiss
-                                            )
-                                        }
-                                    },
-                                )
-                            }
                         }
                     }
                 } else if (playerDesignStyle == PlayerDesignStyle.V7) {
@@ -1689,87 +1608,6 @@ fun BottomSheetPlayer(
                                     amQueueOpen = !amQueueOpen
                                 },
                             )
-                        }
-                    }
-                } else if (playerDesignStyle == PlayerDesignStyle.V5) {
-                    val littleBackground = MaterialTheme.colorScheme.primaryContainer
-                    val littleTextColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    val displayPositionMs = sliderPosition ?: position
-                    val progressFraction =
-                        remember(displayPositionMs, duration) {
-                            if (duration <= 0L || duration == C.TIME_UNSET) 0f
-                            else (displayPositionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                        }
-                    val progressOverlayColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-                    val seekEnabled = duration > 0L && duration != C.TIME_UNSET
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(littleBackground)
-                            .graphicsLayer {
-                                val scale = 0.85f + (0.15f * expandProgressRaw)
-                                scaleX = scale
-                                scaleY = scale
-                                translationY = (1f - expandProgressRaw) * 60.dp.toPx()
-                                alpha = expandProgressSafeAlpha
-                            },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(progressFraction)
-                                .align(Alignment.TopStart)
-                                .background(progressOverlayColor),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .littlePlayerOverlayGestures(
-                                    seekEnabled = seekEnabled,
-                                    durationMs = duration,
-                                    progressFraction = progressFraction,
-                                    canSkipPrevious = canSkipPrevious,
-                                    canSkipNext = canSkipNext,
-                                    onSeekToPositionMs = updatedOnSliderValueChange,
-                                    onSeekFinished = updatedOnSliderValueChangeFinished,
-                                    onSkipPrevious = playerConnection::seekToPrevious,
-                                    onSkipNext = playerConnection::seekToNext,
-                                )
-                                .windowInsetsPadding(
-                                    WindowInsets.systemBars.only(
-                                        WindowInsetsSides.Horizontal + WindowInsetsSides.Top + WindowInsetsSides.Bottom
-                                    )
-                                ),
-                        ) {
-                            enrichedMetadata?.let { metadata ->
-                                LandscapeLikeBox(modifier = Modifier.fillMaxSize()) {
-                                    LittlePlayerContent(
-                                        mediaMetadata = metadata,
-                                        sliderPosition = sliderPosition,
-                                        positionMs = position,
-                                        durationMs = duration,
-                                        textColor = littleTextColor,
-                                        liked = currentSongLiked,
-                                        onCollapse = state::collapseSoft,
-                                        onToggleLike = playerConnection::toggleLike,
-                                        onExpandQueue = queueSheetState::expandSoft,
-                                        onMenuClick = {
-                                            menuState.show {
-                                                PlayerMenu(
-                                                    mediaMetadata = metadata,
-                                                    navController = navController,
-                                                    playerBottomSheetState = state,
-                                                    onShowDetailsDialog = {
-                                                        bottomSheetPageState.show { ShowMediaInfo(metadata.id) }
-                                                    },
-                                                    onDismiss = menuState::dismiss
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
-                            }
                         }
                     }
                 } else if (playerDesignStyle == PlayerDesignStyle.V7) {

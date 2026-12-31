@@ -8,6 +8,10 @@
 
 package com.j.m3play.ui.screens.settings
 
+import com.j.m3play.constants.AppleMusicAlbumVideoResolutionKey
+
+import com.j.m3play.constants.AppleMusicAlbumVideosKey
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -112,6 +116,14 @@ fun ArtworkSettings(
         AppleMusicArtistVideoResolutionKey,
         AnimatedCoverResolution.ORIGINAL,
     )
+    val (appleMusicAlbumVideos, onAppleMusicAlbumVideosChange) = rememberPreference(
+        AppleMusicAlbumVideosKey,
+        true,
+    )
+    val (albumVideoResolution, onAlbumVideoResolutionChange) = rememberEnumPreference(
+        AppleMusicAlbumVideoResolutionKey,
+        AnimatedCoverResolution.ORIGINAL,
+    )
 
     val orderedSources = remember(sourcesOrderCsv) {
         MetrolistArtworkService.parseSourceOrder(sourcesOrderCsv)
@@ -125,6 +137,7 @@ fun ArtworkSettings(
     var showCoverQualityDialog by remember { mutableStateOf(false) }
     var showYouTubeQualityDialog by remember { mutableStateOf(false) }
     var showArtistVideoQualityDialog by remember { mutableStateOf(false) }
+    var showAlbumVideoQualityDialog by remember { mutableStateOf(false) }
 
     if (showCoverQualityDialog) {
         EnumDialog(
@@ -163,6 +176,20 @@ fun ArtworkSettings(
             },
             title = "Artist profile video quality",
             current = artistVideoResolution,
+            values = AnimatedCoverResolution.entries,
+            valueText = { it.displayLabel },
+        )
+    }
+
+    if (showAlbumVideoQualityDialog) {
+        EnumDialog(
+            onDismiss = { showAlbumVideoQualityDialog = false },
+            onSelect = {
+                onAlbumVideoResolutionChange(it)
+                showAlbumVideoQualityDialog = false
+            },
+            title = "Album video quality",
+            current = albumVideoResolution,
             values = AnimatedCoverResolution.entries,
             valueText = { it.displayLabel },
         )
@@ -423,6 +450,37 @@ fun ArtworkSettings(
                             },
                             enabled = appleMusicArtistVideos,
                             onClick = { showArtistVideoQualityDialog = true },
+                        ),
+                    ),
+                )
+            }
+
+            item {
+                Material3SettingsGroup(
+                    title = "Album artwork sources",
+                    items = listOf(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.motion_photos_on),
+                            title = { Text("Apple Music album videos") },
+                            description = {
+                                Text("Play animated Apple Music album videos on album pages when available")
+                            },
+                            trailingContent = {
+                                SettingsSwitch(
+                                    checked = appleMusicAlbumVideos,
+                                    onCheckedChange = onAppleMusicAlbumVideosChange,
+                                )
+                            },
+                            onClick = { onAppleMusicAlbumVideosChange(!appleMusicAlbumVideos) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.tune),
+                            title = { Text("Album video quality") },
+                            description = {
+                                Text("${albumVideoResolution.displayLabel} • Maximum resolution for animated album videos")
+                            },
+                            enabled = appleMusicAlbumVideos,
+                            onClick = { showAlbumVideoQualityDialog = true },
                         ),
                     ),
                 )

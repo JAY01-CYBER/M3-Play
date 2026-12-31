@@ -324,7 +324,7 @@ fun Queue(
                     )
                 }
 
-                PlayerDesignStyle.V3, PlayerDesignStyle.V5, PlayerDesignStyle.APPLE_MUSIC -> {
+                PlayerDesignStyle.V3, PlayerDesignStyle.APPLE_MUSIC -> {
                     QueueCollapsedContentV3(
                         showCodecOnPlayer = showCodecOnPlayer,
                         currentFormat = currentFormat,

@@ -677,8 +677,7 @@ fun QueueCollapsedContentV2(
             Box(
                 modifier = Modifier
                     .size(buttonSize)
-                    .clip(RoundedCornerShape(16.dp))
-                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
+                    .clip(RoundedCornerShape(10.dp))
                     .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable { onSleepTimerClick() },
                 contentAlignment = Alignment.Center
@@ -714,8 +713,7 @@ fun QueueCollapsedContentV2(
             Box(
                 modifier = Modifier
                     .size(buttonSize)
-                    .clip(RoundedCornerShape(16.dp))
-                    .then(if (textBackgroundColor == Color.White) Modifier.background(Color.White.copy(alpha = 0.14f)) else Modifier.frostedControl())
+                    .clip(RoundedCornerShape(10.dp))
                     .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable { onShowLyrics() },
                 contentAlignment = Alignment.Center

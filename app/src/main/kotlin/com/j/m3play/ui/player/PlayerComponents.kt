@@ -625,7 +625,7 @@ fun PlayerTopActions(
             }
         }
 
-        PlayerDesignStyle.V3, PlayerDesignStyle.V5, PlayerDesignStyle.APPLE_MUSIC -> {
+        PlayerDesignStyle.V3, PlayerDesignStyle.APPLE_MUSIC -> {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -809,12 +809,12 @@ fun PlayerTopActions(
                         Surface(
                             onClick = onToggleFullScreen,
                             shape = RoundedCornerShape(50),
-                            color = if (isFullScreen) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = if (isFullScreen) textBackgroundColor.copy(alpha = 0.25f) else textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(painterResource(if (isFullScreen) R.drawable.fullscreen_exit else R.drawable.fullscreen), null, tint = textBackgroundColor, modifier = Modifier.size(20.dp))
                             }
                         }
                     } else {
@@ -828,12 +828,12 @@ fun PlayerTopActions(
                                 context.startActivity(Intent.createChooser(intent, null))
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(R.drawable.share), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(painterResource(R.drawable.share), null, tint = textBackgroundColor, modifier = Modifier.size(20.dp))
                             }
                         }
                     }
@@ -848,12 +848,12 @@ fun PlayerTopActions(
                                 }
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(R.drawable.more_horiz), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(painterResource(R.drawable.more_horiz), null, tint = textBackgroundColor, modifier = Modifier.size(22.dp))
                             }
                         }
                     } else {
@@ -870,12 +870,12 @@ fun PlayerTopActions(
                                 } 
                             },
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.1f),
-                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                            color = textBackgroundColor.copy(alpha = 0.1f),
+                            border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                             modifier = Modifier.size(42.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                Icon(painterResource(R.drawable.more_horiz), null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                Icon(painterResource(R.drawable.more_horiz), null, tint = textBackgroundColor, modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -2082,7 +2082,7 @@ fun PlayerPlaybackControls(
             }
         }
 
-        PlayerDesignStyle.V1, PlayerDesignStyle.V5, PlayerDesignStyle.APPLE_MUSIC -> {
+        PlayerDesignStyle.V1, PlayerDesignStyle.APPLE_MUSIC -> {
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -2096,7 +2096,7 @@ fun PlayerPlaybackControls(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(R.drawable.shuffle), null, tint = Color.White.copy(alpha = if (shuffleModeEnabled) 1f else 0.5f), modifier = Modifier.size(24.dp))
+                        Icon(painterResource(R.drawable.shuffle), null, tint = textBackgroundColor.copy(alpha = if (shuffleModeEnabled) 1f else 0.5f), modifier = Modifier.size(24.dp))
                     }
                 }
 
@@ -2105,12 +2105,12 @@ fun PlayerPlaybackControls(
                     onClick = playerConnection::seekToPrevious,
                     enabled = canSkipPrevious,
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.1f),
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                    color = textBackgroundColor.copy(alpha = 0.1f),
+                    border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(R.drawable.skip_previous), null, tint = Color.White.copy(alpha = if (canSkipPrevious) 1f else 0.4f), modifier = Modifier.size(32.dp))
+                        Icon(painterResource(R.drawable.skip_previous), null, tint = textBackgroundColor.copy(alpha = if (canSkipPrevious) 1f else 0.4f), modifier = Modifier.size(32.dp))
                     }
                 }
 
@@ -2118,15 +2118,15 @@ fun PlayerPlaybackControls(
                 Surface(
                     onClick = { if (playbackState == STATE_ENDED) { playerConnection.player.seekTo(0, 0); playerConnection.player.playWhenReady = true } else { playerConnection.togglePlayPause() } },
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.18f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.4f)),
+                    color = textBackgroundColor.copy(alpha = 0.18f),
+                    border = BorderStroke(1.dp, textBackgroundColor.copy(alpha = 0.4f)),
                     modifier = Modifier.size(76.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                         if (isLoading) {
-                            LoadingIndicator(modifier = Modifier.size(40.dp), color = Color.White)
+                            LoadingIndicator(modifier = Modifier.size(40.dp), color = textBackgroundColor)
                         } else {
-                            Icon(painterResource(if (playbackState == STATE_ENDED) R.drawable.replay else if (isPlaying) R.drawable.pause else R.drawable.play), null, tint = Color.White, modifier = Modifier.size(40.dp))
+                            Icon(painterResource(if (playbackState == STATE_ENDED) R.drawable.replay else if (isPlaying) R.drawable.pause else R.drawable.play), null, tint = textBackgroundColor, modifier = Modifier.size(40.dp))
                         }
                     }
                 }
@@ -2136,12 +2136,12 @@ fun PlayerPlaybackControls(
                     onClick = { playerConnection.seekToNext() },
                     enabled = canSkipNext,
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.1f),
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.2f)),
+                    color = textBackgroundColor.copy(alpha = 0.1f),
+                    border = BorderStroke(0.5.dp, textBackgroundColor.copy(alpha = 0.2f)),
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(R.drawable.skip_next), null, tint = Color.White.copy(alpha = if (canSkipNext) 1f else 0.4f), modifier = Modifier.size(32.dp))
+                        Icon(painterResource(R.drawable.skip_next), null, tint = textBackgroundColor.copy(alpha = if (canSkipNext) 1f else 0.4f), modifier = Modifier.size(32.dp))
                     }
                 }
 
@@ -2153,7 +2153,7 @@ fun PlayerPlaybackControls(
                     modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(painterResource(when (repeatMode) { Player.REPEAT_MODE_ONE -> R.drawable.repeat_one else -> R.drawable.repeat }), null, tint = Color.White.copy(alpha = if (repeatMode == Player.REPEAT_MODE_OFF) 0.5f else 1f), modifier = Modifier.size(24.dp))
+                        Icon(painterResource(when (repeatMode) { Player.REPEAT_MODE_ONE -> R.drawable.repeat_one else -> R.drawable.repeat }), null, tint = textBackgroundColor.copy(alpha = if (repeatMode == Player.REPEAT_MODE_OFF) 0.5f else 1f), modifier = Modifier.size(24.dp))
                     }
                 }
             }

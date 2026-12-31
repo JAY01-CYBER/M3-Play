@@ -8,6 +8,22 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.utils.rememberEnumPreference
+
+import com.j.m3play.utils.MetrolistArtworkService
+
+import com.j.m3play.ui.player.CanvasArtworkPlayer
+
+import com.j.m3play.constants.DisableAnimatedArtworkOnMobileDataKey
+
+import com.j.m3play.constants.AppleMusicAlbumVideosKey
+
+import com.j.m3play.constants.AppleMusicAlbumVideoResolutionKey
+
+import com.j.m3play.constants.AnimatedCoverResolution
+
+import androidx.compose.ui.graphics.graphicsLayer
+
 import dev.chrisbanes.haze.HazePerformanceMode
 
 import android.widget.Toast
@@ -200,6 +216,41 @@ fun AlbumScreen(
     val uiState by viewModel.uiState.collectAsState()
     val otherVersions by viewModel.otherVersions.collectAsState()
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
+    val appleMusicAlbumVideos by rememberPreference(AppleMusicAlbumVideosKey, true)
+    val albumVideoResolution by rememberEnumPreference(AppleMusicAlbumVideoResolutionKey, AnimatedCoverResolution.ORIGINAL)
+    val disableAnimatedOnMobileData by rememberPreference(DisableAnimatedArtworkOnMobileDataKey, false)
+
+    val albumTitleForVideo = albumWithSongs?.album?.title.orEmpty()
+    val albumArtistForVideo = albumWithSongs?.artists?.joinToString(", ") { it.name }.orEmpty()
+    var appleAlbumVideoUrl by remember(
+        albumWithSongs?.album?.id,
+        albumTitleForVideo,
+        albumArtistForVideo,
+        appleMusicAlbumVideos,
+        albumVideoResolution,
+        disableAnimatedOnMobileData,
+    ) { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(
+        albumWithSongs?.album?.id,
+        albumTitleForVideo,
+        albumArtistForVideo,
+        appleMusicAlbumVideos,
+        albumVideoResolution,
+        disableAnimatedOnMobileData,
+    ) {
+        if (!appleMusicAlbumVideos || albumTitleForVideo.isBlank()) {
+            appleAlbumVideoUrl = null
+            return@LaunchedEffect
+        }
+        appleAlbumVideoUrl = MetrolistArtworkService.fetchAppleMusicAlbumVideo(
+            context = context,
+            albumTitle = albumTitleForVideo,
+            artistName = albumArtistForVideo,
+            videoResolution = albumVideoResolution,
+            disableOnMobileData = disableAnimatedOnMobileData,
+        )
+    }
 
     val surfaceColor = MaterialTheme.colorScheme.surface
     var dominantColor by remember { mutableStateOf(surfaceColor) }
@@ -349,6 +400,7 @@ fun AlbumScreen(
                         item(key = "header") {
                             AlbumGlossyHeader(
                                 albumWithSongs = localAlbumWithSongs,
+                                albumVideoUrl = appleAlbumVideoUrl,
                                 wrappedSongsSize = wrappedSongs.size,
                                 navController = navController,
                                 playerConnection = playerConnection,
@@ -801,6 +853,7 @@ fun AlbumScreen(
 @Composable
 private fun AlbumGlossyHeader(
     albumWithSongs: AlbumWithSongs,
+    albumVideoUrl: String? = null,
     wrappedSongsSize: Int,
     navController: NavController,
     playerConnection: com.j.m3play.playback.PlayerConnection,
@@ -822,6 +875,23 @@ private fun AlbumGlossyHeader(
         Box(modifier = Modifier.fillMaxWidth().height(screenHeight / 2)) {
             Box(modifier = Modifier.fillMaxSize().hazeSource(state = hazeState, zIndex = -1f, key = "playlist-artwork")) {
                 AsyncImage(model = albumWithSongs.album.thumbnailUrl?.resize(1000, 1000), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (!albumVideoUrl.isNullOrBlank()) {
+                    var videoReady by remember(albumVideoUrl) { mutableStateOf(false) }
+                    val videoAlpha by animateFloatAsState(
+                        targetValue = if (videoReady) 1f else 0f,
+                        animationSpec = tween(durationMillis = 360),
+                        label = "albumHeaderVideoAlpha",
+                    )
+                    CanvasArtworkPlayer(
+                        primaryUrl = albumVideoUrl,
+                        fallbackUrl = null,
+                        isPlaying = true,
+                        onVideoReadyChanged = { videoReady = it },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = videoAlpha },
+                    )
+                }
                 
                 Box(
                     modifier = Modifier.fillMaxWidth().height(screenHeight * 0.35f).align(Alignment.BottomCenter)
