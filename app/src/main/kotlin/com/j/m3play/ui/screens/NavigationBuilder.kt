@@ -18,6 +18,10 @@
 
 package com.j.m3play.ui.screens
 
+import com.j.m3play.ui.screens.settings.WidgetDetailSettings
+
+import com.j.m3play.ui.screens.settings.WidgetsSettings
+
 import com.j.m3play.ui.screens.settings.ArtworkSettings
 import com.j.m3play.ui.screens.settings.MiniPlayerSettings
 import com.j.m3play.ui.screens.settings.PlayerStyleSettings
@@ -375,6 +379,13 @@ fun NavGraphBuilder.navigationBuilder(
     }
     composable("settings/appearance/mini_player") {
         MiniPlayerSettings(navController, scrollBehavior)
+    }
+    composable("settings/widgets") {
+        WidgetsSettings(navController, scrollBehavior)
+    }
+    composable("settings/widgets/{widgetType}") { backStackEntry ->
+        val widgetType = backStackEntry.arguments?.getString("widgetType").orEmpty()
+        WidgetDetailSettings(navController, scrollBehavior, widgetType)
     }
     // 👆======================================👆
 

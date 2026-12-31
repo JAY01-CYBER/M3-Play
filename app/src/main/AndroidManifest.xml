@@ -507,8 +507,21 @@
             android:theme="@style/Theme.M3Play" />
 
         <receiver
+            android:name=".widget.M3MusicWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_music_player_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/m3play_music_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.M3PlayWidgetReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_mini_player_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -518,14 +531,39 @@
         </receiver>
 
         <receiver
+            android:name=".widget.M3ExpressiveWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_expressive_player_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/m3play_expressive_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.M3VinylWidgetReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:label="@string/widget_turntable_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/m3play_vinyl_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.M3PlaylistWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_playlists_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/m3play_playlist_widget_info" />
         </receiver>
 
         <meta-data

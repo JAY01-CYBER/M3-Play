@@ -4271,7 +4271,9 @@ class MusicService :
                     artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
                     artworkUri = meta?.thumbnailUrl,
                     isPlaying = player.isPlaying,
-                    isLiked = currentSong.value?.song?.liked == true
+                    isLiked = currentSong.value?.song?.liked == true,
+                    positionMs = player.currentPosition.coerceAtLeast(0L),
+                    durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
                 )
             }
         }
@@ -5395,8 +5397,69 @@ class MusicService :
                     player.playWhenReady = true
                 }
             }
+            com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_LIKE,
             com.j.m3play.widget.M3VinylWidgetReceiver.ACTION_LIKE -> {
+                val nextLiked = !(currentSong.value?.song?.liked == true)
                 toggleLike()
+                scope.launch {
+                    val meta = currentMediaMetadata.value
+                    widgetManager.updateWidget(
+                        title = meta?.title ?: getString(R.string.app_name),
+                        artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
+                        artworkUri = meta?.thumbnailUrl,
+                        isPlaying = player.isPlaying,
+                        isLiked = nextLiked,
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
+                    )
+                }
+            }
+            com.j.m3play.widget.M3PlayWidgetReceiver.ACTION_UPDATE_WIDGET,
+            "UPDATE_WIDGET" -> {
+                scope.launch {
+                    val meta = currentMediaMetadata.value
+                    widgetManager.updateWidget(
+                        title = meta?.title ?: getString(R.string.app_name),
+                        artist = meta?.artists?.joinToString(", ") { it.name } ?: "Unknown Artist",
+                        artworkUri = meta?.thumbnailUrl,
+                        isPlaying = player.isPlaying,
+                        isLiked = currentSong.value?.song?.liked == true,
+                        positionMs = player.currentPosition.coerceAtLeast(0L),
+                        durationMs = player.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: 0L,
+                    )
+                }
+            }
+            com.j.m3play.widget.M3PlaylistWidgetReceiver.ACTION_PLAY_PLAYLIST -> {
+                val targetType = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_TARGET_TYPE)
+                val targetId = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_PLAYLIST_ID)
+                val targetTitle = intent.getStringExtra(com.j.m3play.widget.M3PlaylistWidgetReceiver.EXTRA_PLAYLIST_TITLE)
+                scope.launch {
+                    val songs = withContext(Dispatchers.IO) {
+                        when (targetType) {
+                            com.j.m3play.widget.M3PlaylistWidgetReceiver.TARGET_LIKED -> {
+                                database.likedSongsByCreateDateAsc().first().reversed()
+                            }
+                            com.j.m3play.widget.M3PlaylistWidgetReceiver.TARGET_LOCAL_PLAYLIST -> {
+                                if (!targetId.isNullOrBlank()) {
+                                    database.playlistSongs(targetId).first().map { it.song }
+                                } else emptyList()
+                            }
+                            else -> {
+                                database.likedSongsByCreateDateAsc().first().shuffled()
+                            }
+                        }
+                    }
+                    if (songs.isNotEmpty()) {
+                        withContext(Dispatchers.Main) {
+                            playQueue(
+                                ListQueue(
+                                    title = targetTitle,
+                                    items = songs.map { it.toMediaItem() },
+                                ),
+                            )
+                        }
+                    }
+                }
             }
         }
         

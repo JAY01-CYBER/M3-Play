@@ -1146,4 +1146,9 @@ M3Play will only extract your token, and everything else is stored locally.</str
     <string name="recent_identifications">Recent identifications</string>
     <string name="clear_recognition_history_title">Clear recognition history?</string>
     <string name="clear_recognition_history_confirm">Remove all previously identified tracks from this device?</string>
+    <string name="widget_music_player_name">Music player</string>
+    <string name="widget_mini_player_name">Mini player</string>
+    <string name="widget_expressive_player_name">Expressive player</string>
+    <string name="widget_turntable_name">Turntable</string>
+    <string name="widget_playlists_name">Playlists</string>
 </resources>

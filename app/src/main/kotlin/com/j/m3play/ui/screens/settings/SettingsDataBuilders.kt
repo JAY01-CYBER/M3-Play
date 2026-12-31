@@ -55,6 +55,14 @@ fun buildSettingsGroups(
                     keywords = listOf("theme", "palette", "material you", "dynamic color", "font", "ui"),
                     onClick = { resetSearch(); navController.navigate("settings/appearance") },
                 ),
+                SettingsItem(
+                    icon = painterResource(R.drawable.grid_view),
+                    title = "Widgets",
+                    subtitle = "Choose the buttons, themes and details on your home screen widgets",
+                    accentColor = MaterialTheme.colorScheme.secondary,
+                    keywords = listOf("widget", "widgets", "home screen", "turntable", "vinyl", "expressive", "mini player", "playlists"),
+                    onClick = { resetSearch(); navController.navigate("settings/widgets") },
+                ),
             ),
         ),
     )
