@@ -3856,6 +3856,7 @@ class MusicService :
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
     super.onMediaItemTransition(mediaItem, reason)
+        runCatching { prefetchUpcomingCanvases() }
 
     // 👇 DISCORD RPC FIX: Naya gaana aate hi timer reset kar do 👇
     lastPresenceUpdateTime = 0L
@@ -5575,6 +5576,35 @@ class MusicService :
         const val MAX_CONSECUTIVE_ERR = 5
         const val MIN_PRESENCE_UPDATE_INTERVAL = 1_500L
     }
-}
 
-    
+    private fun prefetchUpcomingCanvases() {
+        val count = player.mediaItemCount
+        val currentIdx = player.currentMediaItemIndex
+        if (count <= 0 || currentIdx < 0) return
+        val hints = buildList {
+            for (offset in 1..2) {
+                val idx = currentIdx + offset
+                if (idx >= count) break
+                val item = player.getMediaItemAt(idx)
+                val id = item.mediaId
+                val title = item.mediaMetadata.title?.toString().orEmpty()
+                val artist = item.mediaMetadata.artist?.toString().orEmpty()
+                val album = item.mediaMetadata.albumTitle?.toString().orEmpty()
+                if (id.isNotBlank() && title.isNotBlank() && artist.isNotBlank()) {
+                    add(
+                        com.j.m3play.ui.player.PrefetchTrackHint(
+                            mediaId = id,
+                            title = title,
+                            artist = artist,
+                            album = album,
+                        ),
+                    )
+                }
+            }
+        }
+        if (hints.isNotEmpty()) {
+            com.j.m3play.ui.player.CanvasPrefetcher.prefetchQueue(applicationContext, hints)
+        }
+    }
+
+}

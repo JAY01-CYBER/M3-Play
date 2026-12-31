@@ -119,6 +119,7 @@ class App : Application(), SingletonImageLoader.Factory {
         ZemerPoTokenProvider.initialize(this)
 
         CanvasArtworkPlaybackCache.init(this)
+        com.j.m3play.spotify.SpotifySession.warmUp(this)
 
         val locale = Locale.getDefault()
         val languageTag = locale.toLanguageTag().replace("-Hant", "")

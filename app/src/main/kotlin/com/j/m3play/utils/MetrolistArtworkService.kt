@@ -192,6 +192,7 @@ object MetrolistArtworkService {
 
         var resolved: CanvasArtwork? = null
         val orderedEnabled = config.sourceOrder.filter { it in config.enabledSources }
+        var racedNonYouTube = false
 
         for (source in orderedEnabled) {
             resolved = when (source) {
@@ -203,20 +204,23 @@ object MetrolistArtworkService {
                     }
                 }
 
-                ArtworkSource.SPOTIFY_CANVAS -> {
-                    fetchSpotifyCanvas(cleanTitle, cleanArtist, cleanAlbum, artistName)
-                }
-
+                ArtworkSource.SPOTIFY_CANVAS,
                 ArtworkSource.APPLE_MUSIC -> {
-                    fetchAppleMusicAnimatedCover(
-                        song = cleanTitle,
-                        artist = cleanArtist,
-                        album = cleanAlbum,
-                        preferTall = preferTall,
-                        resolution = config.animatedCoverResolution,
-                    )
-                        ?: fetchExistingMonochromeAlbumCanvas(cleanAlbum, cleanArtist)
-                        ?: fetchExistingMonochromeTrackCanvas(cleanTitle, cleanArtist, cleanAlbum)
+                    if (racedNonYouTube) {
+                        null
+                    } else {
+                        racedNonYouTube = true
+                        com.j.m3play.ui.player.CanvasResolver.resolveNonYouTubeParallel(
+                            context = context,
+                            mediaId = mediaId,
+                            cleanTitle = cleanTitle,
+                            cleanArtist = cleanArtist,
+                            rawArtist = artistName,
+                            cleanAlbum = cleanAlbum,
+                            preferTall = preferTall,
+                            config = config,
+                        )
+                    }
                 }
             }
             if (resolved != null && (!resolved.animated.isNullOrBlank() || !resolved.videoUrl.isNullOrBlank())) {
@@ -560,6 +564,30 @@ object MetrolistArtworkService {
     private val spotifyAuthMutex = Mutex()
     @Volatile
     private var spotifyAnonSession: SpotifyAnonSession? = null
+
+    internal suspend fun fetchExistingSpotifyCanvas(
+        title: String,
+        artist: String,
+        album: String,
+        rawArtist: String = artist,
+    ): CanvasArtwork? = fetchSpotifyCanvas(title, artist, album, rawArtist)
+
+    internal suspend fun fetchExistingAppleAndMonochromeCanvas(
+        song: String,
+        artist: String,
+        album: String,
+        preferTall: Boolean,
+        resolution: AnimatedCoverResolution,
+    ): CanvasArtwork? =
+        fetchAppleMusicAnimatedCover(
+            song = song,
+            artist = artist,
+            album = album,
+            preferTall = preferTall,
+            resolution = resolution,
+        )
+            ?: fetchExistingMonochromeAlbumCanvas(album, artist)
+            ?: fetchExistingMonochromeTrackCanvas(song, artist, album)
 
     private suspend fun fetchSpotifyCanvas(
         title: String,

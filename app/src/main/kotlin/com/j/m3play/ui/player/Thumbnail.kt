@@ -344,6 +344,13 @@ object CanvasArtworkPlaybackCache {
     }
 
     @Synchronized
+    fun remove(mediaId: String) {
+        if (map.remove(mediaId) != null) {
+            schedulePersist()
+        }
+    }
+
+    @Synchronized
     fun size(): Int = map.size
 
     @Synchronized
@@ -944,8 +951,13 @@ internal fun CanvasArtworkPlayer(
     val okHttpDataSourceFactory = remember(okHttpClient) {
         OkHttpDataSource.Factory(okHttpClient)
     }
-    val mediaSourceFactory = remember(context, okHttpDataSourceFactory) {
-        DefaultMediaSourceFactory(DefaultDataSource.Factory(context, okHttpDataSourceFactory))
+    val isYouTubeInitial = initial.contains("googlevideo.com", ignoreCase = true)
+    val mediaSourceFactory = remember(context, okHttpClient, okHttpDataSourceFactory, isYouTubeInitial) {
+        if (isYouTubeInitial) {
+            DefaultMediaSourceFactory(DefaultDataSource.Factory(context, okHttpDataSourceFactory))
+        } else {
+            CanvasCacheManager.getMediaSourceFactory(context, okHttpClient)
+        }
     }
 
     val exoPlayer = remember(initial) {
