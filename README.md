@@ -256,3 +256,5 @@ Licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE
 <img src="assets/readme/footer.svg" width="100%" alt="Feel the music. Control the experience." />
 
 </div>
+
+👉 **[Full Credits (CREDITS.md)](./CREDITS.md)** — Complete credits for Glossy, Metrolist, ArchiveTune, Accompanist, SimpMusic, Zemer-Cipher, and all lyrics providers.
