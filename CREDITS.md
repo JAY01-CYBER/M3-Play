@@ -41,11 +41,3 @@ M3-Play aggregates synced, word-by-word, and plain lyrics across multiple open-s
 * **AndroidX Media3 (ExoPlayer)** — Audio playback, hardware-accelerated video canvas rendering, and `SimpleCache` disk caching.
 * **Spotify Canvas, Apple Music Editorial Video, Tidal Video Covers & Monochrome Canvas** — Animated player artwork sources.
 * **Material Design 3 Expressive & Coil 3** — Dynamic color theming, expressive shapes, and fast image loading.
-
----
-
-## Legal & License Notices
-
-For complete third-party license texts and copyright notices, please refer to:
-* [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md)
-* [`licenses/Zemer-Cipher-README.md`](./licenses/Zemer-Cipher-README.md)
