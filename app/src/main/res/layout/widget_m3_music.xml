@@ -31,7 +31,7 @@
                 android:layout_width="56dp"
                 android:layout_height="56dp"
                 android:scaleType="centerCrop"
-                android:src="@drawable/default_album_art"
+                android:src="@drawable/widget_m3_placeholder_art"
                 android:contentDescription="@null" />
 
             <LinearLayout
@@ -136,7 +136,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:scaleType="fitXY"
-                    android:src="@drawable/widget_m3_pill_shape"
+                    android:src="@drawable/widget_m3_play_pill_shape"
                     android:contentDescription="@null" />
 
                 <ImageView

@@ -12,9 +12,13 @@ import android.os.Bundle
 
 class M3RecognitionWidgetReceiver : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        refreshWidgetsDirectly(context)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        M3PlayWidgetManager.triggerInstantRefresh()
-        triggerServiceUpdate(context)
+        refreshWidgetsDirectly(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -24,7 +28,6 @@ class M3RecognitionWidgetReceiver : AppWidgetProvider() {
         newOptions: Bundle,
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        M3PlayWidgetManager.triggerInstantRefresh()
-        triggerServiceUpdate(context)
+        refreshWidgetsDirectly(context)
     }
 }

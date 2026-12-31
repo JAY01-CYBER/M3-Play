@@ -7,16 +7,36 @@ package com.j.m3play.widget
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import com.j.m3play.playback.MusicService
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface M3WidgetEntryPoint {
+    fun widgetManager(): M3PlayWidgetManager
+}
 
 class M3PlayWidgetReceiver : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        refreshWidgetsDirectly(context)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        triggerServiceUpdate(context)
+        refreshWidgetsDirectly(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -26,7 +46,7 @@ class M3PlayWidgetReceiver : AppWidgetProvider() {
         newOptions: Bundle,
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        triggerServiceUpdate(context)
+        refreshWidgetsDirectly(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -35,7 +55,7 @@ class M3PlayWidgetReceiver : AppWidgetProvider() {
             ACTION_PLAY_PAUSE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_LIKE -> {
                 forwardWidgetActionToService(context, intent)
             }
-            ACTION_UPDATE_WIDGET -> triggerServiceUpdate(context)
+            ACTION_UPDATE_WIDGET -> refreshWidgetsDirectly(context)
         }
     }
 
@@ -46,6 +66,26 @@ class M3PlayWidgetReceiver : AppWidgetProvider() {
         const val ACTION_LIKE = "com.j.m3play.widget.LIKE"
         const val ACTION_UPDATE_WIDGET = "com.j.m3play.widget.UPDATE_WIDGET"
     }
+}
+
+private val widgetReceiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+internal fun BroadcastReceiver.refreshWidgetsDirectly(context: Context) {
+    val pendingResult = runCatching { goAsync() }.getOrNull()
+    val appCtx = context.applicationContext
+    widgetReceiverScope.launch {
+        try {
+            val manager = EntryPointAccessors
+                .fromApplication(appCtx, M3WidgetEntryPoint::class.java)
+                .widgetManager()
+            manager.refreshNowSuspend()
+        } catch (_: Throwable) {
+            // Keep receiver crash-safe
+        } finally {
+            runCatching { pendingResult?.finish() }
+        }
+    }
+    triggerServiceUpdate(appCtx)
 }
 
 internal fun triggerServiceUpdate(context: Context) {

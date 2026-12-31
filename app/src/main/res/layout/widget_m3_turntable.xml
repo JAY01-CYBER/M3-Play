@@ -72,7 +72,7 @@
                 android:layout_height="76dp"
                 android:layout_gravity="center"
                 android:scaleType="fitCenter"
-                android:src="@drawable/default_album_art"
+                android:src="@drawable/widget_m3_placeholder_vinyl"
                 android:contentDescription="@null" />
         </FrameLayout>
 
@@ -113,7 +113,7 @@
                     android:id="@+id/wm_turn_play_bg"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:src="@drawable/widget_m3_circle_shape"
+                    android:src="@drawable/widget_m3_accent_circle_shape"
                     android:contentDescription="@null" />
 
                 <ImageView

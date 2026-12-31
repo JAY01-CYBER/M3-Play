@@ -147,6 +147,12 @@ class M3PlayWidgetManager @Inject constructor(
         }
     }
 
+    suspend fun refreshNowSuspend() {
+        val snap = _snapshot.value
+        val gen = updateGeneration.incrementAndGet()
+        renderWidgetsInternal(snap, gen)
+    }
+
     suspend fun updateWidget(
         title: String,
         artist: String,
@@ -289,7 +295,7 @@ class M3PlayWidgetManager @Inject constructor(
         v.setViewVisibility(R.id.wm_music_art, if (config.musicShowArtwork) View.VISIBLE else View.GONE)
         if (config.musicShowArtwork) {
             if (art != null) v.setImageViewBitmap(R.id.wm_music_art, art)
-            else v.setImageViewResource(R.id.wm_music_art, R.drawable.default_album_art)
+            else v.setImageViewResource(R.id.wm_music_art, R.drawable.widget_m3_placeholder_art)
         }
 
         v.setTextViewText(R.id.wm_music_title, title)
@@ -348,7 +354,7 @@ class M3PlayWidgetManager @Inject constructor(
         v.setViewVisibility(R.id.wm_mini_art, if (config.miniShowArtwork) View.VISIBLE else View.GONE)
         if (config.miniShowArtwork) {
             if (art != null) v.setImageViewBitmap(R.id.wm_mini_art, art)
-            else v.setImageViewResource(R.id.wm_mini_art, R.drawable.default_album_art)
+            else v.setImageViewResource(R.id.wm_mini_art, R.drawable.widget_m3_placeholder_art)
         }
 
         v.setTextViewText(R.id.wm_mini_title, title)
@@ -392,7 +398,7 @@ class M3PlayWidgetManager @Inject constructor(
         applyTint(v, R.id.wm_exp_bg, c.backgroundRgb, c.bgAlphaInt)
 
         if (art != null) v.setImageViewBitmap(R.id.wm_exp_art, art)
-        else v.setImageViewResource(R.id.wm_exp_art, R.drawable.default_album_art)
+        else v.setImageViewResource(R.id.wm_exp_art, R.drawable.widget_m3_placeholder_art)
 
         v.setViewVisibility(R.id.wm_exp_title, if (config.expressiveShowTitle) View.VISIBLE else View.GONE)
         v.setTextViewText(R.id.wm_exp_title, title)
@@ -435,7 +441,7 @@ class M3PlayWidgetManager @Inject constructor(
         applyTint(v, R.id.wm_turn_bg, c.backgroundRgb, c.bgAlphaInt)
 
         if (discArt != null) v.setImageViewBitmap(R.id.wm_turn_art, discArt)
-        else v.setImageViewResource(R.id.wm_turn_art, R.drawable.default_album_art)
+        else v.setImageViewResource(R.id.wm_turn_art, R.drawable.widget_m3_placeholder_art)
 
         v.setViewVisibility(R.id.wm_turn_title, if (config.turntableShowTitle) View.VISIBLE else View.INVISIBLE)
         v.setTextViewText(R.id.wm_turn_title, title)
@@ -481,7 +487,7 @@ class M3PlayWidgetManager @Inject constructor(
         v.setViewVisibility(R.id.wm_pl_header, if (config.playlistsShowHeader) View.VISIBLE else View.GONE)
         if (config.playlistsShowHeader) {
             if (art != null) v.setImageViewBitmap(R.id.wm_pl_now_art, art)
-            else v.setImageViewResource(R.id.wm_pl_now_art, R.drawable.default_album_art)
+            else v.setImageViewResource(R.id.wm_pl_now_art, R.drawable.widget_m3_placeholder_art)
             v.setTextViewText(R.id.wm_pl_now_title, title)
             v.setTextColor(R.id.wm_pl_now_title, c.titleColor)
             v.setTextViewText(R.id.wm_pl_now_artist, artist)
@@ -604,13 +610,22 @@ class M3PlayWidgetManager @Inject constructor(
         }
         canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
 
-        val icon = ContextCompat.getDrawable(context, R.drawable.music_note)?.mutate()
-        if (icon != null) {
-            icon.setTint(c.accentRgb)
-            val iconSize = (size * 0.44f).roundToInt()
-            val pad = (size - iconSize) / 2
-            icon.setBounds(pad, pad, pad + iconSize, pad + iconSize)
-            icon.draw(canvas)
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (size * 0.025f).coerceAtLeast(2f)
+            color = ColorUtils.setAlphaComponent(c.accentRgb, 48)
+        }
+        canvas.drawCircle(size / 2f, size / 2f, size * 0.34f, ringPaint)
+
+        runCatching {
+            val icon = ContextCompat.getDrawable(context, R.drawable.music_note)?.mutate()
+            if (icon != null) {
+                icon.setTint(c.accentRgb)
+                val iconSize = (size * 0.42f).roundToInt()
+                val pad = (size - iconSize) / 2
+                icon.setBounds(pad, pad, pad + iconSize, pad + iconSize)
+                icon.draw(canvas)
+            }
         }
         return out
     }

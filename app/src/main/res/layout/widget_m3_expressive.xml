@@ -30,7 +30,7 @@
                 android:layout_height="74dp"
                 android:layout_centerInParent="true"
                 android:scaleType="fitCenter"
-                android:src="@drawable/default_album_art"
+                android:src="@drawable/widget_m3_placeholder_art"
                 android:contentDescription="@null" />
 
             <FrameLayout
@@ -109,7 +109,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:scaleType="fitXY"
-                    android:src="@drawable/widget_m3_pill_shape"
+                    android:src="@drawable/widget_m3_play_pill_shape"
                     android:contentDescription="@null" />
 
                 <ImageView

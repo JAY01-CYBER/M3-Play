@@ -13,8 +13,13 @@ import android.os.Bundle
 
 class M3PlaylistWidgetReceiver : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        refreshWidgetsDirectly(context)
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        triggerServiceUpdate(context)
+        refreshWidgetsDirectly(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -24,7 +29,7 @@ class M3PlaylistWidgetReceiver : AppWidgetProvider() {
         newOptions: Bundle,
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
-        triggerServiceUpdate(context)
+        refreshWidgetsDirectly(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
