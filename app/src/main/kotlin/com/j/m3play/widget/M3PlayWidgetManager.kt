@@ -16,6 +16,8 @@ import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import androidx.core.content.ContextCompat
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
@@ -205,7 +207,7 @@ class M3PlayWidgetManager @Inject constructor(
         if (musicIds.isNotEmpty()) {
             val style = config.styleFor(WidgetType.MUSIC_PLAYER)
             val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
-            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) }
+            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) } ?: placeholderForShape(colors, style.artworkShape)
             val views = buildMusicPlayerViews(config, colors, snap.title, snap.artist, art, snap.isPlaying, snap.isLiked, progressScaled)
             if (updateGeneration.get() == generation) {
                 musicIds.forEach { appWidgetManager.updateAppWidget(it, views) }
@@ -215,7 +217,7 @@ class M3PlayWidgetManager @Inject constructor(
         if (miniIds.isNotEmpty()) {
             val style = config.styleFor(WidgetType.MINI_PLAYER)
             val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
-            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) }
+            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) } ?: placeholderForShape(colors, style.artworkShape)
             val views = buildMiniPlayerViews(config, colors, snap.title, snap.artist, art, snap.isPlaying, snap.isLiked)
             if (updateGeneration.get() == generation) {
                 miniIds.forEach { appWidgetManager.updateAppWidget(it, views) }
@@ -227,7 +229,10 @@ class M3PlayWidgetManager @Inject constructor(
             val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
             val expArt = rawArt?.let {
                 if (config.expressiveScallopedArt) getCookie12Bitmap(it) else bitmapForShape(it, style.artworkShape)
-            }
+            } ?: placeholderForShape(
+                colors,
+                if (config.expressiveScallopedArt) WidgetArtworkShape.COOKIE12 else style.artworkShape,
+            )
             val views = buildExpressiveViews(config, colors, snap.title, expArt, snap.isPlaying, snap.isLiked)
             if (updateGeneration.get() == generation) {
                 expressiveIds.forEach { appWidgetManager.updateAppWidget(it, views) }
@@ -239,7 +244,7 @@ class M3PlayWidgetManager @Inject constructor(
             val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
             val discArt = rawArt?.let {
                 if (config.turntableVinylGrooves) getVinylDiscBitmap(it) else getCircularBitmap(it)
-            }
+            } ?: placeholderForTurntable(colors, config.turntableVinylGrooves)
             val views = buildTurntableViews(config, colors, snap.title, discArt, snap.isPlaying, snap.isLiked)
             if (updateGeneration.get() == generation) {
                 turntableIds.forEach { appWidgetManager.updateAppWidget(it, views) }
@@ -249,7 +254,7 @@ class M3PlayWidgetManager @Inject constructor(
         if (playlistIds.isNotEmpty()) {
             val style = config.styleFor(WidgetType.PLAYLISTS)
             val colors = WidgetColorResolver.resolve(context, style, cachedArtworkSeed)
-            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) }
+            val art = rawArt?.let { bitmapForShape(it, style.artworkShape) } ?: placeholderForShape(colors, style.artworkShape)
             val shortcuts = loadPlaylistShortcuts(config)
             if (updateGeneration.get() != generation) return
             val views = buildPlaylistViews(config, colors, snap.title, snap.artist, art, snap.isPlaying, shortcuts)
@@ -586,6 +591,48 @@ class M3PlayWidgetManager @Inject constructor(
         views.setInt(viewId, "setImageAlpha", alpha.coerceIn(0, 255))
     }
 
+    private fun createThemedPlaceholderBase(c: ResolvedWidgetPalette, size: Int = 200): Bitmap {
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val startColor = ColorUtils.blendARGB(c.accentRgb, c.backgroundRgb, 0.72f)
+        val endColor = ColorUtils.blendARGB(c.accentRgb, c.backgroundRgb, 0.86f)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, size.toFloat(), size.toFloat(),
+                startColor, endColor, Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
+
+        val icon = ContextCompat.getDrawable(context, R.drawable.music_note)?.mutate()
+        if (icon != null) {
+            icon.setTint(c.accentRgb)
+            val iconSize = (size * 0.44f).roundToInt()
+            val pad = (size - iconSize) / 2
+            icon.setBounds(pad, pad, pad + iconSize, pad + iconSize)
+            icon.draw(canvas)
+        }
+        return out
+    }
+
+    private fun placeholderForShape(c: ResolvedWidgetPalette, shape: WidgetArtworkShape): Bitmap {
+        val base = createThemedPlaceholderBase(c)
+        val shaped = when (shape) {
+            WidgetArtworkShape.ROUNDED -> getRoundedBitmap(base, 0.24f)
+            WidgetArtworkShape.COOKIE12 -> getPolygonBitmap(base, MaterialShapes.Cookie12Sided)
+            WidgetArtworkShape.CIRCLE -> getCircularBitmap(base)
+        }
+        if (shaped != base) base.recycle()
+        return shaped
+    }
+
+    private fun placeholderForTurntable(c: ResolvedWidgetPalette, vinylGrooves: Boolean): Bitmap {
+        val base = createThemedPlaceholderBase(c)
+        val shaped = if (vinylGrooves) drawVinylDisc(base) else getCircularBitmap(base)
+        if (shaped != base) base.recycle()
+        return shaped
+    }
+
     private fun bitmapForShape(bitmap: Bitmap, shape: WidgetArtworkShape): Bitmap = when (shape) {
         WidgetArtworkShape.ROUNDED -> cachedRoundedArt ?: getRoundedBitmap(bitmap, 0.22f).also { cachedRoundedArt = it }
         WidgetArtworkShape.COOKIE12 -> cachedCookieArt ?: getCookie12Bitmap(bitmap).also { cachedCookieArt = it }
@@ -668,6 +715,10 @@ class M3PlayWidgetManager @Inject constructor(
 
     private fun getVinylDiscBitmap(bitmap: Bitmap): Bitmap {
         cachedVinylArt?.let { return it }
+        return drawVinylDisc(bitmap).also { cachedVinylArt = it }
+    }
+
+    private fun drawVinylDisc(bitmap: Bitmap): Bitmap {
         val base = getCircularBitmap(bitmap)
         val out = base.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(out)
@@ -701,7 +752,6 @@ class M3PlayWidgetManager @Inject constructor(
         }
         canvas.drawCircle(c, c, c * 0.065f, holePaint)
 
-        cachedVinylArt = out
         return out
     }
 
