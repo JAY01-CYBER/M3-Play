@@ -80,6 +80,7 @@ fun PlayerSettings(
     val (playerStreamClient, onPlayerStreamClientChange) = rememberEnumPreference(PlayerStreamClientKey, defaultValue = PlayerStreamClient.ANDROID_VR)
     val (networkMetered, onNetworkMeteredChange) = rememberPreference(NetworkMeteredKey, defaultValue = true)
     val (persistentQueue, onPersistentQueueChange) = rememberPreference(PersistentQueueKey, defaultValue = true)
+    val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(AutoLoadMoreKey, defaultValue = true)
     val (permanentShuffle, onPermanentShuffleChange) = rememberPreference(PermanentShuffleKey, defaultValue = false)
     val (skipSilence, onSkipSilenceChange) = rememberPreference(SkipSilenceKey, defaultValue = false)
     val (audioNormalization, onAudioNormalizationChange) = rememberPreference(AudioNormalizationKey, defaultValue = true)
@@ -401,6 +402,13 @@ fun PlayerSettings(
                             description = { Text(stringResource(R.string.persistent_queue_desc)) },
                             trailingContent = { Switch(checked = persistentQueue, onCheckedChange = onPersistentQueueChange, thumbContent = { Icon(painterResource(if (persistentQueue) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
                             onClick = { onPersistentQueueChange(!persistentQueue) }
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.all_inclusive),
+                            title = { Text(stringResource(R.string.auto_load_more)) },
+                            description = { Text(stringResource(R.string.auto_load_more_desc)) },
+                            trailingContent = { Switch(checked = autoLoadMore, onCheckedChange = onAutoLoadMoreChange, thumbContent = { Icon(painterResource(if (autoLoadMore) R.drawable.check else R.drawable.close), null, modifier = Modifier.size(SwitchDefaults.IconSize)) }) },
+                            onClick = { onAutoLoadMoreChange(!autoLoadMore) }
                         ),
                         Material3SettingsItem(
                             icon = painterResource(R.drawable.shuffle),

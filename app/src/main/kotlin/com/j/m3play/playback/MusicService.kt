@@ -521,6 +521,7 @@ class MusicService :
     val automixError = MutableStateFlow<String?>(null)
     private var automixJob: Job? = null
     private var automixSeedMediaId: String? = null
+    private var automixRequestId = 0L
 
     val autoAddedMediaIds: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
 
@@ -2112,6 +2113,7 @@ class MusicService :
     }
 
     fun clearAutomix() {
+        automixRequestId++
         automixJob?.cancel()
         automixJob = null
         automixItems.value = emptyList()
@@ -2131,6 +2133,7 @@ class MusicService :
 
         if (!force && automixSeedMediaId == seedMediaId && automixItems.value.isNotEmpty() && automixJob?.isActive == true) return
 
+        val requestId = ++automixRequestId
         automixJob?.cancel()
         automixJob = null
         automixItems.value = emptyList()
@@ -2143,9 +2146,11 @@ class MusicService :
 
         automixJob = scope.launch {
             try {
-                val nextResult = withContext(Dispatchers.IO) {
-                    YouTube.next(WatchEndpoint(videoId = seedMediaId))
-                }
+                val nextResult = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                    withContext(Dispatchers.IO) {
+                        YouTube.next(WatchEndpoint(videoId = seedMediaId))
+                    }
+                } ?: Result.failure(java.net.SocketTimeoutException("Timed out loading similar songs"))
 
                 nextResult
                     .onSuccess { result ->
@@ -2234,15 +2239,19 @@ class MusicService :
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (automixSeedMediaId == seedMediaId) {
-                    automixLoading.value = false
+                if (automixRequestId == requestId) {
                     automixError.value = e.localizedMessage ?: getString(R.string.error_automix_failed)
+                }
+            } finally {
+                if (automixRequestId == requestId) {
+                    automixLoading.value = false
                 }
             }
         }
     }
 
     fun onInfiniteQueueDisabled() {
+        automixRequestId++
         automixJob?.cancel()
         automixJob = null
         automixLoading.value = false
@@ -2271,6 +2280,7 @@ class MusicService :
             return
         }
 
+        val requestId = ++automixRequestId
         automixJob?.cancel()
         automixLoading.value = true
         automixError.value = null
@@ -2282,9 +2292,11 @@ class MusicService :
 
         automixJob = scope.launch {
             try {
-                val nextResult = withContext(Dispatchers.IO) {
-                    YouTube.next(WatchEndpoint(videoId = currentMeta.id))
-                }
+                val nextResult = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                    withContext(Dispatchers.IO) {
+                        YouTube.next(WatchEndpoint(videoId = currentMeta.id))
+                    }
+                } ?: Result.failure(java.net.SocketTimeoutException("Timed out loading similar songs"))
 
                 nextResult
                     .onSuccess { result ->
@@ -2312,9 +2324,11 @@ class MusicService :
                         val queueIdsAfterNext = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }.toSet()
                         val relatedCandidates =
                             result.relatedEndpoint?.let { relatedEndpoint ->
-                                withContext(Dispatchers.IO) {
-                                    YouTube.related(relatedEndpoint)
-                                }.getOrNull()?.songs.orEmpty()
+                                kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+                                    withContext(Dispatchers.IO) {
+                                        YouTube.related(relatedEndpoint)
+                                    }
+                                }?.getOrNull()?.songs.orEmpty()
                             }.orEmpty()
 
                         val filteredRelated =
@@ -2372,8 +2386,13 @@ class MusicService :
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                automixLoading.value = false
-                automixError.value = e.localizedMessage ?: getString(R.string.error_automix_failed)
+                if (automixRequestId == requestId) {
+                    automixError.value = e.localizedMessage ?: getString(R.string.error_automix_failed)
+                }
+            } finally {
+                if (automixRequestId == requestId) {
+                    automixLoading.value = false
+                }
             }
         }
     }
