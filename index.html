@@ -1,272 +1,2965 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-seed="violet">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>M3Play</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#121118" id="meta-theme-color" />
+  <meta name="description" content="M3-Play — A Material 3 Expressive YouTube Music client for Android with Multi-Platform Playlist Import, 18 Custom Icons, 5 Player Styles, Animated Canvas, LyricsV2 Karaoke, Widgets Studio, Google Cast, and Android Auto." />
+  <title>M3-Play — Material 3 Expressive Music Experience</title>
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+
+  <!-- Expressive Typography & Material Symbols Rounded -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0" rel="stylesheet" />
+
   <style>
-    * {
+    /* =========================================================================
+       MATERIAL DESIGN 3 EXPRESSIVE — DESIGN TOKENS & DYNAMIC SEED PALETTES
+       ========================================================================= */
+    :root {
+      --font-display: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', monospace;
+
+      --spring-fast: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --spring-std: cubic-bezier(0.22, 1.28, 0.36, 1);
+      --ease-std: cubic-bezier(0.2, 0, 0, 1);
+
+      --radius-sm: 14px;
+      --radius-md: 22px;
+      --radius-lg: 28px;
+      --radius-xl: 36px;
+      --radius-pill: 9999px;
+    }
+
+    /* Seed 1: Violet Expressive (Default Dark) */
+    [data-theme="dark"][data-seed="violet"] {
+      --md-sys-color-surface: #121118;
+      --md-sys-color-surface-dim: #0d0c12;
+      --md-sys-color-surface-container-low: #1a1922;
+      --md-sys-color-surface-container: #201f2a;
+      --md-sys-color-surface-container-high: #2b2937;
+      --md-sys-color-surface-container-highest: #363445;
+      --md-sys-color-on-surface: #e8e4f3;
+      --md-sys-color-on-surface-variant: #c7c2d6;
+      --md-sys-color-outline: #928da3;
+      --md-sys-color-outline-variant: #474459;
+
+      --md-sys-color-primary: #d0bcff;
+      --md-sys-color-on-primary: #371e73;
+      --md-sys-color-primary-container: #4f378b;
+      --md-sys-color-on-primary-container: #eaddff;
+
+      --md-sys-color-secondary: #ccc2dc;
+      --md-sys-color-on-secondary: #332d41;
+      --md-sys-color-secondary-container: #4a4458;
+      --md-sys-color-on-secondary-container: #e8def8;
+
+      --md-sys-color-tertiary: #ffb1c8;
+      --md-sys-color-on-tertiary: #5e1133;
+      --md-sys-color-tertiary-container: #7b2949;
+      --md-sys-color-on-tertiary-container: #ffd9e2;
+
+      --md-sys-color-glass: rgba(32, 31, 42, 0.74);
+      --md-sys-color-mesh-1: rgba(208, 188, 255, 0.14);
+      --md-sys-color-mesh-2: rgba(255, 177, 200, 0.11);
+      --md-sys-color-mesh-3: rgba(124, 212, 255, 0.08);
+    }
+
+    /* Seed 1: Violet Expressive (Light) */
+    [data-theme="light"][data-seed="violet"] {
+      --md-sys-color-surface: #fbf8ff;
+      --md-sys-color-surface-dim: #ece7f5;
+      --md-sys-color-surface-container-low: #f5f0ff;
+      --md-sys-color-surface-container: #eee8fa;
+      --md-sys-color-surface-container-high: #e6dff5;
+      --md-sys-color-surface-container-highest: #dfd7f0;
+      --md-sys-color-on-surface: #1c1b22;
+      --md-sys-color-on-surface-variant: #494557;
+      --md-sys-color-outline: #79748a;
+      --md-sys-color-outline-variant: #cbc4da;
+
+      --md-sys-color-primary: #6750a4;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #eaddff;
+      --md-sys-color-on-primary-container: #21005d;
+
+      --md-sys-color-secondary: #625b71;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #e8def8;
+      --md-sys-color-on-secondary-container: #1d192b;
+
+      --md-sys-color-tertiary: #984061;
+      --md-sys-color-on-tertiary: #ffffff;
+      --md-sys-color-tertiary-container: #ffd9e2;
+      --md-sys-color-on-tertiary-container: #3e001d;
+
+      --md-sys-color-glass: rgba(245, 240, 255, 0.78);
+      --md-sys-color-mesh-1: rgba(103, 80, 164, 0.12);
+      --md-sys-color-mesh-2: rgba(152, 64, 97, 0.09);
+      --md-sys-color-mesh-3: rgba(56, 189, 248, 0.08);
+    }
+
+    /* Seed 2: Ocean Cyan */
+    [data-theme="dark"][data-seed="cyan"] {
+      --md-sys-color-surface: #0e1418;
+      --md-sys-color-surface-dim: #090e11;
+      --md-sys-color-surface-container-low: #161d22;
+      --md-sys-color-surface-container: #1c242a;
+      --md-sys-color-surface-container-high: #263038;
+      --md-sys-color-surface-container-highest: #313d46;
+      --md-sys-color-on-surface: #dfe8ef;
+      --md-sys-color-on-surface-variant: #b8c7d2;
+      --md-sys-color-outline: #8595a1;
+      --md-sys-color-outline-variant: #3e4b55;
+
+      --md-sys-color-primary: #7cd4ff;
+      --md-sys-color-on-primary: #00344c;
+      --md-sys-color-primary-container: #004c6d;
+      --md-sys-color-on-primary-container: #c5e7ff;
+
+      --md-sys-color-secondary: #b5cad8;
+      --md-sys-color-on-secondary: #20333e;
+      --md-sys-color-secondary-container: #374955;
+      --md-sys-color-on-secondary-container: #d1e6f4;
+
+      --md-sys-color-tertiary: #cbbefa;
+      --md-sys-color-on-tertiary: #332759;
+      --md-sys-color-tertiary-container: #4a3e71;
+      --md-sys-color-on-tertiary-container: #e7deff;
+
+      --md-sys-color-glass: rgba(28, 36, 42, 0.76);
+      --md-sys-color-mesh-1: rgba(124, 212, 255, 0.14);
+      --md-sys-color-mesh-2: rgba(203, 190, 250, 0.10);
+      --md-sys-color-mesh-3: rgba(94, 234, 212, 0.08);
+    }
+
+    [data-theme="light"][data-seed="cyan"] {
+      --md-sys-color-surface: #f5fafe;
+      --md-sys-color-surface-dim: #e2edf4;
+      --md-sys-color-surface-container-low: #edf5fb;
+      --md-sys-color-surface-container: #e5f0f7;
+      --md-sys-color-surface-container-high: #dce9f2;
+      --md-sys-color-surface-container-highest: #d3e2ec;
+      --md-sys-color-on-surface: #171d22;
+      --md-sys-color-on-surface-variant: #414c54;
+      --md-sys-color-outline: #717d86;
+      --md-sys-color-outline-variant: #c1cdd6;
+
+      --md-sys-color-primary: #00658f;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #c5e7ff;
+      --md-sys-color-on-primary-container: #001e2e;
+
+      --md-sys-color-secondary: #4e616e;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #d1e6f4;
+      --md-sys-color-on-secondary-container: #0a1e28;
+
+      --md-sys-color-tertiary: #62568b;
+      --md-sys-color-on-tertiary: #ffffff;
+      --md-sys-color-tertiary-container: #e7deff;
+      --md-sys-color-on-tertiary-container: #1e1243;
+
+      --md-sys-color-glass: rgba(237, 245, 251, 0.8);
+      --md-sys-color-mesh-1: rgba(0, 101, 143, 0.11);
+      --md-sys-color-mesh-2: rgba(98, 86, 139, 0.08);
+      --md-sys-color-mesh-3: rgba(16, 185, 129, 0.07);
+    }
+
+    /* Seed 3: Emerald Mint */
+    [data-theme="dark"][data-seed="emerald"] {
+      --md-sys-color-surface: #0f1512;
+      --md-sys-color-surface-dim: #0a0f0c;
+      --md-sys-color-surface-container-low: #171e1a;
+      --md-sys-color-surface-container: #1d2520;
+      --md-sys-color-surface-container-high: #27312b;
+      --md-sys-color-surface-container-highest: #323e36;
+      --md-sys-color-on-surface: #e0e8e2;
+      --md-sys-color-on-surface-variant: #bac7be;
+      --md-sys-color-outline: #86948a;
+      --md-sys-color-outline-variant: #3f4b43;
+
+      --md-sys-color-primary: #7cdba0;
+      --md-sys-color-on-primary: #00391c;
+      --md-sys-color-primary-container: #00522b;
+      --md-sys-color-on-primary-container: #98f8ba;
+
+      --md-sys-color-secondary: #b5ccbc;
+      --md-sys-color-on-secondary: #213529;
+      --md-sys-color-secondary-container: #374b3e;
+      --md-sys-color-on-secondary-container: #d1e8d8;
+
+      --md-sys-color-tertiary: #a3cddb;
+      --md-sys-color-on-tertiary: #043541;
+      --md-sys-color-tertiary-container: #224c58;
+      --md-sys-color-on-tertiary-container: #bfe9f8;
+
+      --md-sys-color-glass: rgba(29, 37, 32, 0.76);
+      --md-sys-color-mesh-1: rgba(124, 219, 160, 0.14);
+      --md-sys-color-mesh-2: rgba(163, 205, 219, 0.10);
+      --md-sys-color-mesh-3: rgba(250, 204, 21, 0.06);
+    }
+
+    [data-theme="light"][data-seed="emerald"] {
+      --md-sys-color-surface: #f5fbf6;
+      --md-sys-color-surface-dim: #e3eee6;
+      --md-sys-color-surface-container-low: #edf6ef;
+      --md-sys-color-surface-container: #e6f0e9;
+      --md-sys-color-surface-container-high: #ddeae1;
+      --md-sys-color-surface-container-highest: #d5e3d9;
+      --md-sys-color-on-surface: #171d19;
+      --md-sys-color-on-surface-variant: #414942;
+      --md-sys-color-outline: #717972;
+      --md-sys-color-outline-variant: #c1c9c1;
+
+      --md-sys-color-primary: #006d3b;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #98f8ba;
+      --md-sys-color-on-primary-container: #00210e;
+
+      --md-sys-color-secondary: #4e6355;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #d1e8d8;
+      --md-sys-color-on-secondary-container: #0c1f14;
+
+      --md-sys-color-tertiary: #3b6471;
+      --md-sys-color-on-tertiary: #ffffff;
+      --md-sys-color-tertiary-container: #bfe9f8;
+      --md-sys-color-on-tertiary-container: #001f27;
+
+      --md-sys-color-glass: rgba(237, 246, 239, 0.8);
+      --md-sys-color-mesh-1: rgba(0, 109, 59, 0.11);
+      --md-sys-color-mesh-2: rgba(59, 100, 113, 0.08);
+      --md-sys-color-mesh-3: rgba(16, 185, 129, 0.07);
+    }
+
+    /* Seed 4: Rose Coral */
+    [data-theme="dark"][data-seed="rose"] {
+      --md-sys-color-surface: #181114;
+      --md-sys-color-surface-dim: #120c0e;
+      --md-sys-color-surface-container-low: #21191d;
+      --md-sys-color-surface-container: #281f23;
+      --md-sys-color-surface-container-high: #33292e;
+      --md-sys-color-surface-container-highest: #3e3439;
+      --md-sys-color-on-surface: #f0e2e7;
+      --md-sys-color-on-surface-variant: #d3bfc7;
+      --md-sys-color-outline: #9c8a91;
+      --md-sys-color-outline-variant: #514248;
+
+      --md-sys-color-primary: #ffb0c9;
+      --md-sys-color-on-primary: #5e1131;
+      --md-sys-color-primary-container: #7b2948;
+      --md-sys-color-on-primary-container: #ffd9e3;
+
+      --md-sys-color-secondary: #e2bdc7;
+      --md-sys-color-on-secondary: #422931;
+      --md-sys-color-secondary-container: #5a3f48;
+      --md-sys-color-on-secondary-container: #ffd9e3;
+
+      --md-sys-color-tertiary: #f4bd8d;
+      --md-sys-color-on-tertiary: #4a2807;
+      --md-sys-color-tertiary-container: #653e1b;
+      --md-sys-color-on-tertiary-container: #ffdcbe;
+
+      --md-sys-color-glass: rgba(40, 31, 35, 0.76);
+      --md-sys-color-mesh-1: rgba(255, 176, 201, 0.14);
+      --md-sys-color-mesh-2: rgba(244, 189, 141, 0.10);
+      --md-sys-color-mesh-3: rgba(208, 188, 255, 0.08);
+    }
+
+    [data-theme="light"][data-seed="rose"] {
+      --md-sys-color-surface: #fff8f9;
+      --md-sys-color-surface-dim: #f5e6ea;
+      --md-sys-color-surface-container-low: #fdf0f3;
+      --md-sys-color-surface-container: #f7e9ed;
+      --md-sys-color-surface-container-high: #f1e1e6;
+      --md-sys-color-surface-container-highest: #ead9de;
+      --md-sys-color-on-surface: #22191c;
+      --md-sys-color-on-surface-variant: #514348;
+      --md-sys-color-outline: #837378;
+      --md-sys-color-outline-variant: #d6c2c8;
+
+      --md-sys-color-primary: #984060;
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-primary-container: #ffd9e3;
+      --md-sys-color-on-primary-container: #3e001c;
+
+      --md-sys-color-secondary: #74565f;
+      --md-sys-color-on-secondary: #ffffff;
+      --md-sys-color-secondary-container: #ffd9e3;
+      --md-sys-color-on-secondary-container: #2b151c;
+
+      --md-sys-color-tertiary: #7f5531;
+      --md-sys-color-on-tertiary: #ffffff;
+      --md-sys-color-tertiary-container: #ffdcbe;
+      --md-sys-color-on-tertiary-container: #2e1500;
+
+      --md-sys-color-glass: rgba(253, 240, 243, 0.8);
+      --md-sys-color-mesh-1: rgba(152, 64, 96, 0.11);
+      --md-sys-color-mesh-2: rgba(127, 85, 49, 0.08);
+      --md-sys-color-mesh-3: rgba(103, 80, 164, 0.07);
+    }
+
+    /* =========================================================================
+       RESET & BASE
+       ========================================================================= */
+    *, *::before, *::after {
       box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 96px;
     }
 
     body {
       margin: 0;
-      font-family: 'Segoe UI', sans-serif;
-      color: white;
-      background: linear-gradient(135deg, #0f172a, #020617);
+      font-family: var(--font-body);
+      background-color: var(--md-sys-color-surface);
+      color: var(--md-sys-color-on-surface);
+      line-height: 1.6;
       overflow-x: hidden;
-      position: relative;
+      transition: background-color 0.35s var(--ease-std), color 0.35s var(--ease-std);
     }
 
-    body::before {
-      content: "";
+    .material-symbols-rounded {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+      vertical-align: middle;
+      user-select: none;
+      line-height: 1;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    img {
+      max-width: 100%;
+      display: block;
+    }
+
+    /* Expressive Ambient Mesh Background */
+    .ambient-mesh {
       position: fixed;
-      inset: -50%;
-      background: radial-gradient(circle, rgba(139, 92, 246, 0.35), rgba(56, 189, 248, 0.18), transparent 60%);
-      animation: moveBg 12s linear infinite;
-      pointer-events: none;
+      inset: 0;
       z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
     }
 
-    @keyframes moveBg {
-      0% { transform: translate(-10%, -10%) rotate(0deg); }
-      50% { transform: translate(10%, 10%) rotate(180deg); }
-      100% { transform: translate(-10%, -10%) rotate(360deg); }
+    .mesh-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(88px);
+      opacity: 0.9;
+      animation: floatBlob 22s ease-in-out infinite alternate;
+      will-change: transform;
     }
 
-    .container {
+    .mesh-blob.b1 {
+      width: 560px;
+      height: 560px;
+      top: -140px;
+      left: -120px;
+      background: var(--md-sys-color-mesh-1);
+    }
+
+    .mesh-blob.b2 {
+      width: 500px;
+      height: 500px;
+      top: 32%;
+      right: -140px;
+      background: var(--md-sys-color-mesh-2);
+      animation-delay: -7s;
+    }
+
+    .mesh-blob.b3 {
+      width: 460px;
+      height: 460px;
+      bottom: -140px;
+      left: 24%;
+      background: var(--md-sys-color-mesh-3);
+      animation-delay: -13s;
+    }
+
+    @keyframes floatBlob {
+      0%   { transform: translate(0, 0) scale(1); }
+      50%  { transform: translate(40px, -30px) scale(1.08); }
+      100% { transform: translate(-25px, 35px) scale(0.96); }
+    }
+
+    /* =========================================================================
+       M3 EXPRESSIVE SHAPE ENGINE (Artist-style Cookie, Clover, Burst, Arch, Gem)
+       ========================================================================= */
+    .m3-shape-box {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: var(--shape-size, 56px);
+      height: var(--shape-size, 56px);
+      transition: transform 0.45s var(--spring-fast);
+    }
+
+    .m3-shape-box svg.shape-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      fill: var(--shape-bg, var(--md-sys-color-primary-container));
+      transition: fill 0.3s var(--ease-std), transform 0.55s var(--spring-fast);
+    }
+
+    .m3-shape-box .shape-icon {
       position: relative;
       z-index: 1;
-      text-align: center;
-      padding: 48px 20px 60px;
-      max-width: 1100px;
+      color: var(--shape-fg, var(--md-sys-color-on-primary-container));
+      font-size: calc(var(--shape-size, 56px) * 0.46);
+    }
+
+    .m3-card:hover .m3-shape-box svg.shape-svg,
+    .m3-shape-box:hover svg.shape-svg {
+      transform: rotate(12deg) scale(1.07);
+    }
+
+    .tone-primary {
+      --shape-bg: var(--md-sys-color-primary-container);
+      --shape-fg: var(--md-sys-color-on-primary-container);
+    }
+
+    .tone-secondary {
+      --shape-bg: var(--md-sys-color-secondary-container);
+      --shape-fg: var(--md-sys-color-on-secondary-container);
+    }
+
+    .tone-tertiary {
+      --shape-bg: var(--md-sys-color-tertiary-container);
+      --shape-fg: var(--md-sys-color-on-tertiary-container);
+    }
+
+    /* =========================================================================
+       TOP APP BAR (DESKTOP FLOATING PILL + MOBILE COMPACT BAR)
+       ========================================================================= */
+    .top-bar-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      padding: 14px 16px 8px;
+      pointer-events: none;
+    }
+
+    .top-bar {
+      pointer-events: auto;
+      max-width: 1180px;
       margin: 0 auto;
-    }
-
-    .logo {
-      width: 96px;
-      height: 96px;
-      object-fit: cover;
-      border-radius: 24px;
-      margin-bottom: 18px;
-      box-shadow: 0 0 30px rgba(56, 189, 248, 0.35);
-      transition: transform 0.3s ease, box-shadow 0.3s ease;
-    }
-
-    .logo:hover {
-      transform: scale(1.06);
-      box-shadow: 0 0 40px rgba(139, 92, 246, 0.45);
-    }
-
-    h1 {
-      font-size: 58px;
-      margin: 8px 0 10px;
-      line-height: 1;
-      background: linear-gradient(45deg, #38bdf8, #8b5cf6, #22c55e);
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-    }
-
-    .subtitle {
-      color: #cbd5e1;
-      font-size: 20px;
-      margin: 0 auto 28px;
-      max-width: 700px;
-    }
-
-    .btn {
-      display: inline-block;
-      margin-top: 10px;
-      padding: 16px 30px;
-      border-radius: 999px;
-      text-decoration: none;
-      font-weight: 700;
-      font-size: 17px;
-      background: linear-gradient(45deg, #22c55e, #38bdf8);
-      color: #04111d;
-      transition: transform 0.25s ease, box-shadow 0.25s ease;
-      box-shadow: 0 10px 30px rgba(56, 189, 248, 0.28);
-    }
-
-    .btn:hover {
-      transform: translateY(-2px) scale(1.03);
-      box-shadow: 0 14px 36px rgba(56, 189, 248, 0.4);
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 22px;
-      margin-top: 42px;
-    }
-
-    .card {
-      background: rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      border-radius: 24px;
-      padding: 26px;
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.24);
-      animation: fadeUp 0.7s ease;
-    }
-
-    .full {
-      grid-column: 1 / -1;
-    }
-
-    @keyframes fadeUp {
-      from {
-        opacity: 0;
-        transform: translateY(24px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
-    }
-
-    .card h2 {
-      margin: 0 0 18px;
-      font-size: 30px;
-    }
-
-    .feature-list {
-      display: grid;
-      gap: 14px;
-      text-align: left;
-      max-width: 420px;
-      margin: 0 auto;
-    }
-
-    .feature {
-      font-size: 19px;
-      color: #e2e8f0;
-      padding: 12px 14px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.05);
-    }
-
-    .screenshots {
       display: flex;
-      gap: 14px;
-      overflow-x: auto;
-      padding: 6px 2px 6px;
-      scroll-snap-type: x mandatory;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 12px 8px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-glass);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.14);
     }
 
-    .screenshots img {
-      width: 220px;
-      max-width: 72vw;
-      border-radius: 20px;
-      flex: 0 0 auto;
-      scroll-snap-align: center;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
-      transition: transform 0.28s ease, box-shadow 0.28s ease;
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 19px;
+      letter-spacing: -0.02em;
+      padding-right: 6px;
     }
 
-    .screenshots img:hover {
-      transform: scale(1.04);
-      box-shadow: 0 18px 40px rgba(56, 189, 248, 0.22);
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      object-fit: cover;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
     }
 
-    .screenshots::-webkit-scrollbar {
-      height: 8px;
+    .desktop-nav {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: color-mix(in srgb, var(--md-sys-color-surface-container-highest) 55%, transparent);
+      padding: 4px;
+      border-radius: var(--radius-pill);
     }
 
-    .screenshots::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.18);
-      border-radius: 999px;
+    .nav-pill {
+      padding: 8px 16px;
+      border-radius: var(--radius-pill);
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface-variant);
+      transition: background 0.25s var(--ease-std), color 0.25s var(--ease-std), transform 0.3s var(--spring-fast);
     }
 
-    .dev-name {
-      font-size: 22px;
+    .nav-pill:hover {
+      color: var(--md-sys-color-on-surface);
+      background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+    }
+
+    .nav-pill.active {
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Seed Color Dots */
+    .seed-picker {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-high);
+    }
+
+    .seed-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.3s var(--spring-fast), border-color 0.2s;
+    }
+
+    .seed-dot:hover { transform: scale(1.18); }
+    .seed-dot.active {
+      transform: scale(1.15);
+      border-color: var(--md-sys-color-on-surface);
+    }
+
+    .icon-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.35s var(--spring-fast), background 0.2s;
+    }
+
+    .icon-btn:hover {
+      transform: scale(1.06);
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+    }
+
+    /* =========================================================================
+       MAIN CONTAINER & SECTION TYPOGRAPHY
+       ========================================================================= */
+    main {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 20px 72px;
+    }
+
+    section {
+      margin-top: 72px;
+    }
+
+    section:first-of-type {
+      margin-top: 14px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 26px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+      font-family: var(--font-display);
+      font-size: 13px;
       font-weight: 700;
-      color: #f8fafc;
-      margin-bottom: 8px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
     }
 
-    .dev-role {
-      color: #94a3b8;
-      font-size: 17px;
+    .section-title {
+      font-family: var(--font-display);
+      font-size: clamp(28px, 4.2vw, 42px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
       margin: 0;
     }
 
-    .footer {
-      margin-top: 34px;
-      color: #94a3b8;
-      font-size: 14px;
+    .section-desc {
+      margin: 8px 0 0;
+      color: var(--md-sys-color-on-surface-variant);
+      max-width: 620px;
+      font-size: 15.5px;
     }
 
-    @media (max-width: 820px) {
-      .grid {
+    /* =========================================================================
+       M3 EXPRESSIVE BUTTONS
+       ========================================================================= */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      min-height: 48px;
+      padding: 0 24px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-display);
+      font-size: 15px;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.35s var(--spring-fast), border-radius 0.35s var(--spring-fast), background 0.25s, box-shadow 0.25s;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+      border-radius: 16px;
+    }
+
+    .btn-primary {
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+      box-shadow: 0 8px 24px color-mix(in srgb, var(--md-sys-color-primary) 26%, transparent);
+    }
+
+    .btn-tonal {
+      background: var(--md-sys-color-secondary-container);
+      color: var(--md-sys-color-on-secondary-container);
+    }
+
+    .btn-tertiary {
+      background: var(--md-sys-color-tertiary-container);
+      color: var(--md-sys-color-on-tertiary-container);
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--md-sys-color-on-surface);
+      border: 1.5px solid var(--md-sys-color-outline-variant);
+    }
+
+    .btn-outline:hover {
+      background: var(--md-sys-color-surface-container-high);
+    }
+
+    .btn-sm {
+      min-height: 40px;
+      padding: 0 16px;
+      font-size: 13.5px;
+    }
+
+    /* =========================================================================
+       HERO SECTION (M3 EXPRESSIVE BENTO SHOWCASE)
+       ========================================================================= */
+    .hero-card {
+      position: relative;
+      overflow: hidden;
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent);
+      border-radius: var(--radius-xl);
+      padding: clamp(24px, 4vw, 48px);
+      display: grid;
+      grid-template-columns: 1.25fr 0.85fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    .hero-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .release-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13.5px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--md-sys-color-primary);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-high);
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .hero-title {
+      font-family: var(--font-display);
+      font-size: clamp(38px, 6vw, 66px);
+      font-weight: 800;
+      line-height: 1.02;
+      letter-spacing: -0.04em;
+      margin: 0 0 16px;
+    }
+
+    .hero-title .accent {
+      color: var(--md-sys-color-primary);
+    }
+
+    .hero-subtitle {
+      font-size: clamp(15.5px, 1.8vw, 18px);
+      color: var(--md-sys-color-on-surface-variant);
+      margin: 0 0 26px;
+      max-width: 560px;
+    }
+
+    .hero-cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 26px;
+    }
+
+    .hero-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .stat-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+    }
+
+    .stat-val {
+      font-family: var(--font-display);
+      font-weight: 800;
+      font-size: 16px;
+      line-height: 1.1;
+    }
+
+    .stat-lbl {
+      font-size: 12px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* Hero Right Visual — Expressive Artist-Style Shaped Showcase */
+    .hero-visual {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 12px 0;
+    }
+
+    .hero-emblem-stage {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hero-cookie-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      fill: var(--md-sys-color-primary-container);
+      animation: slowSpin 34s linear infinite;
+      filter: drop-shadow(0 20px 44px color-mix(in srgb, var(--md-sys-color-primary) 24%, transparent));
+    }
+
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to   { transform: rotate(360deg); }
+    }
+
+    .hero-logo-wrap {
+      position: relative;
+      z-index: 2;
+      width: 152px;
+      height: 152px;
+      border-radius: 38px;
+      overflow: hidden;
+      border: 4px solid var(--md-sys-color-surface);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.32);
+      transition: transform 0.5s var(--spring-fast);
+    }
+
+    .hero-logo-wrap:hover {
+      transform: scale(1.06) rotate(-3deg);
+    }
+
+    .hero-logo-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Floating Expressive Shape Orbits around Hero Logo */
+    .orbit-shape {
+      position: absolute;
+      z-index: 3;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+      border-radius: 50%;
+    }
+
+    .orbit-1 { top: 8px; right: 2px; animation: bob 5s ease-in-out infinite; }
+    .orbit-2 { bottom: 14px; left: 0; animation: bob 6s ease-in-out infinite reverse; }
+    .orbit-3 { bottom: 26px; right: 6px; animation: bob 5.5s ease-in-out infinite 1s; }
+
+    @keyframes bob {
+      0%, 100% { transform: translateY(0px); }
+      50%      { transform: translateY(-9px); }
+    }
+
+    .hero-shape-strip {
+      margin-top: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .platform-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-high);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    /* =========================================================================
+       CARDS & BENTO GRIDS
+       ========================================================================= */
+    .m3-card {
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 42%, transparent);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      transition: transform 0.35s var(--spring-fast), background 0.25s, border-color 0.25s;
+    }
+
+    .m3-card:hover {
+      transform: translateY(-3px);
+      background: var(--md-sys-color-surface-container-high);
+      border-color: color-mix(in srgb, var(--md-sys-color-primary) 42%, transparent);
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .feature-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .feature-card.span-2 {
+      grid-column: span 2;
+      background: linear-gradient(
+        135deg,
+        var(--md-sys-color-surface-container),
+        color-mix(in srgb, var(--md-sys-color-primary-container) 32%, var(--md-sys-color-surface-container))
+      );
+    }
+
+    .feature-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .feature-tag {
+      font-family: var(--font-display);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-highest);
+      color: var(--md-sys-color-primary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .feature-card h3 {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 700;
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    .mini-chip {
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    /* =========================================================================
+       SCREENSHOTS CAROUSEL & LIGHTBOX
+       ========================================================================= */
+    .screenshots-rail {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .shot-card {
+      position: relative;
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 42%, transparent);
+      border-radius: var(--radius-xl);
+      padding: 14px;
+      cursor: zoom-in;
+      overflow: hidden;
+      transition: transform 0.4s var(--spring-fast), border-color 0.25s;
+    }
+
+    .shot-card:hover {
+      transform: translateY(-6px) scale(1.015);
+      border-color: var(--md-sys-color-primary);
+    }
+
+    .shot-card img {
+      width: 100%;
+      aspect-ratio: 9 / 19.5;
+      object-fit: cover;
+      border-radius: 24px;
+      background: var(--md-sys-color-surface-dim);
+    }
+
+    .shot-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 6px 2px;
+      font-family: var(--font-display);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .shot-caption span.material-symbols-rounded {
+      font-size: 18px;
+      color: var(--md-sys-color-primary);
+    }
+
+    /* =========================================================================
+       DOWNLOADS (ALL 6 APKS + IZZYONDROID REPO VIEW)
+       ========================================================================= */
+    .segmented-row {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-high);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--md-sys-color-on-surface-variant);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13.5px;
+      padding: 9px 18px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 0.25s, color 0.25s, transform 0.3s var(--spring-fast);
+    }
+
+    .seg-btn.active {
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+    }
+
+    .apk-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .apk-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      position: relative;
+    }
+
+    .apk-card.recommended {
+      border-color: var(--md-sys-color-primary);
+      background: linear-gradient(
+        160deg,
+        color-mix(in srgb, var(--md-sys-color-primary-container) 34%, var(--md-sys-color-surface-container)),
+        var(--md-sys-color-surface-container)
+      );
+    }
+
+    .apk-card.hidden {
+      display: none;
+    }
+
+    .apk-header {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .apk-title {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0;
+      line-height: 1.2;
+    }
+
+    .apk-file {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--md-sys-color-on-surface-variant);
+      word-break: break-all;
+      margin-top: 3px;
+    }
+
+    .apk-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .apk-badge {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-surface-container-highest);
+      color: var(--md-sys-color-on-surface);
+      font-weight: 600;
+    }
+
+    .apk-badge.rec {
+      background: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+    }
+
+    .apk-desc {
+      margin: 0;
+      font-size: 14px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .apk-actions {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .apk-size {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* IzzyOnDroid Repo View + Verification Bar */
+    .repo-row {
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 16px;
+    }
+
+    .izzy-card {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      background: linear-gradient(
+        135deg,
+        var(--md-sys-color-surface-container),
+        color-mix(in srgb, var(--md-sys-color-tertiary-container) 26%, var(--md-sys-color-surface-container))
+      );
+    }
+
+    .izzy-info {
+      flex: 1 1 280px;
+    }
+
+    .izzy-info h3 {
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 800;
+      margin: 0 0 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .izzy-info p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .izzy-meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .izzy-badge-img {
+      height: 54px;
+      width: auto;
+      border-radius: 14px;
+      transition: transform 0.35s var(--spring-fast);
+    }
+
+    .izzy-badge-img:hover {
+      transform: scale(1.04);
+    }
+
+    .verify-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .verify-card h3 {
+      font-family: var(--font-display);
+      font-size: 19px;
+      font-weight: 800;
+      margin: 0 0 4px;
+    }
+
+    .verify-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* =========================================================================
+       LATEST VERSION CHANGELOG CARD
+       ========================================================================= */
+    .changelog-shell {
+      background: var(--md-sys-color-surface-container);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 42%, transparent);
+      border-radius: var(--radius-xl);
+      padding: clamp(22px, 3.2vw, 36px);
+    }
+
+    .changelog-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 45%, transparent);
+    }
+
+    .changelog-body h1,
+    .changelog-body h2,
+    .changelog-body h3 {
+      font-family: var(--font-display);
+      letter-spacing: -0.02em;
+      margin: 22px 0 10px;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .changelog-body h1 { font-size: clamp(22px, 3vw, 28px); margin-top: 0; }
+    .changelog-body h2 { font-size: 19px; color: var(--md-sys-color-primary); }
+    .changelog-body h3 { font-size: 16.5px; }
+
+    .changelog-body p {
+      color: var(--md-sys-color-on-surface-variant);
+      margin: 8px 0 12px;
+      font-size: 15px;
+    }
+
+    .changelog-body ul {
+      list-style: none;
+      padding: 0;
+      margin: 10px 0 16px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .changelog-body li {
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 32%, transparent);
+      font-size: 14.5px;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .changelog-body code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      padding: 2px 7px;
+      border-radius: 8px;
+      background: var(--md-sys-color-surface-container-highest);
+      color: var(--md-sys-color-primary);
+    }
+
+    .changelog-collapsed {
+      max-height: 460px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .changelog-collapsed::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 110px;
+      background: linear-gradient(transparent, var(--md-sys-color-surface-container));
+      pointer-events: none;
+    }
+
+    .changelog-toggle-wrap {
+      margin-top: 16px;
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* =========================================================================
+       COMMUNITY & SPONSOR GRIDS
+       ========================================================================= */
+    .community-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .link-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: left;
+    }
+
+    .link-card h3 {
+      font-family: var(--font-display);
+      font-size: 19px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .link-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .link-arrow {
+      margin-top: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 13.5px;
+      color: var(--md-sys-color-primary);
+    }
+
+    .sponsor-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .sponsor-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sponsor-card h3 {
+      font-family: var(--font-display);
+      font-size: 19px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .sponsor-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .upi-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--md-sys-color-surface-container-low);
+      border: 1px dashed var(--md-sys-color-outline-variant);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    /* =========================================================================
+       DEVELOPER & FOOTER
+       ========================================================================= */
+    .dev-card {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      background: var(--md-sys-color-surface-container-low);
+    }
+
+    .dev-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .dev-name {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .dev-role {
+      margin: 4px 0 0;
+      font-size: 14px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    footer {
+      position: relative;
+      z-index: 1;
+      max-width: 1180px;
+      margin: 48px auto 0;
+      padding: 24px 20px 36px;
+      border-top: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 40%, transparent);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 13.5px;
+    }
+
+    /* =========================================================================
+       ANDROID MOBILE FLOATING BOTTOM PILL NAVIGATION BAR (M3 EXPRESSIVE)
+       ========================================================================= */
+    .mobile-bottom-nav {
+      display: none;
+      position: fixed;
+      left: 50%;
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 70;
+      width: min(calc(100vw - 24px), 420px);
+      padding: 6px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-glass);
+      backdrop-filter: blur(24px) saturate(170%);
+      -webkit-backdrop-filter: blur(24px) saturate(170%);
+      border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 55%, transparent);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .mob-nav-item {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 7px 6px;
+      border-radius: var(--radius-pill);
+      color: var(--md-sys-color-on-surface-variant);
+      font-family: var(--font-display);
+      font-size: 11px;
+      font-weight: 700;
+      transition: background 0.28s var(--spring-fast), color 0.2s, transform 0.3s var(--spring-fast);
+    }
+
+    .mob-nav-item .material-symbols-rounded {
+      font-size: 21px;
+    }
+
+    .mob-nav-item.active {
+      background: var(--md-sys-color-primary-container);
+      color: var(--md-sys-color-on-primary-container);
+    }
+
+    /* =========================================================================
+       LIGHTBOX & M3 SNACKBAR
+       ========================================================================= */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(8, 8, 14, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .lightbox.open {
+      display: flex;
+    }
+
+    .lightbox-inner {
+      position: relative;
+      max-width: min(92vw, 440px);
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .lightbox-inner img {
+      max-height: 76vh;
+      width: auto;
+      border-radius: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .lightbox-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .snackbar {
+      position: fixed;
+      left: 50%;
+      bottom: 88px;
+      transform: translateX(-50%) translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 130;
+      padding: 12px 20px;
+      border-radius: var(--radius-pill);
+      background: var(--md-sys-color-on-surface);
+      color: var(--md-sys-color-surface);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+      transition: opacity 0.25s, transform 0.35s var(--spring-fast);
+    }
+
+    .snackbar.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Reveal Animation */
+    .reveal {
+      opacity: 0;
+      transform: translateY(18px);
+      transition: opacity 0.55s var(--ease-std), transform 0.6s var(--spring-std);
+    }
+
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* =========================================================================
+       RESPONSIVE BREAKPOINTS (TABLET & ANDROID MOBILE)
+       ========================================================================= */
+    @media (max-width: 980px) {
+      .hero-card {
+        grid-template-columns: 1fr;
+        text-align: left;
+      }
+      .hero-visual {
+        order: -1;
+      }
+      .features-grid,
+      .apk-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .feature-card.span-2 {
+        grid-column: span 2;
+      }
+      .repo-row {
         grid-template-columns: 1fr;
       }
-
-      h1 {
-        font-size: 46px;
+      .community-grid,
+      .sponsor-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
+    }
 
-      .subtitle {
-        font-size: 18px;
+    @media (max-width: 760px) {
+      .desktop-nav {
+        display: none;
       }
-
-      .card h2 {
-        font-size: 26px;
+      .mobile-bottom-nav {
+        display: flex;
+      }
+      main {
+        padding: 12px 14px 36px;
+      }
+      footer {
+        padding-bottom: calc(96px + env(safe-area-inset-bottom));
+      }
+      section {
+        margin-top: 48px;
+      }
+      .hero-card {
+        padding: 22px 18px;
+        border-radius: 28px;
+      }
+      .hero-emblem-stage {
+        width: 210px;
+        height: 210px;
+      }
+      .hero-logo-wrap {
+        width: 122px;
+        height: 122px;
+        border-radius: 30px;
+      }
+      .features-grid,
+      .apk-grid,
+      .community-grid,
+      .sponsor-grid {
+        grid-template-columns: 1fr;
+      }
+      .feature-card.span-2 {
+        grid-column: span 1;
+      }
+      .screenshots-rail {
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        gap: 14px;
+        padding-bottom: 10px;
+        scrollbar-width: none;
+      }
+      .screenshots-rail::-webkit-scrollbar {
+        display: none;
+      }
+      .shot-card {
+        flex: 0 0 76vw;
+        max-width: 290px;
+        scroll-snap-align: center;
+      }
+      .hero-cta-row .btn {
+        flex: 1 1 auto;
       }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <img src="assets/logo.png" alt="M3Play Logo" class="logo" />
+  <!-- Hidden Reusable SVG Definitions for M3 Expressive Artist Shapes -->
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+    <defs>
+      <!-- 1. Squircle (Superellipse) -->
+      <path id="m3-squircle" d="M 50 3 C 82 3 97 18 97 50 C 97 82 82 97 50 97 C 18 97 3 82 3 50 C 3 18 18 3 50 3 Z" />
+      <!-- 2. 4-Leaf Clover -->
+      <path id="m3-clover" d="M 33 6 C 43 6 47 12 50 18 C 53 12 57 6 67 6 C 83 6 94 17 94 33 C 94 43 88 47 82 50 C 88 53 94 57 94 67 C 94 83 83 94 67 94 C 57 94 53 88 50 82 C 47 88 43 94 33 94 C 17 94 6 83 6 67 C 6 57 12 53 18 50 C 12 47 6 43 6 33 C 6 17 17 6 33 6 Z" />
+      <!-- 3. Expressive Arch -->
+      <path id="m3-arch" d="M 50 4 C 77 4 94 21 94 48 L 94 82 C 94 90 88 96 80 96 L 20 96 C 12 96 6 90 6 82 L 6 48 C 6 21 23 4 50 4 Z" />
+      <!-- 4. Soft Gem / Rounded Diamond -->
+      <path id="m3-gem" d="M 50 4 C 60 4 66 10 78 22 C 90 34 96 40 96 50 C 96 60 90 66 78 78 C 66 90 60 96 50 96 C 40 96 34 90 22 78 C 10 66 4 60 4 50 C 4 40 10 34 22 22 C 34 10 40 4 50 4 Z" />
+      <!-- 5. 9-Sided Scalloped Cookie (Enhanced smoothly via polar math in JS) -->
+      <path id="m3-cookie9" d="M 50 3 C 82 3 97 18 97 50 C 97 82 82 97 50 97 C 18 97 3 82 3 50 C 3 18 18 3 50 3 Z" />
+      <!-- 6. 12-Sided Scalloped Cookie (Hero emblem & badges) -->
+      <path id="m3-cookie12" d="M 50 3 C 82 3 97 18 97 50 C 97 82 82 97 50 97 C 18 97 3 82 3 50 C 3 18 18 3 50 3 Z" />
+      <!-- 7. Soft 8-Point Burst / Flower -->
+      <path id="m3-burst" d="M 50 3 C 82 3 97 18 97 50 C 97 82 82 97 50 97 C 18 97 3 82 3 50 C 3 18 18 3 50 3 Z" />
+    </defs>
+  </svg>
 
-    <h1>M3Play</h1>
-    <p class="subtitle">Modern Music Player with Dynamic UI, Lyrics, and Music Recognition</p>
+  <!-- Ambient Mesh Background -->
+  <div class="ambient-mesh" aria-hidden="true">
+    <div class="mesh-blob b1"></div>
+    <div class="mesh-blob b2"></div>
+    <div class="mesh-blob b3"></div>
+  </div>
 
-    <a class="btn" href="https://github.com/JAY01-CYBER/M3-Play/releases/latest">
-      Download APK 🚀
-    </a>
+  <!-- Floating Top App Bar -->
+  <header class="top-bar-wrap">
+    <div class="top-bar">
+      <a href="#home" class="brand-link">
+        <img src="assets/logo.png" alt="M3-Play Logo" class="brand-logo" />
+        <span>M3-Play</span>
+      </a>
 
-    <div class="grid">
-      <div class="card">
-        <h2>✨ Features</h2>
-        <div class="feature-list">
-          <div class="feature">🎵 Music Streaming</div>
-          <div class="feature">🎨 Dynamic UI</div>
-          <div class="feature">📝 Lyrics Support</div>
-          <div class="feature">🔍 Music Recognition</div>
+      <nav class="desktop-nav" aria-label="Primary Navigation">
+        <a href="#home" class="nav-pill active">Home</a>
+        <a href="#features" class="nav-pill">Features</a>
+        <a href="#screenshots" class="nav-pill">UI</a>
+        <a href="#downloads" class="nav-pill">Downloads</a>
+        <a href="#changelog" class="nav-pill">Changelog</a>
+        <a href="#support" class="nav-pill">Support</a>
+      </nav>
+
+      <div class="top-actions">
+        <div class="seed-picker" role="group" aria-label="Material You Color Theme">
+          <button class="seed-dot active" data-seed-btn="violet" style="background:#a78bfa" title="Violet Expressive" aria-label="Violet theme"></button>
+          <button class="seed-dot" data-seed-btn="cyan" style="background:#38bdf8" title="Ocean Cyan" aria-label="Cyan theme"></button>
+          <button class="seed-dot" data-seed-btn="emerald" style="background:#34d399" title="Emerald Mint" aria-label="Emerald theme"></button>
+          <button class="seed-dot" data-seed-btn="rose" style="background:#fb7185" title="Rose Coral" aria-label="Rose theme"></button>
         </div>
-      </div>
-
-      <div class="card">
-        <h2>🔥 Premium Experience</h2>
-        <p style="color:#cbd5e1; line-height:1.8; margin:0;">
-          Built with a modern Material 3 feel, smooth visuals, expressive UI elements,
-          and a clean experience focused on music lovers.
-        </p>
-      </div>
-
-      <div class="card full">
-        <h2>📱 Screenshots</h2>
-        <div class="screenshots">
-          <img src="assets/ss1.jpg" alt="M3Play Screenshot 1" />
-          <img src="assets/ss2.jpg" alt="M3Play Screenshot 2" />
-          <img src="assets/ss3.jpg" alt="M3Play Screenshot 3" />
-        </div>
-      </div>
-
-      <div class="card full">
-        <h2>👨‍💻 Developer</h2>
-        <div class="dev-name">JAY01-CYBER</div>
-        <p class="dev-role">Android Developer 🚀</p>
+        <button class="icon-btn" id="theme-toggle" title="Toggle Dark / Light Mode" aria-label="Toggle dark or light mode">
+          <span class="material-symbols-rounded" id="theme-icon">light_mode</span>
+        </button>
+        <a class="icon-btn" href="https://github.com/JAY01-CYBER/M3-Play" target="_blank" rel="noopener" title="GitHub Repository" aria-label="GitHub Repository">
+          <span class="material-symbols-rounded">code</span>
+        </a>
       </div>
     </div>
+  </header>
 
-    <div class="footer">
-      Made with ❤️ for M3Play
+  <main>
+    <!-- =======================================================================
+         1. HERO SECTION
+         ======================================================================= -->
+    <section id="home" class="reveal visible">
+      <div class="hero-card">
+        <div>
+          <div class="hero-badges">
+            <a href="#changelog" class="release-pill">
+              <span class="pulse-dot"></span>
+              <span id="hero-version">v3.2.1 Latest</span>
+            </a>
+            <span class="meta-pill">
+              <span class="material-symbols-rounded" style="font-size:16px">android</span>
+              Android 8.0+
+            </span>
+            <span class="meta-pill">
+              <span class="material-symbols-rounded" style="font-size:16px">verified_user</span>
+              GPL-3.0 FOSS
+            </span>
+          </div>
+
+          <h1 class="hero-title">
+            Music, shaped by <span class="accent">Material 3 Expressive.</span>
+          </h1>
+
+          <p class="hero-subtitle">
+            An open-source Android music player powered by Jetpack Compose, Liquid Glass blur, ultra-fast Animated Canvas, word-by-word LyricsV2 Karaoke, 5 player styles, 18 custom icons, and multi-platform playlist import.
+          </p>
+
+          <div class="hero-cta-row">
+            <a href="#downloads" class="btn btn-primary">
+              <span class="material-symbols-rounded">download</span>
+              Download APK
+            </a>
+            <a href="#changelog" class="btn btn-tonal">
+              <span class="material-symbols-rounded">auto_awesome</span>
+              What's New
+            </a>
+            <a href="https://apt.izzysoft.de/packages/com.j.m3play" target="_blank" rel="noopener" class="btn btn-outline">
+              <span class="material-symbols-rounded">storefront</span>
+              IzzyOnDroid
+            </a>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat-chip">
+              <div class="m3-shape-box tone-primary" style="--shape-size:38px">
+                <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-burst"/></svg>
+                <span class="material-symbols-rounded shape-icon">star</span>
+              </div>
+              <div>
+                <div class="stat-val" id="stat-stars">Open Source</div>
+                <div class="stat-lbl">GitHub Stars</div>
+              </div>
+            </div>
+
+            <div class="stat-chip">
+              <div class="m3-shape-box tone-tertiary" style="--shape-size:38px">
+                <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+                <span class="material-symbols-rounded shape-icon">download_done</span>
+              </div>
+              <div>
+                <div class="stat-val" id="stat-downloads">6 APK Builds</div>
+                <div class="stat-lbl">FOSS • GMS • Izzy</div>
+              </div>
+            </div>
+
+            <div class="stat-chip">
+              <div class="m3-shape-box tone-secondary" style="--shape-size:38px">
+                <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie9"/></svg>
+                <span class="material-symbols-rounded shape-icon">palette</span>
+              </div>
+              <div>
+                <div class="stat-val">18 Icons</div>
+                <div class="stat-lbl">5 Player Styles</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Right Visual with Expressive Artist-Style Organic Shapes -->
+        <div class="hero-visual">
+          <div class="hero-emblem-stage">
+            <svg class="hero-cookie-bg" viewBox="0 0 100 100" aria-hidden="true">
+              <use href="#m3-cookie12" />
+            </svg>
+
+            <div class="hero-logo-wrap">
+              <img src="assets/logo.png" alt="M3-Play App Icon" />
+            </div>
+
+            <div class="orbit-shape orbit-1">
+              <div class="m3-shape-box tone-tertiary" style="--shape-size:50px">
+                <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+                <span class="material-symbols-rounded shape-icon">lyrics</span>
+              </div>
+            </div>
+
+            <div class="orbit-shape orbit-2">
+              <div class="m3-shape-box tone-secondary" style="--shape-size:48px">
+                <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-gem"/></svg>
+                <span class="material-symbols-rounded shape-icon">cast</span>
+              </div>
+            </div>
+
+            <div class="orbit-shape orbit-3">
+              <div class="m3-shape-box tone-primary" style="--shape-size:46px">
+                <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-arch"/></svg>
+                <span class="material-symbols-rounded shape-icon">widgets</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-shape-strip">
+            <span class="platform-tag">Spotify</span>
+            <span class="platform-tag">Apple Music</span>
+            <span class="platform-tag">Deezer</span>
+            <span class="platform-tag">Tidal</span>
+            <span class="platform-tag">Amazon Music</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         2. ALL FEATURES (M3 EXPRESSIVE BENTO + ARTIST SHAPES)
+         ======================================================================= -->
+    <section id="features" class="reveal">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">
+            <span class="material-symbols-rounded" style="font-size:16px">sparkles</span>
+            Everything in v3.2.1
+          </span>
+          <h2 class="section-title">Crafted with Expressive Shapes &amp; Fluid Motion</h2>
+          <p class="section-desc">
+            Every surface, player layout, canvas stream, and home widget is built natively in Kotlin and Jetpack Compose for buttery-smooth Android performance.
+          </p>
+        </div>
+      </div>
+
+      <div class="features-grid">
+        <!-- Feature 1: Multi-Platform Playlist Import (Span 2) -->
+        <article class="m3-card feature-card span-2">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-primary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie9"/></svg>
+              <span class="material-symbols-rounded shape-icon">queue_music</span>
+            </div>
+            <span class="feature-tag">New in v3.2.1</span>
+          </div>
+          <h3>Multi-Platform Playlist Import</h3>
+          <p>
+            Bring your entire music library with you. Seamlessly import playlists from <strong>Spotify, Apple Music, Deezer, Tidal, and Amazon Music</strong> with high-speed matching and clean monochrome platform badges inside your Library.
+          </p>
+          <div class="chip-row">
+            <span class="mini-chip">Spotify</span>
+            <span class="mini-chip">Apple Music</span>
+            <span class="mini-chip">Deezer</span>
+            <span class="mini-chip">Tidal</span>
+            <span class="mini-chip">Amazon Music</span>
+          </div>
+        </article>
+
+        <!-- Feature 2: 18 Custom App Icons -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-tertiary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+              <span class="material-symbols-rounded shape-icon">apps</span>
+            </div>
+            <span class="feature-tag">18 Styles</span>
+          </div>
+          <h3>18 Custom App Icons</h3>
+          <p>
+            Switch between 18 handcrafted icons directly from Settings — each paired with its own mood and dedicated app launch animation.
+          </p>
+        </article>
+
+        <!-- Feature 3: 5 Player Styles -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-secondary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-arch"/></svg>
+              <span class="material-symbols-rounded shape-icon">play_circle</span>
+            </div>
+            <span class="feature-tag">5 Layouts</span>
+          </div>
+          <h3>Redesigned Player &amp; 5 Styles</h3>
+          <p>
+            Choose between <strong>Apple Music</strong> (velvety mesh, pill sliders, pause-shrink artwork, Bluetooth indicator), <strong>Modern</strong>, <strong>Classic</strong>, <strong>Vintage</strong>, and <strong>Fullscreen Bleed</strong> with spring Play/Prev/Next physics.
+          </p>
+          <div class="chip-row">
+            <span class="mini-chip">Apple Music</span>
+            <span class="mini-chip">Modern</span>
+            <span class="mini-chip">Classic</span>
+            <span class="mini-chip">Vintage</span>
+            <span class="mini-chip">Bleed</span>
+          </div>
+        </article>
+
+        <!-- Feature 4: Ultra-Fast Animated Canvas -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-primary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-burst"/></svg>
+              <span class="material-symbols-rounded shape-icon">movie</span>
+            </div>
+            <span class="feature-tag">4-Provider Race</span>
+          </div>
+          <h3>Ultra-Fast Animated &amp; Video Canvas</h3>
+          <p>
+            Parallel 4-provider race (Spotify Protobuf, Tidal Video Covers, Apple Music IN/US, Monochrome) plus <strong>YouTube Music OMV Video Canvas</strong> with Media3 disk cache, queue prefetching, and letterbox auto-zoom.
+          </p>
+        </article>
+
+        <!-- Feature 5: Liquid Glass & M3 Expressive -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-tertiary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-gem"/></svg>
+              <span class="material-symbols-rounded shape-icon">blur_on</span>
+            </div>
+            <span class="feature-tag">Haze Glass</span>
+          </div>
+          <h3>Liquid Glass &amp; M3 Expressive</h3>
+          <p>
+            Frosted Liquid Glass blur across Home, player controls, artwork backdrops, and lyrics — tuned to official Material 3 Expressive color roles, custom fonts, and expressive pull-to-refresh.
+          </p>
+        </article>
+
+        <!-- Feature 6: Widgets Studio -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-secondary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-squircle"/></svg>
+              <span class="material-symbols-rounded shape-icon">widgets</span>
+            </div>
+            <span class="feature-tag">5 Widgets</span>
+          </div>
+          <h3>Widgets Studio &amp; QS Tile</h3>
+          <p>
+            Full Android Home Screen Widget Studio with live 1:1 previews, per-widget custom color swatches, a dedicated <strong>Song Recognition widget</strong>, and an Android Quick Settings Tile.
+          </p>
+        </article>
+
+        <!-- Feature 7: LyricsV2 Karaoke -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-primary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie12"/></svg>
+              <span class="material-symbols-rounded shape-icon">mic</span>
+            </div>
+            <span class="feature-tag">Word-by-Word</span>
+          </div>
+          <h3>Lyrics Above Artwork &amp; LyricsV2</h3>
+          <p>
+            Inline Lyrics Above Artwork mode with fluid word-by-word LyricsV2 karaoke rendering, synced animation styles, TTML support, automatic fetching, and on-demand phonetic packs.
+          </p>
+        </article>
+
+        <!-- Feature 8: Google Cast & Android Auto -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-tertiary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+              <span class="material-symbols-rounded shape-icon">directions_car</span>
+            </div>
+            <span class="feature-tag">Cast + Auto</span>
+          </div>
+          <h3>Google Cast &amp; Android Auto</h3>
+          <p>
+            Cast effortlessly to Chromecast and smart speakers on the GMS build, plus full Android Auto support for clean, distraction-free listening on the road.
+          </p>
+        </article>
+
+        <!-- Feature 9: Ecosystem & Performance (Span 2) -->
+        <article class="m3-card feature-card span-2">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-secondary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-arch"/></svg>
+              <span class="material-symbols-rounded shape-icon">bolt</span>
+            </div>
+            <span class="feature-tag">R8 Full Mode</span>
+          </div>
+          <h3>Last.fm, Discord RPC, Song Recognition &amp; Pure Speed</h3>
+          <p>
+            Built-in Last.fm scrobbling, persistent Discord Rich Presence OAuth, infinite Autoplay queue, custom theme palettes &amp; fonts, Material3 Backup/Import, and R8 Full Mode optimization for a smaller, faster APK.
+          </p>
+          <div class="chip-row">
+            <span class="mini-chip">Last.fm</span>
+            <span class="mini-chip">Discord RPC</span>
+            <span class="mini-chip">Song Recognition</span>
+            <span class="mini-chip">Infinite Autoplay</span>
+            <span class="mini-chip">Custom Fonts</span>
+            <span class="mini-chip">R8 Full Mode</span>
+          </div>
+        </article>
+
+        <!-- Feature 10: Open & Reproducible -->
+        <article class="m3-card feature-card">
+          <div class="feature-top">
+            <div class="m3-shape-box tone-primary" style="--shape-size:58px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-gem"/></svg>
+              <span class="material-symbols-rounded shape-icon">verified</span>
+            </div>
+            <span class="feature-tag">Zero Trackers</span>
+          </div>
+          <h3>100% Open Source &amp; Reproducible</h3>
+          <p>
+            Licensed under GPL-3.0 with verified reproducible IzzyOnDroid builds, zero ads, and published SHA-256 checksums for every single release.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         3. SCREENSHOTS GALLERY (SWIPEABLE ON ANDROID, GRID ON DESKTOP + ZOOM)
+         ======================================================================= -->
+    <section id="screenshots" class="reveal">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">
+            <span class="material-symbols-rounded" style="font-size:16px">smartphone</span>
+            Interface Preview
+          </span>
+          <h2 class="section-title">Designed for Your Thumb &amp; Eyes</h2>
+          <p class="section-desc">
+            Tap any screenshot to view it fullscreen. On Android, swipe horizontally through the gallery.
+          </p>
+        </div>
+      </div>
+
+      <div class="screenshots-rail">
+        <div class="shot-card" data-shot="0" role="button" tabindex="0" aria-label="Zoom Screenshot 1">
+          <img src="assets/ss1.jpg" alt="M3-Play Home & Discovery UI" loading="lazy" />
+          <div class="shot-caption">
+            <span>Expressive Home</span>
+            <span class="material-symbols-rounded">zoom_in</span>
+          </div>
+        </div>
+        <div class="shot-card" data-shot="1" role="button" tabindex="0" aria-label="Zoom Screenshot 2">
+          <img src="assets/ss2.jpg" alt="M3-Play Now Playing & Canvas UI" loading="lazy" />
+          <div class="shot-caption">
+            <span>Now Playing &amp; Blur</span>
+            <span class="material-symbols-rounded">zoom_in</span>
+          </div>
+        </div>
+        <div class="shot-card" data-shot="2" role="button" tabindex="0" aria-label="Zoom Screenshot 3">
+          <img src="assets/ss3.jpg" alt="M3-Play Lyrics & Library UI" loading="lazy" />
+          <div class="shot-caption">
+            <span>Lyrics &amp; Library</span>
+            <span class="material-symbols-rounded">zoom_in</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         4. ALL APK FORMATS + IZZYONDROID REPO VIEW
+         ======================================================================= -->
+    <section id="downloads" class="reveal">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">
+            <span class="material-symbols-rounded" style="font-size:16px">download</span>
+            Direct APK Downloads
+          </span>
+          <h2 class="section-title">Choose Your Build Variant</h2>
+          <p class="section-desc">
+            Every APK format is auto-synced from the latest GitHub Release (<strong id="dl-release-tag">v3.2.1</strong>). Not sure which one to pick? Grab <strong>FOSS Universal</strong> or <strong>Google Cast Universal</strong>.
+          </p>
+        </div>
+
+        <div class="segmented-row" role="tablist" aria-label="Filter APK builds">
+          <button class="seg-btn active" data-filter="all">All (6)</button>
+          <button class="seg-btn" data-filter="foss">FOSS</button>
+          <button class="seg-btn" data-filter="gms">Google Cast</button>
+          <button class="seg-btn" data-filter="izzy">IzzyOnDroid</button>
+        </div>
+      </div>
+
+      <div class="apk-grid" id="apk-grid">
+        <!-- 1. FOSS Universal -->
+        <article class="m3-card apk-card recommended" data-variant="foss" data-asset="M3Play.apk">
+          <div class="apk-header">
+            <div class="m3-shape-box tone-primary" style="--shape-size:52px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie9"/></svg>
+              <span class="material-symbols-rounded shape-icon">android</span>
+            </div>
+            <div>
+              <h3 class="apk-title">FOSS Universal</h3>
+              <div class="apk-file">M3Play.apk</div>
+            </div>
+          </div>
+          <div class="apk-meta">
+            <span class="apk-badge rec">Recommended</span>
+            <span class="apk-badge">All ABIs</span>
+            <span class="apk-badge">100% FOSS</span>
+          </div>
+          <p class="apk-desc">Works on every Android 8.0+ phone and tablet without proprietary Google Play Services dependencies.</p>
+          <div class="apk-actions">
+            <span class="apk-size" data-size>Latest Release</span>
+            <a class="btn btn-primary btn-sm" data-download href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/M3Play.apk">
+              <span class="material-symbols-rounded" style="font-size:18px">download</span>
+              Download
+            </a>
+          </div>
+        </article>
+
+        <!-- 2. FOSS ARM64 -->
+        <article class="m3-card apk-card" data-variant="foss" data-asset="app-foss-arm64-release.apk">
+          <div class="apk-header">
+            <div class="m3-shape-box tone-secondary" style="--shape-size:52px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-squircle"/></svg>
+              <span class="material-symbols-rounded shape-icon">memory</span>
+            </div>
+            <div>
+              <h3 class="apk-title">FOSS ARM64</h3>
+              <div class="apk-file">app-foss-arm64-release.apk</div>
+            </div>
+          </div>
+          <div class="apk-meta">
+            <span class="apk-badge">arm64-v8a</span>
+            <span class="apk-badge">Smaller Size</span>
+          </div>
+          <p class="apk-desc">Optimized 64-bit FOSS build for almost all modern Android smartphones with a lighter download footprint.</p>
+          <div class="apk-actions">
+            <span class="apk-size" data-size>Latest Release</span>
+            <a class="btn btn-tonal btn-sm" data-download href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/app-foss-arm64-release.apk">
+              <span class="material-symbols-rounded" style="font-size:18px">download</span>
+              Download
+            </a>
+          </div>
+        </article>
+
+        <!-- 3. FOSS ARMEABI -->
+        <article class="m3-card apk-card" data-variant="foss" data-asset="app-foss-armeabi-release.apk">
+          <div class="apk-header">
+            <div class="m3-shape-box tone-secondary" style="--shape-size:52px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-arch"/></svg>
+              <span class="material-symbols-rounded shape-icon">developer_board</span>
+            </div>
+            <div>
+              <h3 class="apk-title">FOSS ARMv7 (32-bit)</h3>
+              <div class="apk-file">app-foss-armeabi-release.apk</div>
+            </div>
+          </div>
+          <div class="apk-meta">
+            <span class="apk-badge">armeabi-v7a</span>
+            <span class="apk-badge">Legacy Devices</span>
+          </div>
+          <p class="apk-desc">Dedicated 32-bit FOSS APK tailored for older Android phones, tablets, and lightweight DAPs.</p>
+          <div class="apk-actions">
+            <span class="apk-size" data-size>Latest Release</span>
+            <a class="btn btn-tonal btn-sm" data-download href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/app-foss-armeabi-release.apk">
+              <span class="material-symbols-rounded" style="font-size:18px">download</span>
+              Download
+            </a>
+          </div>
+        </article>
+
+        <!-- 4. GMS Universal (Google Cast) -->
+        <article class="m3-card apk-card" data-variant="gms" data-asset="M3Play-with-Google-Cast.apk">
+          <div class="apk-header">
+            <div class="m3-shape-box tone-tertiary" style="--shape-size:52px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+              <span class="material-symbols-rounded shape-icon">cast</span>
+            </div>
+            <div>
+              <h3 class="apk-title">Google Cast Universal</h3>
+              <div class="apk-file">M3Play-with-Google-Cast.apk</div>
+            </div>
+          </div>
+          <div class="apk-meta">
+            <span class="apk-badge">All ABIs</span>
+            <span class="apk-badge">Chromecast</span>
+          </div>
+          <p class="apk-desc">Universal GMS build with built-in Google Cast &amp; Chromecast streaming support for smart TVs and speakers.</p>
+          <div class="apk-actions">
+            <span class="apk-size" data-size>Latest Release</span>
+            <a class="btn btn-tertiary btn-sm" data-download href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/M3Play-with-Google-Cast.apk">
+              <span class="material-symbols-rounded" style="font-size:18px">download</span>
+              Download
+            </a>
+          </div>
+        </article>
+
+        <!-- 5. GMS ARM64 (Google Cast) -->
+        <article class="m3-card apk-card" data-variant="gms" data-asset="app-gms-arm64-release.apk">
+          <div class="apk-header">
+            <div class="m3-shape-box tone-tertiary" style="--shape-size:52px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-gem"/></svg>
+              <span class="material-symbols-rounded shape-icon">cast_connected</span>
+            </div>
+            <div>
+              <h3 class="apk-title">Google Cast ARM64</h3>
+              <div class="apk-file">app-gms-arm64-release.apk</div>
+            </div>
+          </div>
+          <div class="apk-meta">
+            <span class="apk-badge">arm64-v8a</span>
+            <span class="apk-badge">Chromecast</span>
+          </div>
+          <p class="apk-desc">Slim 64-bit Google Cast build for modern Android phones with Play Services installed.</p>
+          <div class="apk-actions">
+            <span class="apk-size" data-size>Latest Release</span>
+            <a class="btn btn-tertiary btn-sm" data-download href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/app-gms-arm64-release.apk">
+              <span class="material-symbols-rounded" style="font-size:18px">download</span>
+              Download
+            </a>
+          </div>
+        </article>
+
+        <!-- 6. IzzyOnDroid Reproducible -->
+        <article class="m3-card apk-card" data-variant="izzy" data-asset="M3Play-izzy.apk">
+          <div class="apk-header">
+            <div class="m3-shape-box tone-primary" style="--shape-size:52px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-burst"/></svg>
+              <span class="material-symbols-rounded shape-icon">verified_user</span>
+            </div>
+            <div>
+              <h3 class="apk-title">IzzyOnDroid Build</h3>
+              <div class="apk-file">M3Play-izzy.apk</div>
+            </div>
+          </div>
+          <div class="apk-meta">
+            <span class="apk-badge">Reproducible</span>
+            <span class="apk-badge">F-Droid Compliant</span>
+          </div>
+          <p class="apk-desc">Double-build SHA-256 verified reproducible universal APK published directly for IzzyOnDroid &amp; F-Droid clients.</p>
+          <div class="apk-actions">
+            <span class="apk-size" data-size>Latest Release</span>
+            <a class="btn btn-tonal btn-sm" data-download href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/M3Play-izzy.apk">
+              <span class="material-symbols-rounded" style="font-size:18px">download</span>
+              Download
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <!-- IzzyOnDroid Repo View + SHA256SUMS / Obtainium -->
+      <div class="repo-row">
+        <div class="m3-card izzy-card">
+          <div class="izzy-info">
+            <h3>
+              <span class="material-symbols-rounded" style="color:var(--md-sys-color-primary)">storefront</span>
+              IzzyOnDroid Repository View
+            </h3>
+            <p>
+              Install and auto-update M3-Play via F-Droid, Droid-ify, or Neo Store using the official IzzyOnDroid F-Droid repository with verified reproducible builds.
+            </p>
+            <div class="izzy-meta-pills">
+              <span class="mini-chip" style="font-family:var(--font-mono)">com.j.m3play</span>
+              <span class="mini-chip">Reproducible Build</span>
+              <span class="mini-chip">Zero Anti-Features</span>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-start;gap:10px">
+            <a href="https://apt.izzysoft.de/packages/com.j.m3play" target="_blank" rel="noopener" aria-label="View M3-Play on IzzyOnDroid">
+              <img src="assets/IzzyOnDroidButtonBorder.svg" alt="Get it on IzzyOnDroid" class="izzy-badge-img" />
+            </a>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a href="https://apt.izzysoft.de/packages/com.j.m3play" target="_blank" rel="noopener" class="btn btn-primary btn-sm">
+                <span class="material-symbols-rounded" style="font-size:17px">open_in_new</span>
+                Open Repo Page
+              </a>
+              <button type="button" class="btn btn-outline btn-sm" id="copy-izzy-repo">
+                <span class="material-symbols-rounded" style="font-size:17px">content_copy</span>
+                Copy Repo URL
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="m3-card verify-card">
+          <div>
+            <h3>Checksum &amp; Auto-Updates</h3>
+            <p>Verify APK integrity with official <code>SHA256SUMS</code> or track GitHub Releases automatically via Obtainium.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <a class="btn btn-tonal btn-sm" id="sha-link" href="https://github.com/JAY01-CYBER/M3-Play/releases/latest/download/SHA256SUMS">
+              <span class="material-symbols-rounded" style="font-size:17px">fingerprint</span>
+              SHA256SUMS
+            </a>
+            <a class="btn btn-outline btn-sm" href="https://github.com/JAY01-CYBER/M3-Play/releases/latest" target="_blank" rel="noopener">
+              <span class="material-symbols-rounded" style="font-size:17px">launch</span>
+              All Release Assets
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         5. LATEST VERSION CHANGELOG
+         ======================================================================= -->
+    <section id="changelog" class="reveal">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">
+            <span class="material-symbols-rounded" style="font-size:16px">new_releases</span>
+            Release Notes
+          </span>
+          <h2 class="section-title">Latest Version Changelog</h2>
+          <p class="section-desc">
+            Automatically synced with the latest published GitHub release notes.
+          </p>
+        </div>
+        <a href="https://github.com/JAY01-CYBER/M3-Play/releases" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+          <span class="material-symbols-rounded" style="font-size:18px">history</span>
+          Full Release History
+        </a>
+      </div>
+
+      <div class="changelog-shell">
+        <div class="changelog-topbar">
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <div class="m3-shape-box tone-primary" style="--shape-size:46px">
+              <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie12"/></svg>
+              <span class="material-symbols-rounded shape-icon">celebration</span>
+            </div>
+            <div>
+              <div style="font-family:var(--font-display);font-weight:800;font-size:19px" id="cl-title">M3-Play v3.2.1</div>
+              <div style="font-size:13px;color:var(--md-sys-color-on-surface-variant)" id="cl-date">Latest Stable Release • Jan 2027</div>
+            </div>
+          </div>
+          <span class="release-pill" id="cl-tag-badge">v3.2.1</span>
+        </div>
+
+        <div class="changelog-body changelog-collapsed" id="changelog-content"></div>
+
+        <div class="changelog-toggle-wrap">
+          <button type="button" class="btn btn-tonal btn-sm" id="toggle-changelog">
+            <span class="material-symbols-rounded" style="font-size:18px">expand_more</span>
+            Read Full Changelog
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         6. COMMUNITY & TRANSLATIONS (TELEGRAM, DISCORD, CROWDIN, GITHUB)
+         ======================================================================= -->
+    <section id="community" class="reveal">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">
+            <span class="material-symbols-rounded" style="font-size:16px">forum</span>
+            Community
+          </span>
+          <h2 class="section-title">Join the M3-Play Community</h2>
+          <p class="section-desc">
+            Get instant release updates, share feature ideas, report bugs, or help translate M3-Play into your language.
+          </p>
+        </div>
+      </div>
+
+      <div class="community-grid">
+        <a class="m3-card link-card" href="https://t.me/M3Play_supports" target="_blank" rel="noopener">
+          <div class="m3-shape-box tone-primary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+            <span class="material-symbols-rounded shape-icon">send</span>
+          </div>
+          <h3>Telegram</h3>
+          <p>Fast support, test builds, community discussions, and instant release announcements.</p>
+          <span class="link-arrow">Join @M3Play_supports <span class="material-symbols-rounded" style="font-size:18px">arrow_forward</span></span>
+        </a>
+
+        <a class="m3-card link-card" href="https://discord.gg/9dHEacyVkK" target="_blank" rel="noopener">
+          <div class="m3-shape-box tone-tertiary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie9"/></svg>
+            <span class="material-symbols-rounded shape-icon">headset_mic</span>
+          </div>
+          <h3>Discord Server</h3>
+          <p>Hang out with fellow music lovers, share custom setups, and vote on upcoming UI features.</p>
+          <span class="link-arrow">Join Discord <span class="material-symbols-rounded" style="font-size:18px">arrow_forward</span></span>
+        </a>
+
+        <a class="m3-card link-card" href="https://crowdin.com/project/M3Play" target="_blank" rel="noopener">
+          <div class="m3-shape-box tone-secondary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-burst"/></svg>
+            <span class="material-symbols-rounded shape-icon">translate</span>
+          </div>
+          <h3>Crowdin</h3>
+          <p>Help translate M3-Play into your native language and make music accessible everywhere.</p>
+          <span class="link-arrow">Translate Now <span class="material-symbols-rounded" style="font-size:18px">arrow_forward</span></span>
+        </a>
+
+        <a class="m3-card link-card" href="https://github.com/JAY01-CYBER/M3-Play" target="_blank" rel="noopener">
+          <div class="m3-shape-box tone-primary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-arch"/></svg>
+            <span class="material-symbols-rounded shape-icon">code</span>
+          </div>
+          <h3>GitHub</h3>
+          <p>Explore the source code, star the repo, open issues, or submit a Pull Request.</p>
+          <span class="link-arrow">View Source <span class="material-symbols-rounded" style="font-size:18px">arrow_forward</span></span>
+        </a>
+      </div>
+    </section>
+
+    <!-- =======================================================================
+         7. SPONSOR & SUPPORT (GITHUB SPONSORS, BUY ME A COFFEE, RAZORPAY, UPI)
+         ======================================================================= -->
+    <section id="support" class="reveal">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">
+            <span class="material-symbols-rounded" style="font-size:16px">favorite</span>
+            Support Development
+          </span>
+          <h2 class="section-title">Sponsor M3-Play</h2>
+          <p class="section-desc">
+            M3-Play is 100% free, open-source, and ad-free. If you enjoy using it every day, consider supporting ongoing development.
+          </p>
+        </div>
+      </div>
+
+      <div class="sponsor-grid">
+        <!-- GitHub Sponsors -->
+        <div class="m3-card sponsor-card">
+          <div class="m3-shape-box tone-tertiary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie12"/></svg>
+            <span class="material-symbols-rounded shape-icon">volunteer_activism</span>
+          </div>
+          <h3>GitHub Sponsors</h3>
+          <p>Support monthly or one-time directly through GitHub Sponsors with zero platform fee.</p>
+          <div style="margin-top:auto">
+            <a href="https://github.com/sponsors/JAY01-CYBER" target="_blank" rel="noopener" class="btn btn-tertiary btn-sm" style="width:100%">
+              <span class="material-symbols-rounded" style="font-size:18px">favorite</span>
+              Sponsor on GitHub
+            </a>
+          </div>
+        </div>
+
+        <!-- Buy Me a Coffee -->
+        <div class="m3-card sponsor-card">
+          <div class="m3-shape-box tone-primary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-clover"/></svg>
+            <span class="material-symbols-rounded shape-icon">local_cafe</span>
+          </div>
+          <h3>Buy Me a Coffee</h3>
+          <p>Fuel late-night coding sessions, Material 3 UI experiments, and fast bug fixes.</p>
+          <div style="margin-top:auto">
+            <a href="https://www.buymeacoffee.com/jayantic101" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="width:100%">
+              <span class="material-symbols-rounded" style="font-size:18px">coffee</span>
+              Buy a Coffee
+            </a>
+          </div>
+        </div>
+
+        <!-- Razorpay -->
+        <div class="m3-card sponsor-card">
+          <div class="m3-shape-box tone-secondary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-gem"/></svg>
+            <span class="material-symbols-rounded shape-icon">payments</span>
+          </div>
+          <h3>Razorpay</h3>
+          <p>Quick and secure checkout supporting cards, wallets, netbanking, and instant payments.</p>
+          <div style="margin-top:auto">
+            <a href="https://razorpay.me/@chaudharyjayntibhairagnathbha" target="_blank" rel="noopener" class="btn btn-tonal btn-sm" style="width:100%">
+              <span class="material-symbols-rounded" style="font-size:18px">credit_card</span>
+              Donate via Razorpay
+            </a>
+          </div>
+        </div>
+
+        <!-- UPI (India) -->
+        <div class="m3-card sponsor-card" id="upi-card">
+          <div class="m3-shape-box tone-primary" style="--shape-size:54px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-burst"/></svg>
+            <span class="material-symbols-rounded shape-icon">qr_code_2</span>
+          </div>
+          <h3>UPI (India)</h3>
+          <p id="upi-desc">Instant support via Google Pay, PhonePe, Paytm, or BHIM UPI powered by Razorpay.</p>
+          <div class="upi-box" id="upi-id-row" style="display:none">
+            <span id="upi-id-text"></span>
+            <button type="button" class="icon-btn" id="copy-upi-btn" style="width:32px;height:32px" aria-label="Copy UPI ID">
+              <span class="material-symbols-rounded" style="font-size:16px">content_copy</span>
+            </button>
+          </div>
+          <div style="margin-top:auto">
+            <a id="upi-pay-link" href="https://razorpay.me/@chaudharyjayntibhairagnathbha" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="width:100%">
+              <span class="material-symbols-rounded" style="font-size:18px">account_balance_wallet</span>
+              Pay with UPI
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Developer Card -->
+      <div class="m3-card dev-card">
+        <div class="dev-left">
+          <div class="m3-shape-box tone-primary" style="--shape-size:66px">
+            <svg class="shape-svg" viewBox="0 0 100 100"><use href="#m3-cookie9"/></svg>
+            <span class="material-symbols-rounded shape-icon">person</span>
+          </div>
+          <div>
+            <h3 class="dev-name">Jay Chaudhary</h3>
+            <p class="dev-role">Creator &amp; Maintainer of M3-Play • Android &amp; Jetpack Compose Developer</p>
+          </div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <a href="https://github.com/JAY01-CYBER" target="_blank" rel="noopener" class="btn btn-tonal btn-sm">
+            <span class="material-symbols-rounded" style="font-size:18px">code</span>
+            @JAY01-CYBER
+          </a>
+          <a href="https://t.me/M3Play_supports" target="_blank" rel="noopener" class="btn btn-outline btn-sm">
+            <span class="material-symbols-rounded" style="font-size:18px">send</span>
+            Telegram
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>
+      <strong>M3-Play</strong> • Open-source under GPL-3.0 • Your music. Your style. Your M3-Play.
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap">
+      <a href="https://github.com/JAY01-CYBER/M3-Play" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://apt.izzysoft.de/packages/com.j.m3play" target="_blank" rel="noopener">IzzyOnDroid</a>
+      <a href="https://t.me/M3Play_supports" target="_blank" rel="noopener">Telegram</a>
+      <a href="https://discord.gg/9dHEacyVkK" target="_blank" rel="noopener">Discord</a>
+      <a href="https://crowdin.com/project/M3Play" target="_blank" rel="noopener">Crowdin</a>
+    </div>
+  </footer>
+
+  <!-- Android Mobile Floating Bottom Pill Navigation Bar -->
+  <nav class="mobile-bottom-nav" aria-label="Mobile Navigation">
+    <a href="#home" class="mob-nav-item active" data-mob="home">
+      <span class="material-symbols-rounded">home</span>
+      <span>Home</span>
+    </a>
+    <a href="#features" class="mob-nav-item" data-mob="features">
+      <span class="material-symbols-rounded">auto_awesome</span>
+      <span>Features</span>
+    </a>
+    <a href="#downloads" class="mob-nav-item" data-mob="downloads">
+      <span class="material-symbols-rounded">download</span>
+      <span>APKs</span>
+    </a>
+    <a href="#changelog" class="mob-nav-item" data-mob="changelog">
+      <span class="material-symbols-rounded">new_releases</span>
+      <span>News</span>
+    </a>
+    <a href="#support" class="mob-nav-item" data-mob="support">
+      <span class="material-symbols-rounded">favorite</span>
+      <span>Support</span>
+    </a>
+  </nav>
+
+  <!-- Screenshot Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+    <div class="lightbox-inner">
+      <img id="lightbox-img" src="" alt="Expanded M3-Play screenshot" />
+      <div class="lightbox-controls">
+        <button type="button" class="btn btn-tonal btn-sm" id="lb-prev" aria-label="Previous screenshot">
+          <span class="material-symbols-rounded">chevron_left</span>
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" id="lb-close">
+          <span class="material-symbols-rounded" style="font-size:18px">close</span>
+          Close
+        </button>
+        <button type="button" class="btn btn-tonal btn-sm" id="lb-next" aria-label="Next screenshot">
+          <span class="material-symbols-rounded">chevron_right</span>
+        </button>
+      </div>
     </div>
   </div>
+
+  <!-- M3 Snackbar -->
+  <div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      /* =======================================================================
+         OPTIONAL DIRECT UPI CONFIG
+         Apna direct UPI ID (e.g. "yourname@okaxis") yahan daloge to website
+         par Copy UPI ID + direct upi://pay app trigger automatically on ho jayega.
+         Khali chhodne par Razorpay UPI (GPay / PhonePe / Paytm) use hota hai.
+         ======================================================================= */
+      const DIRECT_UPI_ID = "";
+      const DIRECT_UPI_NAME = "Jay Chaudhary";
+
+      const REPO = "JAY01-CYBER/M3-Play";
+      const IZZY_REPO_URL = "https://apt.izzysoft.de/fdroid/repo";
+
+      /* -----------------------------------------------------------------------
+         1. GENERATE MATHEMATICALLY SMOOTH M3 EXPRESSIVE SCALLOP & BURST SHAPES
+         ----------------------------------------------------------------------- */
+      function buildPolarPath(lobes, baseR, amp, steps) {
+        const pts = [];
+        for (let i = 0; i < steps; i++) {
+          const theta = (i / steps) * Math.PI * 2;
+          const r = baseR + amp * Math.cos(lobes * theta);
+          const x = 50 + r * Math.cos(theta);
+          const y = 50 + r * Math.sin(theta);
+          pts.push([x.toFixed(2), y.toFixed(2)]);
+        }
+        return "M " + pts.map(p => p[0] + " " + p[1]).join(" L ") + " Z";
+      }
+
+      document.getElementById("m3-cookie9")?.setAttribute("d", buildPolarPath(9, 43.5, 4.8, 144));
+      document.getElementById("m3-cookie12")?.setAttribute("d", buildPolarPath(12, 44.0, 4.2, 168));
+      document.getElementById("m3-burst")?.setAttribute("d", buildPolarPath(8, 41.5, 7.2, 144));
+
+      /* -----------------------------------------------------------------------
+         2. THEME (DARK / LIGHT) & MATERIAL YOU SEED PALETTE SWITCHER
+         ----------------------------------------------------------------------- */
+      const root = document.documentElement;
+      const themeIcon = document.getElementById("theme-icon");
+      const metaTheme = document.getElementById("meta-theme-color");
+
+      function applyTheme(theme, seed) {
+        root.setAttribute("data-theme", theme);
+        root.setAttribute("data-seed", seed);
+        themeIcon.textContent = theme === "dark" ? "light_mode" : "dark_mode";
+        document.querySelectorAll("[data-seed-btn]").forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.seedBtn === seed);
+        });
+        const bg = getComputedStyle(root).getPropertyValue("--md-sys-color-surface").trim();
+        if (bg && metaTheme) metaTheme.setAttribute("content", bg);
+        try {
+          localStorage.setItem("m3play-theme", theme);
+          localStorage.setItem("m3play-seed", seed);
+        } catch (_) {}
+      }
+
+      const savedTheme = (() => { try { return localStorage.getItem("m3play-theme"); } catch (_) { return null; } })() || "dark";
+      const savedSeed = (() => { try { return localStorage.getItem("m3play-seed"); } catch (_) { return null; } })() || "violet";
+      applyTheme(savedTheme, savedSeed);
+
+      document.getElementById("theme-toggle").addEventListener("click", () => {
+        const next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(next, root.getAttribute("data-seed"));
+      });
+
+      document.querySelectorAll("[data-seed-btn]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          applyTheme(root.getAttribute("data-theme"), btn.dataset.seedBtn);
+        });
+      });
+
+      /* -----------------------------------------------------------------------
+         3. SNACKBAR HELPER
+         ----------------------------------------------------------------------- */
+      const snackbar = document.getElementById("snackbar");
+      let snackTimer;
+      function showSnack(msg) {
+        snackbar.textContent = msg;
+        snackbar.classList.add("show");
+        clearTimeout(snackTimer);
+        snackTimer = setTimeout(() => snackbar.classList.remove("show"), 2600);
+      }
+
+      function copyText(text, label) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showSnack(label + " copied!")).catch(() => showSnack("Copy failed"));
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+          showSnack(label + " copied!");
+        }
+      }
+
+      document.getElementById("copy-izzy-repo").addEventListener("click", () => {
+        copyText(IZZY_REPO_URL, "IzzyOnDroid Repo URL");
+      });
+
+      /* -----------------------------------------------------------------------
+         4. DIRECT UPI SETUP (IF CONFIGURED)
+         ----------------------------------------------------------------------- */
+      if (DIRECT_UPI_ID.trim()) {
+        const id = DIRECT_UPI_ID.trim();
+        document.getElementById("upi-id-text").textContent = id;
+        document.getElementById("upi-id-row").style.display = "flex";
+        document.getElementById("upi-desc").textContent = "Scan, copy UPI ID, or tap below to open GPay / PhonePe / Paytm directly.";
+        const payLink = document.getElementById("upi-pay-link");
+        payLink.href = `upi://pay?pa=${encodeURIComponent(id)}&pn=${encodeURIComponent(DIRECT_UPI_NAME)}&cu=INR&tn=${encodeURIComponent("Support M3-Play")}`;
+        payLink.removeAttribute("target");
+        document.getElementById("copy-upi-btn").addEventListener("click", () => copyText(id, "UPI ID"));
+      }
+
+      /* -----------------------------------------------------------------------
+         5. APK FILTER SEGMENTED CONTROLS
+         ----------------------------------------------------------------------- */
+      document.querySelectorAll(".seg-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".seg-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          const filter = btn.dataset.filter;
+          document.querySelectorAll(".apk-card").forEach(card => {
+            const match = filter === "all" || card.dataset.variant === filter;
+            card.classList.toggle("hidden", !match);
+          });
+        });
+      });
+
+      /* -----------------------------------------------------------------------
+         6. SAFE MARKDOWN RENDERER & BUILT-IN v3.2.1 CHANGELOG FALLBACK
+         ----------------------------------------------------------------------- */
+      const FALLBACK_CHANGELOG = `# 🎉 Happy New Year 2027! — M3-Play v3.2.1
+**The Evolution of Music Experience** (\`v3.1.0 → v3.2.1\`)
+
+Wishing everyone a very **Happy New Year 2027!** 🎆✨ Start the year with a major evolution of M3-Play — bringing a completely refreshed visual experience, multi-platform playlist import, an ultra-fast Animated Canvas engine, deeper customisation, smoother animations, and powerful new features designed to make your music experience more personal than ever.
+
+## ✨ Major Changes
+- 📥 **Multi-Platform Playlist Import:** Import your playlists seamlessly from **Spotify, Apple Music, Deezer, Tidal, and Amazon Music**, complete with faster imports and clean monochrome platform badges in your Library.
+- 🎨 **18 Custom App Icons:** Introducing 18 unique app icons, each with its own design, mood, and dedicated app launch animation.
+- 💎 **Liquid Glass & Material 3 Expressive:** Super-smooth Liquid Glass and frosted-glass blur effects across the Home Screen, player controls, artwork backgrounds, and lyrics — aligned with official Material 3 Expressive color roles and expressive pull-to-refresh.
+- 🎵 **Redesigned Music Player & 5 New Styles:** Brand-new Main Player experience featuring **Apple Music** (velvety mesh background, flat pill sliders, pause-shrink artwork, Bluetooth indicator, inline queue & lyrics), **Modern**, **Classic**, **Vintage**, and **Fullscreen Bleed** styles with spring Play/Prev/Next animations and SharedElement shrink-and-fly transitions.
+- ⚡ **Ultra-Fast Multi-Source Animated Canvas:** Direct Spotify Protobuf Canvas API, pre-warmed WebPlayer session (\`Client-Token\`), 4-provider parallel race (Spotify, Tidal Video Covers, Apple Music, Monochrome), full-clip Media3 disk cache, and background queue prefetching.
+- 🎬 **YouTube Music Video Canvas:** Official counterpart/OMV video resolution via the PoToken/cipher pipeline for both logged-in and guest users — with instant start, background 4×3s highlight clip muxing, LRU disk cache, and letterbox auto-zoom.
+
+## 🌟 Notable New Features
+- 📱 **Widgets Studio & 5 Widget Styles:** Full Android Home Screen Widget support with live 1:1 previews, per-widget custom color themes/swatches, a dedicated **Song Recognition widget**, and a **Quick Settings Tile**.
+- 📡 **Google Cast & Android Auto:** Stream your music seamlessly to Chromecast and Google Cast-compatible devices (GMS build), plus Android Auto support for in-car listening.
+- 🎤 **Lyrics Above Artwork & LyricsV2 Karaoke:** Inline Lyrics Above Artwork mode with word-by-word LyricsV2 karaoke rendering, synced animation styles, TTML/word-gap fixes, and automatic lyrics fetching.
+- 🍎 **Apple Music Animated Covers & Artist Visuals:** Searches both IN and US storefronts for Apple Music animated covers, album editorial videos, and artist artwork.
+- 🌈 **Personalisation & Dedicated Settings:** Custom Font support, new Theme Palette styles, Liquid player background, and clean dedicated settings pages for Player Styles, Artwork/Canvas, and Mini Player selection.
+- 🔗 **Last.fm, Discord & Phonetic Packs:** Full Last.fm integration, persistent Discord OAuth token, and on-demand phonetic packs.
+
+## 🛠️ Improvements & Fixes
+- ♾️ Wired infinite Autoplay queue and persisted Lyrics/Queue state on Back navigation.
+- 🖼️ Auto-promote Compact mode to Fullscreen Canvas when ready, added mini-thumbnail beside title, and cleaned up the Now Playing header.
+- 💾 Upgraded Backup & Import screens to Material3SettingsGroup with ModalBottomSheet dialogs and crisp vector icons.
+- 🚀 Applied R8 Full Mode optimization for a smaller, faster APK.
+- 🧩 Fixed cold-start blank white widgets, Playlists widget RemoteViews crash, and live play/pause/like/progress sync.
+- 🔧 Fixed AlbumScreen animated video bleed glitch, immersive navigation/status bar inset loop, Spotify Liked Songs categorization, and fullscreen Canvas horizontal cut lines.
+
+**Your music. Your style. Your M3-Play.** 🎧`;
+
+      function escapeHtml(str) {
+        return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+      }
+
+      function formatInline(str) {
+        return escapeHtml(str)
+          .replace(/`([^`]+)`/g, "<code>$1</code>")
+          .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      }
+
+      function renderMarkdown(md) {
+        const lines = (md || "").replace(/\r\n/g, "\n").split("\n");
+        let html = "";
+        let inList = false;
+
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line) {
+            if (inList) { html += "</ul>"; inList = false; }
+            continue;
+          }
+          if (line.startsWith("### ")) {
+            if (inList) { html += "</ul>"; inList = false; }
+            html += "<h3>" + formatInline(line.slice(4)) + "</h3>";
+          } else if (line.startsWith("## ")) {
+            if (inList) { html += "</ul>"; inList = false; }
+            html += "<h2>" + formatInline(line.slice(3)) + "</h2>";
+          } else if (line.startsWith("# ")) {
+            if (inList) { html += "</ul>"; inList = false; }
+            html += "<h1>" + formatInline(line.slice(2)) + "</h1>";
+          } else if (/^[-*]\s+/.test(line)) {
+            if (!inList) { html += "<ul>"; inList = true; }
+            html += "<li>" + formatInline(line.replace(/^[-*]\s+/, "")) + "</li>";
+          } else {
+            if (inList) { html += "</ul>"; inList = false; }
+            html += "<p>" + formatInline(line) + "</p>";
+          }
+        }
+        if (inList) html += "</ul>";
+        return html;
+      }
+
+      const changelogEl = document.getElementById("changelog-content");
+      changelogEl.innerHTML = renderMarkdown(FALLBACK_CHANGELOG);
+
+      const toggleClBtn = document.getElementById("toggle-changelog");
+      toggleClBtn.addEventListener("click", () => {
+        const collapsed = changelogEl.classList.toggle("changelog-collapsed");
+        toggleClBtn.innerHTML = collapsed
+          ? '<span class="material-symbols-rounded" style="font-size:18px">expand_more</span> Read Full Changelog'
+          : '<span class="material-symbols-rounded" style="font-size:18px">expand_less</span> Collapse Changelog';
+      });
+
+      /* -----------------------------------------------------------------------
+         7. LIVE GITHUB API SYNC (LATEST RELEASE TAG, APK SIZES, STATS, CHANGELOG)
+         ----------------------------------------------------------------------- */
+      function formatBytes(bytes) {
+        if (!bytes) return "APK";
+        const mb = bytes / (1024 * 1024);
+        return mb.toFixed(1) + " MB";
+      }
+
+      function formatCompact(num) {
+        if (typeof num !== "number") return "";
+        if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+        return String(num);
+      }
+
+      fetch(`https://api.github.com/repos/${REPO}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(repo => {
+          if (repo && typeof repo.stargazers_count === "number") {
+            document.getElementById("stat-stars").textContent = formatCompact(repo.stargazers_count) + " Stars";
+          }
+        })
+        .catch(() => {});
+
+      fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+        .then(r => r.ok ? r.json() : null)
+        .then(rel => {
+          if (!rel || !rel.tag_name) return;
+          const tag = rel.tag_name;
+          document.getElementById("hero-version").textContent = tag + " Latest";
+          document.getElementById("dl-release-tag").textContent = tag;
+          document.getElementById("cl-title").textContent = "M3-Play " + tag;
+          document.getElementById("cl-tag-badge").textContent = tag;
+
+          if (rel.published_at) {
+            const dt = new Date(rel.published_at);
+            document.getElementById("cl-date").textContent =
+              "Published " + dt.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+          }
+
+          if (rel.body && rel.body.trim().length > 40) {
+            changelogEl.innerHTML = renderMarkdown(rel.body);
+          }
+
+          if (Array.isArray(rel.assets)) {
+            let totalDl = 0;
+            const byName = {};
+            for (const a of rel.assets) {
+              byName[a.name] = a;
+              totalDl += (a.download_count || 0);
+            }
+            if (totalDl > 0) {
+              document.getElementById("stat-downloads").textContent = formatCompact(totalDl) + " Downloads";
+            }
+            document.querySelectorAll(".apk-card[data-asset]").forEach(card => {
+              const asset = byName[card.dataset.asset];
+              if (asset) {
+                const sizeEl = card.querySelector("[data-size]");
+                const dlEl = card.querySelector("[data-download]");
+                if (sizeEl) sizeEl.textContent = formatBytes(asset.size);
+                if (dlEl && asset.browser_download_url) dlEl.href = asset.browser_download_url;
+              }
+            });
+            if (byName["SHA256SUMS"]?.browser_download_url) {
+              document.getElementById("sha-link").href = byName["SHA256SUMS"].browser_download_url;
+            }
+          }
+        })
+        .catch(() => {});
+
+      /* -----------------------------------------------------------------------
+         8. SCREENSHOT LIGHTBOX
+         ----------------------------------------------------------------------- */
+      const shots = ["assets/ss1.jpg", "assets/ss2.jpg", "assets/ss3.jpg"];
+      let currentShot = 0;
+      const lightbox = document.getElementById("lightbox");
+      const lbImg = document.getElementById("lightbox-img");
+
+      function openLightbox(idx) {
+        currentShot = (idx + shots.length) % shots.length;
+        lbImg.src = shots[currentShot];
+        lightbox.classList.add("open");
+        document.body.style.overflow = "hidden";
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove("open");
+        document.body.style.overflow = "";
+      }
+
+      document.querySelectorAll(".shot-card").forEach(card => {
+        card.addEventListener("click", () => openLightbox(Number(card.dataset.shot)));
+        card.addEventListener("keydown", e => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openLightbox(Number(card.dataset.shot));
+          }
+        });
+      });
+
+      document.getElementById("lb-prev").addEventListener("click", () => openLightbox(currentShot - 1));
+      document.getElementById("lb-next").addEventListener("click", () => openLightbox(currentShot + 1));
+      document.getElementById("lb-close").addEventListener("click", closeLightbox);
+      lightbox.addEventListener("click", e => { if (e.target === lightbox) closeLightbox(); });
+      document.addEventListener("keydown", e => {
+        if (!lightbox.classList.contains("open")) return;
+        if (e.key === "Escape") closeLightbox();
+        if (e.key === "ArrowLeft") openLightbox(currentShot - 1);
+        if (e.key === "ArrowRight") openLightbox(currentShot + 1);
+      });
+
+      /* -----------------------------------------------------------------------
+         9. SCROLL REVEAL & ACTIVE NAVIGATION SCROLL-SPY
+         ----------------------------------------------------------------------- */
+      const revealObs = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("visible");
+            revealObs.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08 });
+
+      document.querySelectorAll(".reveal").forEach(el => revealObs.observe(el));
+
+      const sectionIds = ["home", "features", "screenshots", "downloads", "changelog", "community", "support"];
+      const navObs = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          const id = entry.target.id;
+          document.querySelectorAll(".nav-pill").forEach(a => {
+            a.classList.toggle("active", a.getAttribute("href") === "#" + id);
+          });
+          const mobTarget = (id === "screenshots") ? "features" : (id === "community" ? "support" : id);
+          document.querySelectorAll(".mob-nav-item").forEach(a => {
+            a.classList.toggle("active", a.dataset.mob === mobTarget);
+          });
+        });
+      }, { rootMargin: "-35% 0px -55% 0px" });
+
+      sectionIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) navObs.observe(el);
+      });
+    })();
+  </script>
 </body>
 </html>
