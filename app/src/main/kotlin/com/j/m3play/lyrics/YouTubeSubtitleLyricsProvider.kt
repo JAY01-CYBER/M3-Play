@@ -16,12 +16,16 @@
 package com.j.m3play.lyrics
 
 import android.content.Context
+import com.j.m3play.constants.EnableYouTubeSubtitleLyricsKey
 import com.j.m3play.innertube.YouTube
+import com.j.m3play.utils.dataStore
+import com.j.m3play.utils.get
 
 object YouTubeSubtitleLyricsProvider : LyricsProvider {
-    override val name = "YouTube Subtitle"
+    override val name = "YouTube Captions"
 
-    override fun isEnabled(context: Context) = true
+    override fun isEnabled(context: Context): Boolean =
+        context.dataStore[EnableYouTubeSubtitleLyricsKey] ?: true
 
     override suspend fun getLyrics(
         id: String,

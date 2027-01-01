@@ -57,9 +57,9 @@ constructor(
             MegalobizLyricsProvider,
             LrcLibLyricsProvider,
             KuGouLyricsProvider,
-            YouTubeSubtitleLyricsProvider,
             YouTubeLyricsProvider,
             YouLyPlusLyricsProvider,
+            YouTubeSubtitleLyricsProvider,
         )
 
     private val cache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
@@ -99,10 +99,19 @@ constructor(
                 val quality: LyricsQualityEvaluator.Assessment,
             )
 
+            // Keep YouTube Captions strictly as a last-resort fallback so dedicated
+            // lyrics providers always take priority and no extra request is made when they succeed.
+            val primaryProviders = providers.filterNot { it === YouTubeSubtitleLyricsProvider }
+            val fallbackProviders = if (preferredProviderOnly) {
+                emptyList()
+            } else {
+                providers.filter { it === YouTubeSubtitleLyricsProvider }
+            }
+
             // Ask several sources at once, but cap concurrency to avoid hammering lyric APIs.
             val semaphore = kotlinx.coroutines.sync.Semaphore(PROVIDER_CONCURRENCY)
             val candidates = coroutineScope {
-                providers.mapIndexed { index, provider ->
+                primaryProviders.mapIndexed { index, provider ->
                     async {
                         semaphore.withPermit {
                             try {
@@ -140,11 +149,45 @@ constructor(
 
             // Prefer actual word timestamps over line-only lyrics when quality is close.
             // A provider's textual match alone should not override richer timing.
-            val best = candidates.maxWithOrNull(
+            val primaryBest = candidates.maxWithOrNull(
                 compareBy<Candidate> { it.quality.isWordSynced }
                     .thenBy { it.quality.score }
                     .thenBy { -it.order },
-            )?.result ?: LyricsResult("Unknown", LYRICS_NOT_FOUND)
+            )?.result
+
+            val best = primaryBest ?: run {
+                var fallbackMatch: LyricsResult? = null
+                for (provider in fallbackProviders) {
+                    fallbackMatch = try {
+                        val response = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+                            provider.getLyrics(
+                                mediaMetadata.id,
+                                mediaMetadata.title,
+                                artist,
+                                album,
+                                mediaMetadata.duration,
+                            )
+                        }
+                        response?.exceptionOrNull()?.let { error ->
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                        }
+                        val lyrics = response?.getOrNull()?.trim()
+                        if (lyrics != null && isMeaningfulLyrics(lyrics)) {
+                            val quality = LyricsQualityEvaluator.assess(lyrics, mediaMetadata.duration)
+                            if (quality.score >= MINIMUM_LYRICS_QUALITY_SCORE) {
+                                LyricsResult(provider.name, lyrics)
+                            } else null
+                        } else null
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        reportException(error)
+                        null
+                    }
+                    if (fallbackMatch != null) break
+                }
+                fallbackMatch
+            } ?: LyricsResult("Unknown", LYRICS_NOT_FOUND)
 
             if (best.providerName != "Unknown") cache.put(key, listOf(best))
             best
@@ -229,7 +272,9 @@ constructor(
             }
 
             val ranked = unique.values.sortedWith(
-                compareByDescending<RankedCandidate> { it.score }.thenBy { it.providerOrder },
+                compareBy<RankedCandidate> { it.result.providerName == YouTubeSubtitleLyricsProvider.name }
+                    .thenByDescending { it.score }
+                    .thenBy { it.providerOrder },
             ).map { it.result }
 
             if (ranked.isNotEmpty()) cache.put(key, ranked)

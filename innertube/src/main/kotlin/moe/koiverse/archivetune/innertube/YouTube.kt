@@ -93,6 +93,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.net.Proxy
 import java.util.Locale
 import kotlin.random.Random
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 
 object YouTube {
     private val innerTube = InnerTube()
@@ -941,15 +943,189 @@ object YouTube {
             }
     }
 
+    private val CAPTION_FMT_REGEX = Regex("""([?&])fmt=[^&]*""")
+    private val CAPTION_WHITESPACE_REGEX = Regex("""\s+""")
+    private val CAPTION_NOISE_REGEX = Regex(
+        """^[\[(]\s*(?:music|applause|laughter|instrumental|cheering|singing)\s*[\])]$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CAPTION_XML_TEXT_REGEX = Regex(
+        """<text\b[^>]*\bstart="([0-9.]+)"[^>]*>(.*?)</text>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+    )
+    private val CAPTION_XML_P_REGEX = Regex(
+        """<p\b[^>]*\bt="([0-9]+)"[^>]*>(.*?)</p>""",
+        setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE),
+    )
+    private val CAPTION_XML_TAG_REGEX = Regex("""<[^>]+>""")
+    private val CAPTION_NUM_ENTITY_REGEX = Regex("""&#(\d+);""")
+    private val CAPTION_HEX_ENTITY_REGEX = Regex("""&#x([0-9a-fA-F]+);""")
+
     suspend fun transcript(videoId: String): Result<String> = runCatching {
-        val response = innerTube.getTranscript(WEB, videoId).body<GetTranscriptResponse>()
-        response.actions?.firstOrNull()?.updateEngagementPanelAction?.content?.transcriptRenderer?.body?.transcriptBodyRenderer?.cueGroups?.joinToString(separator = "\n") { group ->
-            val time = group.transcriptCueGroupRenderer.cues[0].transcriptCueRenderer.startOffsetMs
-            val text = group.transcriptCueGroupRenderer.cues[0].transcriptCueRenderer.cue.simpleText
-                .trim('♪')
-                .trim(' ')
-            "[%02d:%02d.%03d]$text".format(time / 60000, (time / 1000) % 60, time % 1000)
-        }!!
+        fetchCaptionTracksTranscript(videoId)
+            ?: fetchLegacyTranscript(videoId)
+            ?: error("No YouTube captions available for $videoId")
+    }
+
+    private suspend fun fetchCaptionTracksTranscript(videoId: String): String? {
+        val preferredLang = Locale.getDefault().language.lowercase(Locale.US)
+        for (client in listOf(WEB, WEB_REMIX)) {
+            val player = runCatching {
+                innerTube.player(client, videoId, null, null).body<PlayerResponse>()
+            }.getOrNull() ?: continue
+
+            val tracks = player.captions?.playerCaptionsTracklistRenderer?.captionTracks
+                .orEmpty()
+                .filter { it.baseUrl.isNotBlank() }
+            if (tracks.isEmpty()) continue
+
+            val rankedTracks = tracks.sortedWith(
+                compareBy<PlayerResponse.Captions.PlayerCaptionsTracklistRenderer.CaptionTrack>(
+                    { if (it.kind.equals("asr", ignoreCase = true)) 1 else 0 },
+                    { track ->
+                        val lang = track.languageCode?.lowercase(Locale.US).orEmpty()
+                        when {
+                            preferredLang.isNotEmpty() && (lang == preferredLang || lang.startsWith("$preferredLang-")) -> 0
+                            lang == "en" || lang.startsWith("en-") -> 1
+                            else -> 2
+                        }
+                    },
+                )
+            )
+
+            for (track in rankedTracks.take(3)) {
+                val json3Url = if (CAPTION_FMT_REGEX.containsMatchIn(track.baseUrl)) {
+                    CAPTION_FMT_REGEX.replace(track.baseUrl, "$1fmt=json3")
+                } else {
+                    val sep = if ('?' in track.baseUrl) "&" else "?"
+                    "${track.baseUrl}${sep}fmt=json3"
+                }
+
+                val json3Body = runCatching {
+                    innerTube.getCaptionTrack(json3Url).bodyAsText()
+                }.getOrNull()
+                parseJson3Captions(json3Body)?.let { return it }
+
+                val xmlBody = runCatching {
+                    innerTube.getCaptionTrack(track.baseUrl).bodyAsText()
+                }.getOrNull()
+                parseXmlCaptions(xmlBody)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private suspend fun fetchLegacyTranscript(videoId: String): String? {
+        val response = runCatching {
+            innerTube.getTranscript(WEB, videoId).body<GetTranscriptResponse>()
+        }.getOrNull() ?: return null
+
+        val cueGroups = response.actions?.firstOrNull()
+            ?.updateEngagementPanelAction?.content?.transcriptRenderer
+            ?.body?.transcriptBodyRenderer?.cueGroups
+            ?: return null
+
+        val lines = cueGroups.mapNotNull { group ->
+            val cue = group.transcriptCueGroupRenderer.cues.firstOrNull()?.transcriptCueRenderer ?: return@mapNotNull null
+            val text = cleanCaptionLine(cue.cue.simpleText) ?: return@mapNotNull null
+            formatLrcLine(cue.startOffsetMs, text)
+        }
+        return lines.takeIf { it.size >= 2 }?.joinToString("\n")
+    }
+
+    private fun parseJson3Captions(raw: String?): String? {
+        if (raw.isNullOrBlank() || !raw.trimStart().startsWith("{")) return null
+        val root = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return null
+        val events = root["events"]?.jsonArray ?: return null
+        val lines = mutableListOf<String>()
+        var lastLine: String? = null
+        for (eventEl in events) {
+            val event = runCatching { eventEl.jsonObject }.getOrNull() ?: continue
+            val startMs = event["tStartMs"]?.jsonPrimitive?.longOrNull ?: continue
+            val segs = event["segs"]?.jsonArray ?: continue
+            val rawText = segs.mapNotNull { segEl ->
+                runCatching { segEl.jsonObject["utf8"]?.jsonPrimitive?.contentOrNull }.getOrNull()
+            }.joinToString("")
+            val text = cleanCaptionLine(rawText) ?: continue
+            if (text == lastLine) continue
+            lastLine = text
+            lines += formatLrcLine(startMs, text)
+        }
+        return lines.takeIf { it.size >= 2 }?.joinToString("\n")
+    }
+
+    private fun parseXmlCaptions(raw: String?): String? {
+        if (raw.isNullOrBlank() || !raw.trimStart().startsWith("<")) return null
+        val lines = mutableListOf<String>()
+        var lastLine: String? = null
+        val textMatches = CAPTION_XML_TEXT_REGEX.findAll(raw).toList()
+        if (textMatches.isNotEmpty()) {
+            for (match in textMatches) {
+                val startSec = match.groupValues[1].toDoubleOrNull() ?: continue
+                val text = cleanCaptionLine(decodeHtmlEntities(match.groupValues[2])) ?: continue
+                if (text == lastLine) continue
+                lastLine = text
+                lines += formatLrcLine((startSec * 1000.0).toLong(), text)
+            }
+        } else {
+            for (match in CAPTION_XML_P_REGEX.findAll(raw)) {
+                val startMs = match.groupValues[1].toLongOrNull() ?: continue
+                val inner = CAPTION_XML_TAG_REGEX.replace(match.groupValues[2], "")
+                val text = cleanCaptionLine(decodeHtmlEntities(inner)) ?: continue
+                if (text == lastLine) continue
+                lastLine = text
+                lines += formatLrcLine(startMs, text)
+            }
+        }
+        return lines.takeIf { it.size >= 2 }?.joinToString("\n")
+    }
+
+    private fun cleanCaptionLine(raw: String): String? {
+        val collapsed = raw
+            .replace('\r', ' ')
+            .replace('\n', ' ')
+            .replace(CAPTION_WHITESPACE_REGEX, " ")
+            .trim()
+            .trim('♪', '♫', ' ')
+        if (collapsed.isEmpty()) return null
+        if (CAPTION_NOISE_REGEX.matches(collapsed)) return null
+        return collapsed
+    }
+
+    private fun decodeHtmlEntities(input: String): String {
+        var out = input
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&apos;", "'")
+            .replace("&nbsp;", " ")
+        out = CAPTION_NUM_ENTITY_REGEX.replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull()
+            if (code != null && code in 32..0x10FFFF) {
+                runCatching { String(Character.toChars(code)) }.getOrDefault(m.value)
+            } else m.value
+        }
+        out = CAPTION_HEX_ENTITY_REGEX.replace(out) { m ->
+            val code = m.groupValues[1].toIntOrNull(16)
+            if (code != null && code in 32..0x10FFFF) {
+                runCatching { String(Character.toChars(code)) }.getOrDefault(m.value)
+            } else m.value
+        }
+        return out
+    }
+
+    private fun formatLrcLine(timeMs: Long, text: String): String {
+        val safeMs = timeMs.coerceAtLeast(0L)
+        return String.format(
+            Locale.US,
+            "[%02d:%02d.%03d]%s",
+            safeMs / 60000,
+            (safeMs / 1000) % 60,
+            safeMs % 1000,
+            text,
+        )
     }
 
     suspend fun visitorData(): Result<String> = runCatching {

@@ -32,7 +32,27 @@ data class PlayerResponse(
     val videoDetails: VideoDetails?,
     @SerialName("playbackTracking")
     val playbackTracking: PlaybackTracking?,
+    val captions: Captions? = null,
 ) {
+    @Serializable
+    data class Captions(
+        val playerCaptionsTracklistRenderer: PlayerCaptionsTracklistRenderer? = null,
+    ) {
+        @Serializable
+        data class PlayerCaptionsTracklistRenderer(
+            val captionTracks: List<CaptionTrack>? = null,
+        ) {
+            @Serializable
+            data class CaptionTrack(
+                val baseUrl: String,
+                val languageCode: String? = null,
+                val kind: String? = null,
+                val vssId: String? = null,
+                val isTranslatable: Boolean? = null,
+            )
+        }
+    }
+
     @Serializable
     data class PlayabilityStatus(
         val status: String,

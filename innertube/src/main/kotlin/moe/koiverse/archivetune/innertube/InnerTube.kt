@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 import java.util.*
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import io.ktor.client.request.get
 
 /**
  * Provide access to InnerTube endpoints.
@@ -334,6 +335,12 @@ class InnerTube {
                 )
             )
         }
+    }
+
+    suspend fun getCaptionTrack(
+        url: String,
+    ) = withRetry {
+        httpClient.get(url)
     }
 
     suspend fun getTranscript(

@@ -129,6 +129,7 @@ fun LyricsSettings(
     val (enableSimpMusicLyrics, onEnableSimpMusicLyricsChange) = rememberPreference(EnableSimpMusicLyricsKey, true)
     val (enableYouLyPlus, onEnableYouLyPlusChange) = rememberPreference(EnableYouLyPlusKey, true)
     val (enableUnison, onEnableUnisonChange) = rememberPreference(EnableUnisonLyricsKey, true)
+    val (enableYouTubeSubtitles, onEnableYouTubeSubtitlesChange) = rememberPreference(EnableYouTubeSubtitleLyricsKey, true)
     val (preferredProvider, onPreferredProviderChange) = rememberEnumPreference(PreferredLyricsProviderKey, PreferredLyricsProvider.LRCLIB)
     val (preloadQueueLyricsEnabled, onPreloadQueueLyricsEnabledChange) = rememberPreference(PreloadQueueLyricsEnabledKey, true)
     val (queueLyricsPreloadCount, onQueueLyricsPreloadCountChange) = rememberPreference(QueueLyricsPreloadCountKey, 1)
@@ -861,6 +862,25 @@ fun LyricsSettings(
                                 )
                             },
                             onClick = { onEnableUnisonChange(!enableUnison) },
+                        ),
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.lyrics),
+                            title = { Text(stringResource(R.string.enable_youtube_subtitles)) },
+                            description = { Text(stringResource(R.string.enable_youtube_subtitles_desc)) },
+                            trailingContent = {
+                                Switch(
+                                    checked = enableYouTubeSubtitles,
+                                    onCheckedChange = onEnableYouTubeSubtitlesChange,
+                                    thumbContent = {
+                                        Icon(
+                                            painterResource(if (enableYouTubeSubtitles) R.drawable.check else R.drawable.close),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            },
+                            onClick = { onEnableYouTubeSubtitlesChange(!enableYouTubeSubtitles) },
                         ),
                     ),
                 )
